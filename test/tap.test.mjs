@@ -3,10 +3,10 @@
    the line copy, the redirect target and the per-window aggregation. Run:
    npm test */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   TAP_FALLBACK_LINE,
-  TAP_FALLBACK_SHORT,
   TAP_LAUNCH_PRICE,
   TAP_PLACEMENTS,
   _setSales,
@@ -16,7 +16,6 @@ import {
   isTapPlacement,
   tapHref,
   tapLine,
-  tapLineShort,
   tapSales,
 } from '../src/lib/tap.js';
 
@@ -91,15 +90,11 @@ test('aggregation: windows are inclusive UTC days per placement plus a total', (
   assert.equal(s.total.today.ctr, 2.86);
 });
 
-test('short line for the rail card: one line, shortest form', () => {
-  assert.equal(tapLineShort({ sold: 198, price: 224, nextPrice: 249, remainingAtPrice: 2, launched: false }), '198 sold, $224');
-  assert.equal(tapLineShort({ sold: 1200, price: 249, nextPrice: 299, remainingAtPrice: 40, launched: false }), '1,200 sold, $249');
-  assert.equal(tapLineShort({ sold: 0, price: 224, nextPrice: 249, remainingAtPrice: 3, launched: false }), 'Pre-order $224');
-  assert.equal(tapLineShort({ sold: 400, price: 299, nextPrice: null, remainingAtPrice: null, launched: true }), 'Now live, $299');
-  assert.equal(tapLineShort(null), TAP_FALLBACK_SHORT);
-  assert.equal(TAP_FALLBACK_SHORT, 'Pre-order $249');
-  // Fits one line of the narrowest card: about 25 characters at this size.
-  for (const d of [{ sold: 198, price: 224 }, { sold: 12000, price: 299 }, null]) assert.ok(tapLineShort(d).length <= 24);
+test('no house-ad surface shows a price', () => {
+  for (const f of ['HouseSlotCard.astro', 'HouseAd.astro', 'SponsorTape.astro']) {
+    const src = readFileSync(new URL(`../src/components/${f}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /\$\d|pre-?order|now live|tapLine|tapSales/i, f);
+  }
 });
 
 const UA_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';

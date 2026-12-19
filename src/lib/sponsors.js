@@ -199,7 +199,7 @@ export const RAIL = {
   tagLine: 15,
   tagMaxLines: 4,
   // The Attention Playbook's card at the narrowest rail width: name and
-  // tagline wrap to two lines each, then the counter line.
+  // tagline wrap to two lines each, then the call-to-action line.
   tapFull: 148,
   tapNoLine: 127,
 };

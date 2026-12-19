@@ -29,13 +29,13 @@ export const TAP_SALES_URL = 'https://theattentionplaybook.com/api/sales';
 export const TAP_PLACEMENTS = ['app', 'category', 'home', 'rail'];
 const PLACEMENT_SET = new Set(TAP_PLACEMENTS);
 
+// The sales line below is for /admin/tap-ad only. No public house-ad surface
+// shows a price (operator, 2026-12-19).
 // The price at launch. The feed names the next step only while there is
 // one before launch; once the pre-order price is fixed, this is what follows.
 export const TAP_LAUNCH_PRICE = 299;
-// What the module says when the live counter cannot be read.
+// What the admin line says when the live counter cannot be read.
 export const TAP_FALLBACK_LINE = 'Pre-order $249, $299 at launch.';
-// The rail card's one-line form of the same.
-export const TAP_FALLBACK_SHORT = 'Pre-order $249';
 
 const srcKey = (placement) => `tap:${placement}`;
 const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
@@ -130,7 +130,7 @@ export function _setSales(data, ttlMs = SALES_TTL_MS) {
 
 const usd = (n) => `$${Number(n).toLocaleString('en-US')}`;
 
-/* The line under the pitch, operator copy: "195 sold at $224, then $249".
+/* The sales line on /admin/tap-ad: "195 sold at $224, then $249".
    No dashes. */
 export function tapLine(data) {
   if (!data) return TAP_FALLBACK_LINE;
@@ -144,14 +144,6 @@ export function tapLine(data) {
         ? `, ${usd(TAP_LAUNCH_PRICE)} at launch`
         : '';
   return `${sold}${usd(data.price)}${next}`;
-}
-
-// The rail card's line: the shortest form, one line at card width.
-export function tapLineShort(data) {
-  if (!data) return TAP_FALLBACK_SHORT;
-  if (data.launched) return `Now live, ${usd(data.price)}`;
-  if (data.sold != null && data.sold > 0) return `${data.sold.toLocaleString('en-US')} sold, ${usd(data.price)}`;
-  return `Pre-order ${usd(data.price)}`;
 }
 
 /* ---------- counting ---------- */
