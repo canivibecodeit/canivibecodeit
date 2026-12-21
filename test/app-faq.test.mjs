@@ -65,3 +65,22 @@ test('no template reads the internal notes field', () => {
     assert.doesNotMatch(src, /\b(app|a|r|item|entry)\.notes\b/, `${f} reads notes`);
   }
 });
+
+test('no template reads pricing.notes either', () => {
+  const roots = ['src/pages', 'src/components', 'src/layouts'];
+  const files = [];
+  const walk = (d) => {
+    for (const f of readdirSync(d)) {
+      const p = path.join(d, f);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(astro|js|mjs)$/.test(f)) files.push(p);
+    }
+  };
+  roots.forEach(walk);
+  for (const f of files) {
+    assert.doesNotMatch(readFileSync(f, 'utf8'), /pricing\??\.notes/, `${f} reads pricing.notes`);
+  }
+  // The cost answer for an app without a fixed price is the plain sentence.
+  const src = readFileSync('src/pages/[slug].astro', 'utf8');
+  assert.match(src, /`\$\{app\.name\}'s pricing is usage-based or varies by plan\.`/);
+});
