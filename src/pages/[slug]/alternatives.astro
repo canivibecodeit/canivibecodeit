@@ -9,6 +9,7 @@ import DigestCard from '../../components/DigestCard.astro';
 import RecModule from '../../components/RecModule.astro';
 import VerdictBadge from '../../components/VerdictBadge.astro';
 import {
+  allApps,
   getApp,
   appsWithAlternativesPage,
   sortedAlternatives,
@@ -22,7 +23,8 @@ import {
   VERDICTS,
 } from '../../lib/apps.js';
 import { alternativesLastChecked, webPageLd } from '../../lib/freshness.js';
-import { altSearchName } from '../../lib/alt-page.js';
+import { altSearchName, paidAlternatives, paidListItem } from '../../lib/alt-page.js';
+import { voteCounts } from '../../lib/db.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -40,6 +42,11 @@ const shortName = app.name.split(' / ')[0];
 const searchLabel = altSearchName(app);
 const n = alternatives.length;
 const ossCount = alternatives.filter((a) => a.type === 'open-source').length;
+
+// Paid tools from our own directory, under the free picks (lib/alt-page.js).
+// Which apps have an alternatives page of their own does not change.
+const paid = paidAlternatives(app, allApps(), await voteCounts());
+const altPageSlugs = new Set(appsWithAlternativesPage().map((a) => a.slug));
 
 // The newest real check of the alternatives listed: printed as "last
 // updated", sent as dateModified and the sitemap lastmod (lib/freshness.js).
@@ -64,7 +71,7 @@ const faq = [
     a: `Yes: ${alternatives
       .slice(0, 3)
       .map((a) => a.name)
-      .join(', ')}${n > 3 ? ` and ${n - 3} more` : ''}. Every tool on this page is either open source or genuinely free to use long-term: no trials, no crippled tiers.`,
+      .join(', ')}${n > 3 ? ` and ${n - 3} more` : ''}. Every tool in the free picks is either open source or genuinely free to use long-term: no trials, no crippled tiers.`,
   },
   {
     q: `Should I just build my own ${shortName}?`,
@@ -78,13 +85,16 @@ const jsonld = [
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     name: title,
-    numberOfItems: n,
-    itemListElement: alternatives.map((a, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      name: a.name,
-      url: a.url,
-    })),
+    numberOfItems: n + paid.length,
+    itemListElement: [
+      ...alternatives.map((a, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        name: a.name,
+        url: a.url,
+      })),
+      ...paid.map((a, i) => paidListItem(a, n + i + 1)),
+    ],
   },
   {
     '@context': 'https://schema.org',
@@ -150,6 +160,38 @@ const jsonld = [
     <p class="eh-foot">
       <span>{updated && `last updated ${updated} · `}no votes, no pay-to-list · just what's real</span>
     </p>
+
+    {
+      paid.length > 0 && (
+        <section class="alt-table-wrap seg alt-paid">
+          <span class="microlabel">paid alternatives · {paid.length} {paid.length === 1 ? 'tool' : 'tools'} with a monthly price</span>
+          <table class="alt-table">
+            <thead>
+              <tr><th>tool</th><th>price</th><th>verdict</th><th>alternatives</th></tr>
+            </thead>
+            <tbody>
+              {paid.map((p) => (
+                <tr>
+                  <td><a href={`/${p.slug}`}>{p.name}</a></td>
+                  <td>${p.priceMonthly}/mo</td>
+                  <td><VerdictBadge verdict={p.verdict} /></td>
+                  <td>
+                    {altPageSlugs.has(p.slug) ? (
+                      <a href={`/${p.slug}/alternatives`}>{p.alternatives.length} free →</a>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p class="eh-foot">
+            <span>order from the directory · nobody pays to be listed</span>
+          </p>
+        </section>
+      )
+    }
 
     {
       app.rejectedAlternatives.length > 0 && (
