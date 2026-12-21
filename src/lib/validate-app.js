@@ -162,6 +162,11 @@ export function validateApp(app) {
       }
     });
   }
+  // Optional: the shorter name people search for ("Moz" for "Moz Pro"). The
+  // alternatives page leads with it; the full name stays on the page.
+  if (app.searchName !== undefined && (!isStr(app.searchName) || app.searchName.length > 40 || app.searchName.trim() !== app.searchName)) {
+    bad('searchName must be a trimmed non-empty string of at most 40 characters');
+  }
   if (app.relatedSlugs !== undefined && !isStrArray(app.relatedSlugs)) {
     bad('relatedSlugs must be an array of slugs');
   }

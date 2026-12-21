@@ -22,6 +22,7 @@ import {
   VERDICTS,
 } from '../../lib/apps.js';
 import { alternativesLastChecked, webPageLd } from '../../lib/freshness.js';
+import { altSearchName } from '../../lib/alt-page.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -34,6 +35,9 @@ const cat = CATEGORIES[app.category];
 const v = VERDICTS[app.verdict];
 const saving = yearlySaving(app);
 const shortName = app.name.split(' / ')[0];
+// Title, H1, description and the list name lead with the searched name; the
+// full product name stays on the page (price pill below the intro).
+const searchLabel = altSearchName(app);
 const n = alternatives.length;
 const ossCount = alternatives.filter((a) => a.type === 'open-source').length;
 
@@ -50,9 +54,9 @@ const siblings = appsWithAlternativesPage()
 // Head-term title: count first (every ranking roundup carries one), free/open
 // source qualifiers folded in rather than split into variant pages. Common-noun
 // apps get an "app" disambiguator so Google knows which granola we mean.
-const seoName = COMMON_NOUN_SLUGS.has(app.slug) ? `${shortName} app` : shortName;
+const seoName = COMMON_NOUN_SLUGS.has(app.slug) ? `${searchLabel} app` : searchLabel;
 const title = `${n} ${seoName} alternatives: free, open source, or one prompt away`;
-const description = `Every real ${shortName} alternative: free tiers, open source picks, self-hosted options, and whether an AI agent can just build you one. GitHub stars and last activity checked, no pay-to-list.`;
+const description = `Every real ${searchLabel} alternative: free tiers, open source picks, self-hosted options, and whether an AI agent can just build you one. GitHub stars and last activity checked, no pay-to-list.`;
 
 const faq = [
   {
@@ -113,7 +117,7 @@ const jsonld = [
     <div class="app-head alt-head">
       <span class="title">
         <img src={`/icons/${app.slug}.png`} alt="" width="48" height="48" />
-        <h1>{shortName} alternatives: {n} free & open-source picks</h1>
+        <h1>{searchLabel} alternatives: {n} free & open-source picks</h1>
       </span>
     </div>
 
@@ -129,7 +133,7 @@ const jsonld = [
     )}
 
     <div class="alt-strip">
-      <span class="alt-pill">{app.slug} <b>{app.priceMonthly != null ? `$${app.priceMonthly}/mo` : '$?/mo'}</b></span>
+      <span class="alt-pill">{app.searchName ? app.name : app.slug} <b>{app.priceMonthly != null ? `$${app.priceMonthly}/mo` : '$?/mo'}</b></span>
       <span class="strip-arrow">→</span>
       <span class="alt-pill zero">these <b>$0</b></span>
       <a class="strip-verdict" href={`/${app.slug}`}>

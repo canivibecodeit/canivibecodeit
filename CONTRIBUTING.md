@@ -12,6 +12,9 @@ directly.
 {
   "slug": "granola",             // filename must match; lowercase, hyphens
   "name": "Granola",             // display name ("Senja / Testimonial.to" for a pair)
+  // "searchName": "Moz",        // optional, only when the display name is longer than the
+                                 // name people search for ("Moz" for "Moz Pro"); used on
+                                 // the alternatives page
   "domain": "granola.ai",        // primary domain, used to fetch the favicon
   "category": "meeting-notes",   // one of the keys in src/lib/apps.js CATEGORIES
   "subcategory": "meeting transcription + AI notes",  // optional, freeform
