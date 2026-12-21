@@ -9,6 +9,7 @@ import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
 import { getApp, relatedApps, yearlySaving, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
+import { noVerdictAnswer } from '../lib/app-faq.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -85,7 +86,7 @@ const faq = [
         ? `Yes. A competent AI coding agent (Claude Code, Codex, Cursor) can build a usable personal ${app.name} replacement in one session with the prompt on this page. It runs on your own machine or server with no subscription.`
         : app.verdict === 'kinda'
           ? `Kinda. The core of ${app.name} is buildable in a weekend with the prompt on this page, but there are real gaps: ${app.whatYouLose.slice(0, 2).join(', ')}. Read the honest list above before committing.`
-          : `Not really. ${app.name}'s value is not the code: ${app.notes.split('.')[1]?.trim() ?? 'the moat survives one prompt'}. See the honest breakdown above.`,
+          : noVerdictAnswer(app),
   },
   {
     q: `How much does ${app.name} cost?`,
@@ -122,7 +123,9 @@ const faq = [
           ? `Yes: ${app.priorArt.map((p) => `${p.name} (${p.desc})`).join(', ')}. Using prior art is also vibecoding; the prompt is for when you want it exactly your way.`
           : `No mature open-source alternative worth pointing at, which is exactly why the one-shot prompt on this page exists.`,
   },
-];
+  // An answer with nothing real to say is left out of the page and the
+  // FAQPage data alike.
+].filter((f) => f.a != null);
 
 const jsonld = [
   {
