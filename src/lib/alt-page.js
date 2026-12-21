@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 
 /* The name the page leads with: the app's searchName (the shorter name
-   people search for) when it has one, else its display name (first of a
+   the product is commonly known by) when it has one, else its display name (first of a
    pair). The full product name still appears on the page. */
 export function altSearchName(app) {
   return app.searchName ?? app.name.split(' / ')[0];

@@ -181,7 +181,7 @@ export function validateApp(app) {
   if (typeof app.slug === 'string' && Object.hasOwn(PATH_REDIRECTS, `/${app.slug}`)) {
     bad(`slug "${app.slug}" is a fixed redirect (src/lib/path-redirects.js)`);
   }
-  // Optional: the shorter name people search for ("Moz" for "Moz Pro"). The
+  // Optional: the shorter name the product is commonly known by ("Moz" for "Moz Pro"). The
   // alternatives page leads with it; the full name stays on the page.
   if (app.searchName !== undefined && (!isStr(app.searchName) || app.searchName.length > 40 || app.searchName.trim() !== app.searchName)) {
     bad('searchName must be a trimmed non-empty string of at most 40 characters');
