@@ -4,13 +4,14 @@
    adds the file-level check the API caller can't have: slug matches filename. */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { validateApp } from '../src/lib/validate-app.js';
+import { validateApp, validateDirectory } from '../src/lib/validate-app.js';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const dir = path.join(root, 'data/apps');
 
 const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
 const problems = [];
+const apps = [];
 
 for (const file of files) {
   const bad = (msg) => problems.push(`${file}: ${msg}`);
@@ -26,7 +27,11 @@ for (const file of files) {
     bad(`slug "${app.slug}" does not match the filename`);
   }
   validateApp(app).forEach(bad);
+  apps.push(app);
 }
+
+// Cross-file references (competitorSlugs must name real apps).
+validateDirectory(apps).forEach((p) => problems.push(p));
 
 if (problems.length) {
   console.error(`✗ ${problems.length} problem(s) in ${files.length} app files:\n`);
