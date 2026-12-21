@@ -21,6 +21,16 @@ test('rule: otherwise relatedSlugs in the same category only; no other filler', 
   assert.deepEqual(paidAlternatives(mk('lonely'), [mk('lonely'), mk('cat-a')]), []);
 });
 
+test('rule: an empty competitorSlugs means no paid picks, never the related apps', () => {
+  const app = mk('me', { competitorSlugs: [], relatedSlugs: ['rel'] });
+  assert.deepEqual(paidAlternatives(app, [app, mk('rel')]), []);
+  for (const slug of ['promptdc', 'splitwise', 'audiofetcher', 'pbmate']) {
+    const a = allApps().find((x) => x.slug === slug);
+    assert.deepEqual(a.competitorSlugs, [], slug);
+    assert.deepEqual(paidAlternatives(a, allApps()), [], slug);
+  }
+});
+
 test('skips: the app itself, duplicates, discontinued, unknown slugs; at most 8', () => {
   const app = mk('me', { competitorSlugs: ['me', 'dead', 'ok', 'ok', 'missing', ...Array.from({ length: 10 }, (_, i) => `f${i}`)] });
   const apps = [app, mk('dead', { discontinued: 'shut down in 2025' }), mk('ok'), ...Array.from({ length: 10 }, (_, i) => mk(`f${i}`))];
@@ -44,7 +54,7 @@ test('real data: every pick is a listed rival, and no new pages appear', () => {
     const paid = paidAlternatives(a, apps);
     assert.ok(paid.length <= PAID_PICKS_MAX);
     assert.equal(new Set(paid.map((p) => p.slug)).size, paid.length, a.slug);
-    const pool = a.competitorSlugs?.length ? a.competitorSlugs : (a.relatedSlugs ?? []).filter((s) => bySlug.get(s)?.category === a.category);
+    const pool = a.competitorSlugs ? a.competitorSlugs : (a.relatedSlugs ?? []).filter((s) => bySlug.get(s)?.category === a.category);
     for (const p of paid) {
       assert.ok(pool.includes(p.slug), `${a.slug} -> ${p.slug} is not a listed rival`);
       assert.notEqual(typeof p.discontinued, 'string', `${a.slug} -> ${p.slug}`);

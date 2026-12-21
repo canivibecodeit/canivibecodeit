@@ -189,8 +189,8 @@ export function validateApp(app) {
   if (app.relatedSlugs !== undefined && !isStrArray(app.relatedSlugs)) {
     bad('relatedSlugs must be an array of slugs');
   }
-  // Optional: direct competitors that are in the directory. That each slug
-  // exists is checked across files (validateDirectory).
+  // Optional: direct competitors that are in the directory; [] says there are
+  // none. That each slug exists is checked across files (validateDirectory).
   if (app.competitorSlugs !== undefined) {
     const c = app.competitorSlugs;
     if (!Array.isArray(c) || !c.every(isSlug)) bad('competitorSlugs must be an array of slugs');

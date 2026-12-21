@@ -93,7 +93,8 @@ directly.
   ],
   "relatedSlugs": ["otter-ai"],  // curated related apps (optional)
   // "competitorSlugs": ["fireflies-ai", "fathom-ai"],  // optional: slugs of direct
-                                 // competitors in the directory, at most 10
+                                 // competitors in the directory, at most 10;
+                                 // [] = none, so the page lists no paid tools
   "pagePriority": 5,             // 1–5 editorial weight for default ordering
   "verifiedOneShot": false,      // true only with a linked proof repo
   "notes": "One-line editorial for the entry.",

@@ -23,7 +23,9 @@ const listed = (a) => a && typeof a.discontinued !== 'string';
    duplicates are skipped. */
 export function paidAlternatives(app, apps) {
   const bySlug = new Map(apps.map((a) => [a.slug, a]));
-  const rivals = Array.isArray(app.competitorSlugs) && app.competitorSlugs.length > 0;
+  // An empty competitorSlugs says "no direct rival in the directory": no paid
+  // picks, and no fallback to the related apps.
+  const rivals = Array.isArray(app.competitorSlugs);
   const slugs = rivals ? app.competitorSlugs : app.relatedSlugs ?? [];
   const out = [];
   const seen = new Set([app.slug]);
