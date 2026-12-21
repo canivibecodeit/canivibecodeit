@@ -7,6 +7,7 @@ import { guardPage } from './lib/flood-guard.js';
 import { warmAudience } from './lib/audience.js';
 import { touchPresence } from './lib/presence.js';
 import { clientIp, originVerdict } from './lib/request.js';
+import { trailingSlashTarget } from './lib/trailing-slash.js';
 
 /* The Cloudflare origin lock lives in lib/request.js (a leaf util) so this
    middleware and clientIp share exactly one verdict. See the doc-comment
@@ -41,6 +42,19 @@ export async function onRequest(context, next) {
       });
     }
   }
+  // One URL per page: "/moz-pro/" answers 301 → "/moz-pro" (query kept).
+  // GET/HEAD page paths only; /api/, provider callbacks and the private
+  // token pages are never redirected (lib/trailing-slash.js).
+  if (!context.isPrerendered) {
+    const target = trailingSlashTarget(context.request.method, context.url);
+    if (target) {
+      return new Response(null, {
+        status: 301,
+        headers: { Location: target, 'Cache-Control': 'public, max-age=86400' },
+      });
+    }
+  }
+
   // Presence: page navigations only (never API/asset/proxy traffic), so the
   // "N people here" figure counts humans looking at pages, not pollers.
   if (
