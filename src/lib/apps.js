@@ -101,8 +101,8 @@ export const MOAT_TAGS = {
   'execution-polish': 'execution polish',
 };
 
-// Category-page title phrase (template: "{N} {phrase}: free & open source
-// picks"). Head nouns are measured, not guessed: the right one is category-
+// Category-page title phrase (lib/category-titles.js: "{N} paid {phrase}
+// ranked: …"). Head nouns are measured, not guessed: the right one is category-
 // specific and the wrong one costs an
 // order of magnitude, so: phrases with measured volume are marked, labels that
 // already read as plural nouns stand alone, and everything else defaults to
