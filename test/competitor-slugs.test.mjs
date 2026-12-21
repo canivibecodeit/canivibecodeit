@@ -2,7 +2,8 @@
    (lib/validate-app.js). Run: npm test */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allApps, getApp } from '../src/lib/apps.js';
+import { allApps, appsWithAlternativesPage, getApp } from '../src/lib/apps.js';
+import { paidAlternatives } from '../src/lib/alt-page.js';
 import { COMPETITORS_MAX, validateApp, validateDirectory } from '../src/lib/validate-app.js';
 
 const base = getApp('moz-pro');
@@ -38,4 +39,14 @@ test('the directory data: 485 apps carry competitorSlugs, 3,371 links', () => {
   assert.equal(withList.length, 485);
   assert.equal(withList.reduce((n, a) => n + a.competitorSlugs.length, 0), 3371);
   for (const a of withList) assert.deepEqual(validateApp(a), [], a.slug);
+});
+
+test('an app whose own data says sales ended is flagged discontinued, so it is never a paid pick', () => {
+  const apps = allApps();
+  const ended = apps.filter((a) => /end of sale|no new paid plans|no longer sold to new/i.test(a.pricing?.billingTerms ?? ''));
+  assert.ok(ended.some((a) => a.slug === 'smartlook'));
+  for (const a of ended) assert.equal(typeof a.discontinued, 'string', a.slug);
+  for (const page of appsWithAlternativesPage()) {
+    for (const p of paidAlternatives(page, apps)) assert.ok(!ended.includes(p), `${page.slug} -> ${p.slug}`);
+  }
 });
