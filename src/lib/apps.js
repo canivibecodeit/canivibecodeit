@@ -284,8 +284,19 @@ export function relatedApps(app, votes) {
   return [...curated, ...same, ...others].slice(0, 3);
 }
 
+// Twelve months of the monthly price, rounded to the cent (14.95 * 12 is
+// 179.39999999999998 in floating point).
 export function yearlySaving(app) {
-  return app.priceMonthly != null ? app.priceMonthly * 12 : null;
+  return app.priceMonthly != null ? Math.round(app.priceMonthly * 1200) / 100 : null;
+}
+
+// The yearly figure as text: whole dollars, or cents when the monthly price
+// has cents ("588", "179.40"). `grouped` adds thousands separators.
+export function formatYearly(app, { grouped = false } = {}) {
+  const y = yearlySaving(app);
+  if (y == null) return null;
+  const digits = Number.isInteger(app.priceMonthly) ? 0 : 2;
+  return y.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: grouped });
 }
 
 // Curated free/OSS alternatives, best first: stars decide where they exist,

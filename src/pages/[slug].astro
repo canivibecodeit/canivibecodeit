@@ -9,7 +9,7 @@ import RecModule from '../components/RecModule.astro';
 import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
 import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
-import { getApp, relatedApps, yearlySaving, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
+import { getApp, relatedApps, yearlySaving, formatYearly, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer } from '../lib/app-faq.js';
 
@@ -41,7 +41,7 @@ const baseName = app.name.split(' / ')[0];
 // Set on apps whose product is gone; the page stays up as the post-mortem.
 const discontinued = typeof app.discontinued === 'string' ? app.discontinued : null;
 const priceLine =
-  app.priceMonthly != null ? `costs $${app.priceMonthly}/mo ($${saving}/yr)` : 'has usage-based pricing';
+  app.priceMonthly != null ? `costs $${app.priceMonthly}/mo ($${formatYearly(app)}/yr)` : 'has usage-based pricing';
 const legacyBrandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace it with one AI prompt`;
 // NOT REALLY pages get their own pattern (lib/app-titles.js): "replace it
 // with one AI prompt" contradicts the verdict.
@@ -103,7 +103,7 @@ const faq = [
       : app.priceMonthly != null
         ? `${app.name} costs about $${app.priceMonthly}/month (${app.pricing?.plan || 'paid plan'}${
             app.pricing?.checkedOn ? `, checked ${app.pricing.checkedOn}` : ''
-          }), which is $${saving} per year. ${
+          }), which is $${formatYearly(app)} per year. ${
             app.verdict === 'yes' ? `That's what you save by replacing it with one prompt.` : ''
           }`
         : // The pricing notes field is an editor's aside and is never shown.
@@ -197,7 +197,7 @@ const tweet = encodeURIComponent(
 
     <div class="stats">
       <span>price <b>{app.priceMonthly != null ? `${discontinued ? 'was ' : ''}$${app.priceMonthly}/mo` : discontinued ? 'gone' : 'varies'}</b></span>
-      {saving != null && !discontinued && <span>you'd save <span class="save">${saving.toLocaleString('en-US')}/yr</span></span>}
+      {saving != null && !discontinued && <span>you'd save <span class="save">${formatYearly(app, { grouped: true })}/yr</span></span>}
       {app.diyTimeEstimate && <span>build time <b>{app.diyTimeEstimate}</b></span>}
       <span>category <a class="cat-pill" href={`/category/${app.category}`}>{cat.emoji} {cat.label.toLowerCase()}</a></span>
       <span>replaced by <b data-votes={app.slug}>{votes}</b> people</span>
@@ -466,7 +466,7 @@ const tweet = encodeURIComponent(
                 <p class="p-row">
                   <span class="p-k">{app.pricing?.plan ? app.pricing.plan.toLowerCase() : 'paid'}</span>
                   <span class="p-v">
-                    ${app.priceMonthly}/mo{app.pricing?.basis ? ` · ${app.pricing.basis}` : ''} · ${saving?.toLocaleString('en-US')}/yr
+                    ${app.priceMonthly}/mo{app.pricing?.basis ? ` · ${app.pricing.basis}` : ''} · ${formatYearly(app, { grouped: true })}/yr
                   </span>
                 </p>
                 <p class="p-row">
