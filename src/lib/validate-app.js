@@ -3,6 +3,7 @@
    every file in data/apps (CI), and the submission pipeline runs it over
    AI-drafted entries before a PR is opened — one set of rules, two callers. */
 import { CATEGORIES, MOAT_TAGS, VERDICTS } from './apps.js';
+import { PATH_REDIRECTS } from './path-redirects.js';
 
 const UNITS = ['flat', 'per-seat', 'usage', 'one-time', 'custom'];
 const ALT_TYPES = ['open-source', 'free'];
@@ -176,6 +177,9 @@ export function validateApp(app) {
         bad(`priorArt[${i}] needs a name and a url`);
       }
     });
+  }
+  if (typeof app.slug === 'string' && Object.hasOwn(PATH_REDIRECTS, `/${app.slug}`)) {
+    bad(`slug "${app.slug}" is a fixed redirect (src/lib/path-redirects.js)`);
   }
   // Optional: the shorter name people search for ("Moz" for "Moz Pro"). The
   // alternatives page leads with it; the full name stays on the page.

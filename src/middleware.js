@@ -8,6 +8,7 @@ import { warmAudience } from './lib/audience.js';
 import { touchPresence } from './lib/presence.js';
 import { clientIp, originVerdict } from './lib/request.js';
 import { trailingSlashTarget } from './lib/trailing-slash.js';
+import { pathRedirectTarget } from './lib/path-redirects.js';
 
 /* The Cloudflare origin lock lives in lib/request.js (a leaf util) so this
    middleware and clientIp share exactly one verdict. See the doc-comment
@@ -46,7 +47,10 @@ export async function onRequest(context, next) {
   // GET/HEAD page paths only; /api/, provider callbacks and the private
   // token pages are never redirected (lib/trailing-slash.js).
   if (!context.isPrerendered) {
-    const target = trailingSlashTarget(context.request.method, context.url);
+    // Fixed redirects first (lib/path-redirects.js), so "/security/" is one hop.
+    const target =
+      pathRedirectTarget(context.request.method, context.url) ??
+      trailingSlashTarget(context.request.method, context.url);
     if (target) {
       return new Response(null, {
         status: 301,
