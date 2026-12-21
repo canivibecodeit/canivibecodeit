@@ -78,6 +78,7 @@ test('a paid pick that is already a free pick is left out, and the next rival mo
 test('price cell: the monthly price, or "varies" without a fixed one', () => {
   assert.equal(paidPrice({ priceMonthly: 139 }), '$139/mo');
   assert.equal(paidPrice({ priceMonthly: 0.83 }), '$0.83/mo');
+  assert.equal(paidPrice({ priceMonthly: 12.5 }), '$12.50/mo');
   assert.equal(paidPrice({ priceMonthly: null }), 'varies');
 });
 

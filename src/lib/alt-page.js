@@ -1,6 +1,7 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
 import { createHash } from 'node:crypto';
+import { formatUsd } from './apps.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -76,7 +77,7 @@ export function paidAlternatives(app, apps) {
 /* Price cell of a paid pick: the monthly price as the app page prints it,
    or "varies" for an app without a fixed monthly price. */
 export function paidPrice(a) {
-  return a.priceMonthly != null ? `$${a.priceMonthly}/mo` : 'varies';
+  return a.priceMonthly != null ? `$${formatUsd(a.priceMonthly)}/mo` : 'varies';
 }
 
 /* ItemList entry for a paid pick: a plain list item pointing at our page
@@ -122,7 +123,7 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
   const showYear = withYear && typeof checked === 'string' && checked.startsWith(`${year}-`);
   const total = free + paid;
   const kinds = paid > 0 ? 'free, open-source and paid' : 'free and open-source';
-  const price = app.priceMonthly != null ? ` ${name} itself costs $${app.priceMonthly}/mo.` : '';
+  const price = app.priceMonthly != null ? ` ${name} itself costs $${formatUsd(app.priceMonthly)}/mo.` : '';
   const freePicks = count(free, 'free and open-source pick', 'free and open-source picks');
   return {
     title: `${total} ${seoName} alternatives${showYear ? ` (${year})` : ''}: ${kinds}`,

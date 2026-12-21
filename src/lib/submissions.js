@@ -14,7 +14,7 @@
    mid-run the row stays in a non-terminal status and the visitor sees a
    "taking too long" message — acceptable for v1, nothing is lost but one
    retry. */
-import { CATEGORIES, MOAT_TAGS, allApps } from './apps.js';
+import { CATEGORIES, MOAT_TAGS, allApps, formatUsd } from './apps.js';
 import { validateApp, SLUG_RE } from './validate-app.js';
 import { updateSubmission } from './db.js';
 import { alertRob, esc } from './mail.js';
@@ -308,7 +308,7 @@ async function openPr({ entry, icon, submitter, take }) {
     '',
     `- Verdict: **${entry.verdict}** (confidence: ${entry.verdictConfidence})`,
     `- Category: ${entry.category} · moat: ${entry.moatTags.join(', ')}`,
-    `- Price: ${entry.priceMonthly == null ? 'unknown (left null)' : `$${entry.priceMonthly}/mo`} — **unverified**, check the pricing page before merge`,
+    `- Price: ${entry.priceMonthly == null ? 'unknown (left null)' : `$${formatUsd(entry.priceMonthly)}/mo`} — **unverified**, check the pricing page before merge`,
     `- Icon: ${iconNote}`,
     ...(take ? ['', `Submitter's take: "${prSafe(take, 500)}"`] : []),
     '',

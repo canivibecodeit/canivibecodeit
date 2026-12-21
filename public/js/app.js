@@ -185,7 +185,12 @@
     let sortMode = 'votes';
 
     const teamSize = () => Math.min(999, Math.max(1, Math.floor(Number(teamInput?.value) || 1)));
-    const money = (v) => `$${v.toLocaleString('en-US')}`;
+    // Whole dollars, or two decimals when there are cents (as lib/apps.js).
+    const money = (v) => {
+      const cents = Math.round(v * 100) / 100;
+      const digits = Number.isInteger(cents) ? 0 : 2;
+      return `$${cents.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+    };
     const priceOf = (r) => (r.dataset.price === '' ? null : Number(r.dataset.price));
 
     // What N people actually pay per month. Usage and custom pricing can't be
@@ -208,7 +213,7 @@
         if (cell.dataset.base === undefined) cell.dataset.base = cell.textContent;
         if (n > 1) {
           cell.textContent = `${money(p * n)}/mo`;
-          cell.title = `${n} × $${p}/user/mo`;
+          cell.title = `${n} × ${money(p)}/user/mo`;
         } else {
           cell.textContent = cell.dataset.base;
           cell.removeAttribute('title');

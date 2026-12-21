@@ -284,6 +284,15 @@ export function relatedApps(app, votes) {
   return [...curated, ...same, ...others].slice(0, 3);
 }
 
+// A dollar amount as text, the one way every price is printed: whole dollars
+// as they are, two decimals as soon as there are cents (12.5 -> "12.50").
+// `grouped` adds thousands separators.
+export function formatUsd(amount, { grouped = false } = {}) {
+  const cents = Math.round(amount * 100) / 100;
+  const digits = Number.isInteger(cents) ? 0 : 2;
+  return cents.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: grouped });
+}
+
 // Twelve months of the monthly price, rounded to the cent (14.95 * 12 is
 // 179.39999999999998 in floating point).
 export function yearlySaving(app) {
