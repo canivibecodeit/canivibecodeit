@@ -56,3 +56,17 @@ test('hubs and category pages carry one h1, the existing main heading', () => {
   assert.match(readFileSync('src/pages/thebuildgames/index.astro', 'utf8'), /<BuildGamesLogo class="bg-logo" as="h1" \/>/);
   assert.match(readFileSync('src/pages/thebuildgames/results.astro', 'utf8'), /<BuildGamesLogo class="bgr-logo" \/>/);
 });
+
+test('category phrases keep the acronyms their label writes in capitals', () => {
+  assert.equal(categoryPhrase('ai-writing'), 'AI writing tools');
+  assert.equal(categoryPhrase('seo-marketing'), 'SEO & marketing tools');
+  assert.equal(categoryPhrase('rss-research'), 'RSS & research tools');
+  assert.equal(categoryPhrase('ai-search'), 'AI search tools');
+  assert.equal(categoryPhrase('voice-ai'), 'voice AI tools');
+  assert.equal(categoryPhrase('ai-audio'), 'AI audio tools');
+  assert.equal(categoryPhrase('dev-tools'), 'dev tools');
+  for (const c of categoriesInUse()) {
+    const phrase = categoryPhrase(c.slug);
+    assert.doesNotMatch(phrase, /\b(ai|seo|rss|crm|hr|pdf|qr)\b/, `${c.slug}: ${phrase}`);
+  }
+});

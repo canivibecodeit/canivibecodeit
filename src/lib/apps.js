@@ -163,7 +163,12 @@ const CATEGORY_PHRASES = {
 export function categoryPhrase(slug) {
   const meta = CATEGORIES[slug];
   if (!meta) return null;
-  return CATEGORY_PHRASES[slug] ?? `${meta.label.toLowerCase()} tools`;
+  // Lower case, except words the label writes in capitals (AI, SEO, RSS).
+  const label = meta.label
+    .split(' ')
+    .map((w) => (/^[A-Z0-9]{2,}$/.test(w) ? w : w.toLowerCase()))
+    .join(' ');
+  return CATEGORY_PHRASES[slug] ?? `${label} tools`;
 }
 
 // One icon per moat tag, the way categories have one. No per-tag colours —
