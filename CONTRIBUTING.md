@@ -14,7 +14,8 @@ directly.
   "name": "Granola",             // display name ("Senja / Testimonial.to" for a pair)
   // "searchName": "Moz",        // optional, only when the product is commonly known by a
                                  // shorter name than its display name ("Moz" for "Moz Pro");
-                                 // used on the alternatives page
+                                 // used on the alternatives page; never the
+                                 // name of one of the app's own alternatives
   "domain": "granola.ai",        // primary domain, used to fetch the favicon
   "category": "meeting-notes",   // one of the keys in src/lib/apps.js CATEGORIES
   "subcategory": "meeting transcription + AI notes",  // optional, freeform

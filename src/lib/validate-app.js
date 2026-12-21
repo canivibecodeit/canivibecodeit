@@ -2,7 +2,7 @@
    fields the pages actually read. scripts/validate-apps.mjs runs this over
    every file in data/apps (CI), and the submission pipeline runs it over
    AI-drafted entries before a PR is opened — one set of rules, two callers. */
-import { CATEGORIES, MOAT_TAGS, VERDICTS } from './apps.js';
+import { ALTERNATIVES_PAGE_MIN, CATEGORIES, MOAT_TAGS, VERDICTS } from './apps.js';
 import { PATH_REDIRECTS } from './path-redirects.js';
 
 const UNITS = ['flat', 'per-seat', 'usage', 'one-time', 'custom'];
@@ -185,6 +185,14 @@ export function validateApp(app) {
   // alternatives page leads with it; the full name stays on the page.
   if (app.searchName !== undefined && (!isStr(app.searchName) || app.searchName.length > 40 || app.searchName.trim() !== app.searchName)) {
     bad('searchName must be a trimmed non-empty string of at most 40 characters');
+  }
+  // "5 Umami alternatives" must not list Umami: on an app with an
+  // alternatives page the short name may not be the name of one of its picks.
+  if (isStr(app.searchName) && Array.isArray(app.alternatives) && app.alternatives.length >= ALTERNATIVES_PAGE_MIN) {
+    const short = app.searchName.trim().toLowerCase();
+    if (app.alternatives.some((a) => isStr(a?.name) && a.name.trim().toLowerCase() === short)) {
+      bad(`searchName "${app.searchName}" is also the name of a listed alternative; leave searchName out`);
+    }
   }
   if (app.relatedSlugs !== undefined && !isStrArray(app.relatedSlugs)) {
     bad('relatedSlugs must be an array of slugs');

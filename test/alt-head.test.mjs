@@ -61,7 +61,7 @@ test('the legacy head is exactly the previous one', () => {
 test('the fixed group: about one in five, stable, never an app with a searchName', () => {
   const pages = appsWithAlternativesPage();
   const kept = pages.filter(keepsLegacyHead);
-  assert.equal(kept.length, 74);
+  assert.equal(kept.length, 75);
   assert.ok(kept.every((a) => a.searchName === undefined));
   // Same answer for the same slug whatever else is in the directory.
   assert.equal(keepsLegacyHead({ slug: 'miro' }), true);

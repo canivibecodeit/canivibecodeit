@@ -9,7 +9,7 @@ import { validateApp } from '../src/lib/validate-app.js';
 
 test('searchName in the data: valid, and at most as long as the display name', () => {
   const named = allApps().filter((a) => a.searchName !== undefined);
-  assert.equal(named.length, 87);
+  assert.equal(named.length, 83);
   for (const a of named) {
     assert.deepEqual(validateApp(a), [], a.slug);
     assert.ok(a.searchName.length <= a.name.length, a.slug);
@@ -33,6 +33,20 @@ test('validator: searchName is optional, a trimmed string up to 40 characters', 
     assert.ok(validateApp({ ...base, searchName: bad }).some((p) => p.includes('searchName')), JSON.stringify(bad));
   }
   assert.deepEqual(validateApp({ ...base, searchName: 'Notion AI' }), []);
+});
+
+test('validator: searchName may not be the name of a pick on the alternatives page', () => {
+  const pick = (name, i) => ({ ...getApp('umami-cloud').alternatives[0], name, url: `https://example.com/${i}` });
+  const app = (names) => ({ ...getApp('umami-cloud'), searchName: 'Umami', alternatives: names.map(pick) });
+  const flagged = (a) => validateApp(a).some((p) => p.includes('is also the name of a listed alternative'));
+  assert.ok(flagged(app(['GoatCounter', 'umami', 'Rybbit'])));
+  assert.ok(!flagged(app(['GoatCounter', 'Umami Kit', 'Rybbit'])));
+  // Fewer than three picks: no alternatives page, nothing to confuse.
+  assert.ok(!flagged(app(['GoatCounter', 'Umami'])));
+  for (const slug of ['excalidraw-plus', 'umami-cloud', 'supabase-pro', 'chatwoot-cloud']) {
+    assert.equal(getApp(slug).searchName, undefined, slug);
+    assert.equal(altSearchName(getApp(slug)), getApp(slug).name);
+  }
 });
 
 test('the alternatives page uses it for title, H1, description and list name only', () => {
