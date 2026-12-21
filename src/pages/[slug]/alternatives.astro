@@ -23,8 +23,7 @@ import {
   VERDICTS,
 } from '../../lib/apps.js';
 import { alternativesLastChecked, appLastChecked, webPageLd } from '../../lib/freshness.js';
-import { altHead, altSearchName, keepsLegacyHead, legacyAltHead, paidAlternatives, paidListItem } from '../../lib/alt-page.js';
-import { voteCounts } from '../../lib/db.js';
+import { altHead, altSearchName, keepsLegacyHead, legacyAltHead, paidAlternatives, paidListItem, paidPrice } from '../../lib/alt-page.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -45,7 +44,7 @@ const ossCount = alternatives.filter((a) => a.type === 'open-source').length;
 
 // Paid tools from our own directory, under the free picks (lib/alt-page.js).
 // Which apps have an alternatives page of their own does not change.
-const paid = paidAlternatives(app, allApps(), await voteCounts());
+const paid = paidAlternatives(app, allApps());
 const altPageSlugs = new Set(appsWithAlternativesPage().map((a) => a.slug));
 
 // The newest real check of the alternatives listed: printed as "last
@@ -168,7 +167,7 @@ const jsonld = [
     {
       paid.length > 0 && (
         <section class="alt-table-wrap seg alt-paid">
-          <span class="microlabel">paid alternatives · {paid.length} {paid.length === 1 ? 'tool' : 'tools'} with a monthly price</span>
+          <span class="microlabel">paid alternatives · {paid.length} paid {paid.length === 1 ? 'tool' : 'tools'}</span>
           <table class="alt-table">
             <thead>
               <tr><th>tool</th><th>price</th><th>verdict</th><th>alternatives</th></tr>
@@ -177,7 +176,7 @@ const jsonld = [
               {paid.map((p) => (
                 <tr>
                   <td><a href={`/${p.slug}`}>{p.name}</a></td>
-                  <td>${p.priceMonthly}/mo</td>
+                  <td>{paidPrice(p)}</td>
                   <td><VerdictBadge verdict={p.verdict} /></td>
                   <td>
                     {altPageSlugs.has(p.slug) ? (

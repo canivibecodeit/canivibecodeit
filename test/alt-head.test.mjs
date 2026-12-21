@@ -17,7 +17,7 @@ test('head with paid picks: real counts, the kinds of tools, the app price', () 
   assert.equal(h.h1, 'Moz alternatives: 4 free & open-source, 8 paid');
   assert.equal(
     h.description,
-    '12 Moz alternatives: 4 free and open-source picks and 8 paid tools from the directory, each with its price and our verdict. Moz Pro itself costs $49/mo.'
+    '12 Moz alternatives: 4 free and open-source picks and 8 paid tools from the directory, each with its pricing and our verdict. Moz Pro itself costs $49/mo.'
   );
 });
 

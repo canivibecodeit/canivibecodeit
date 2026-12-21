@@ -13,36 +13,34 @@ export function altSearchName(app) {
 
 export const PAID_PICKS_MAX = 8;
 
-const live = (a) => a && a.priceMonthly != null && typeof a.discontinued !== 'string';
-const sameText = (x, y) => typeof x === 'string' && typeof y === 'string' && x.trim().toLowerCase() === y.trim().toLowerCase() && x.trim() !== '';
+const listed = (a) => a && typeof a.discontinued !== 'string';
 
-/* Up to PAID_PICKS_MAX paid apps for the app's alternatives page, in this
-   order: its competitorSlugs, its relatedSlugs in the same category, apps
-   with the same subcategory, apps in the same category. Within the last two
-   groups: most votes, then editorial weight, then name. Never the app
-   itself, a duplicate, an app without a price or a discontinued one.
-   `votes` = slug -> count (lib/db.js voteCounts). */
-export function paidAlternatives(app, apps, votes = () => 0) {
+/* Up to PAID_PICKS_MAX direct rivals for the app's alternatives page: its
+   competitorSlugs in their order when it has them, otherwise its
+   relatedSlugs in the same category. Nothing else fills the list; fewer
+   picks (or none) is fine. Apps without a fixed monthly price are shown
+   (the page prints "varies"); discontinued apps, the app itself and
+   duplicates are skipped. */
+export function paidAlternatives(app, apps) {
   const bySlug = new Map(apps.map((a) => [a.slug, a]));
-  const ranked = (list) =>
-    [...list].sort(
-      (a, b) => votes(b.slug) - votes(a.slug) || (b.pagePriority ?? 0) - (a.pagePriority ?? 0) || a.name.localeCompare(b.name)
-    );
+  const rivals = Array.isArray(app.competitorSlugs) && app.competitorSlugs.length > 0;
+  const slugs = rivals ? app.competitorSlugs : app.relatedSlugs ?? [];
   const out = [];
   const seen = new Set([app.slug]);
-  const add = (a) => {
-    if (out.length >= PAID_PICKS_MAX || !live(a) || seen.has(a.slug)) return;
+  for (const slug of slugs) {
+    const a = bySlug.get(slug);
+    if (out.length >= PAID_PICKS_MAX || !listed(a) || seen.has(a.slug)) continue;
+    if (!rivals && a.category !== app.category) continue;
     seen.add(a.slug);
     out.push(a);
-  };
-  for (const s of app.competitorSlugs ?? []) add(bySlug.get(s));
-  for (const s of app.relatedSlugs ?? []) {
-    const a = bySlug.get(s);
-    if (a?.category === app.category) add(a);
   }
-  for (const a of ranked(apps.filter((a) => sameText(a.subcategory, app.subcategory)))) add(a);
-  for (const a of ranked(apps.filter((a) => a.category === app.category))) add(a);
   return out;
+}
+
+/* Price cell of a paid pick: the monthly price as the app page prints it,
+   or "varies" for an app without a fixed monthly price. */
+export function paidPrice(a) {
+  return a.priceMonthly != null ? `$${a.priceMonthly}/mo` : 'varies';
 }
 
 /* ItemList entry for a paid pick: a plain list item pointing at our page
@@ -89,7 +87,7 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
     h1: paid > 0 ? `${name} alternatives: ${free} free & open-source, ${paid} paid` : `${name} alternatives: ${free} free & open-source picks`,
     description:
       paid > 0
-        ? `${total} ${name} alternatives: ${free} free and open-source picks and ${paid} paid tools from the directory, each with its price and our verdict.${price}`
+        ? `${total} ${name} alternatives: ${free} free and open-source picks and ${paid} paid tools from the directory, each with its pricing and our verdict.${price}`
         : `${total} ${name} alternatives: ${free} free and open-source picks, with licence, stars and last activity checked.${price}`,
   };
 }

@@ -4,74 +4,56 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsWithAlternativesPage } from '../src/lib/apps.js';
-import { PAID_PICKS_MAX, paidAlternatives, paidListItem } from '../src/lib/alt-page.js';
+import { PAID_PICKS_MAX, paidAlternatives, paidListItem, paidPrice } from '../src/lib/alt-page.js';
 
 const mk = (slug, extra = {}) => ({ slug, name: slug, category: 'cat', subcategory: null, priceMonthly: 10, pagePriority: 3, ...extra });
 
-test('order: competitors, related in the same category, subcategory, category', () => {
-  const app = mk('me', { subcategory: 'Rank tracking', competitorSlugs: ['rival', 'other-cat'], relatedSlugs: ['rel', 'rel-far'] });
-  const apps = [
-    app,
-    mk('cat-a', { pagePriority: 5 }),
-    mk('cat-b', { pagePriority: 1 }),
-    mk('sub', { subcategory: ' rank tracking ', category: 'elsewhere' }),
-    mk('rel'),
-    mk('rel-far', { category: 'elsewhere' }),
-    mk('rival'),
-    mk('other-cat', { category: 'elsewhere' }),
-  ];
-  const votes = (s) => ({ 'cat-b': 7 })[s] ?? 0;
-  assert.deepEqual(
-    paidAlternatives(app, apps, votes).map((a) => a.slug),
-    // competitors as given (any category); related only in the same category;
-    // then the subcategory; then the category by votes, then priority.
-    ['rival', 'other-cat', 'rel', 'sub', 'cat-b', 'cat-a']
-  );
+test('rule: competitorSlugs only, in their order, when the app has them', () => {
+  const app = mk('me', { competitorSlugs: ['rival', 'other-cat', 'unpriced'], relatedSlugs: ['rel'] });
+  const apps = [app, mk('rival'), mk('other-cat', { category: 'elsewhere' }), mk('unpriced', { priceMonthly: null }), mk('rel'), mk('cat-a')];
+  assert.deepEqual(paidAlternatives(app, apps).map((a) => a.slug), ['rival', 'other-cat', 'unpriced']);
 });
 
-test('skips: the app itself, duplicates, no price, discontinued; at most 8', () => {
-  const app = mk('me', { competitorSlugs: ['me', 'free-one', 'dead', 'ok', 'missing'], relatedSlugs: ['ok'] });
-  const apps = [
-    app,
-    mk('free-one', { priceMonthly: null }),
-    mk('dead', { discontinued: 'shut down in 2025' }),
-    mk('ok'),
-    ...Array.from({ length: 12 }, (_, i) => mk(`fill-${String(i).padStart(2, '0')}`)),
-  ];
+test('rule: otherwise relatedSlugs in the same category only; no other filler', () => {
+  const app = mk('me', { subcategory: 'x', relatedSlugs: ['rel', 'rel-far', 'rel-free'] });
+  const apps = [app, mk('rel'), mk('rel-far', { category: 'elsewhere' }), mk('rel-free', { priceMonthly: null }), mk('sub', { subcategory: 'x' }), mk('cat-a')];
+  assert.deepEqual(paidAlternatives(app, apps).map((a) => a.slug), ['rel', 'rel-free']);
+  assert.deepEqual(paidAlternatives(mk('lonely'), [mk('lonely'), mk('cat-a')]), []);
+});
+
+test('skips: the app itself, duplicates, discontinued, unknown slugs; at most 8', () => {
+  const app = mk('me', { competitorSlugs: ['me', 'dead', 'ok', 'ok', 'missing', ...Array.from({ length: 10 }, (_, i) => `f${i}`)] });
+  const apps = [app, mk('dead', { discontinued: 'shut down in 2025' }), mk('ok'), ...Array.from({ length: 10 }, (_, i) => mk(`f${i}`))];
   const out = paidAlternatives(app, apps).map((a) => a.slug);
   assert.equal(PAID_PICKS_MAX, 8);
-  assert.equal(out.length, 8);
-  assert.equal(out[0], 'ok');
-  assert.equal(new Set(out).size, out.length);
-  for (const s of ['me', 'free-one', 'dead', 'missing']) assert.ok(!out.includes(s), s);
-  // Ties fall back to the name, so the order never depends on load order.
-  assert.deepEqual(out.slice(1), ['fill-00', 'fill-01', 'fill-02', 'fill-03', 'fill-04', 'fill-05', 'fill-06']);
+  assert.deepEqual(out, ['ok', 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6']);
 });
 
-test('real data: every page gets priced, live, distinct picks, and no new pages appear', () => {
+test('price cell: the monthly price, or "varies" without a fixed one', () => {
+  assert.equal(paidPrice({ priceMonthly: 139 }), '$139/mo');
+  assert.equal(paidPrice({ priceMonthly: 0.83 }), '$0.83/mo');
+  assert.equal(paidPrice({ priceMonthly: null }), 'varies');
+});
+
+test('real data: every pick is a listed rival, and no new pages appear', () => {
   const apps = allApps();
   const pages = appsWithAlternativesPage();
   assert.equal(pages.length, 431);
-  let sixPlus = 0;
+  const bySlug = new Map(apps.map((a) => [a.slug, a]));
   for (const a of pages) {
     const paid = paidAlternatives(a, apps);
     assert.ok(paid.length <= PAID_PICKS_MAX);
     assert.equal(new Set(paid.map((p) => p.slug)).size, paid.length, a.slug);
+    const pool = a.competitorSlugs?.length ? a.competitorSlugs : (a.relatedSlugs ?? []).filter((s) => bySlug.get(s)?.category === a.category);
     for (const p of paid) {
-      assert.notEqual(p.slug, a.slug);
-      assert.equal(typeof p.priceMonthly, 'number', `${a.slug} -> ${p.slug}`);
+      assert.ok(pool.includes(p.slug), `${a.slug} -> ${p.slug} is not a listed rival`);
       assert.notEqual(typeof p.discontinued, 'string', `${a.slug} -> ${p.slug}`);
     }
-    if (a.alternatives.length + paid.length >= 6) sixPlus++;
+    // Order kept.
+    assert.deepEqual(paid.map((p) => p.slug), pool.filter((s) => paid.some((p) => p.slug === s)));
   }
-  assert.ok(sixPlus >= 400, `pages with 6+ picks: ${sixPlus}`);
   const moz = apps.find((a) => a.slug === 'moz-pro');
-  // Competitors with a price lead, then related apps with a price (an app
-  // without a price, such as ubersuggest, is skipped).
-  const priced = (s) => apps.find((a) => a.slug === s)?.priceMonthly != null;
-  const lead = [...new Set([...(moz.competitorSlugs ?? []), ...moz.relatedSlugs])].filter(priced).slice(0, PAID_PICKS_MAX);
-  assert.deepEqual(paidAlternatives(moz, apps).slice(0, lead.length).map((a) => a.slug), lead);
-  assert.ok(!paidAlternatives(moz, apps).some((a) => a.slug === 'ubersuggest'));
+  assert.deepEqual(paidAlternatives(moz, apps).map((a) => a.slug), moz.competitorSlugs.slice(0, 8));
 });
 
 test('structured data: a paid pick is a plain list item for our page, no price', () => {
