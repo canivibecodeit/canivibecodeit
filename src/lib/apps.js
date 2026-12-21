@@ -101,8 +101,8 @@ export const MOAT_TAGS = {
   'execution-polish': 'execution polish',
 };
 
-// Category-page title phrase (template: "{N} {phrase}: free & open source
-// picks"). Head nouns are measured, not guessed: the right one is category-
+// Category-page title phrase (lib/category-titles.js: "{N} paid {phrase}
+// ranked: …"). Head nouns are measured, not guessed: the right one is category-
 // specific and the wrong one costs an
 // order of magnitude, so: phrases with measured volume are marked, labels that
 // already read as plural nouns stand alone, and everything else defaults to
@@ -163,7 +163,12 @@ const CATEGORY_PHRASES = {
 export function categoryPhrase(slug) {
   const meta = CATEGORIES[slug];
   if (!meta) return null;
-  return CATEGORY_PHRASES[slug] ?? `${meta.label.toLowerCase()} tools`;
+  // Lower case, except words the label writes in capitals (AI, SEO, RSS).
+  const label = meta.label
+    .split(' ')
+    .map((w) => (/^[A-Z0-9]{2,}$/.test(w) ? w : w.toLowerCase()))
+    .join(' ');
+  return CATEGORY_PHRASES[slug] ?? `${label} tools`;
 }
 
 // One icon per moat tag, the way categories have one. No per-tag colours —
@@ -279,8 +284,19 @@ export function relatedApps(app, votes) {
   return [...curated, ...same, ...others].slice(0, 3);
 }
 
+// Twelve months of the monthly price, rounded to the cent (14.95 * 12 is
+// 179.39999999999998 in floating point).
 export function yearlySaving(app) {
-  return app.priceMonthly != null ? app.priceMonthly * 12 : null;
+  return app.priceMonthly != null ? Math.round(app.priceMonthly * 1200) / 100 : null;
+}
+
+// The yearly figure as text: whole dollars, or cents when the monthly price
+// has cents ("588", "179.40"). `grouped` adds thousands separators.
+export function formatYearly(app, { grouped = false } = {}) {
+  const y = yearlySaving(app);
+  if (y == null) return null;
+  const digits = Number.isInteger(app.priceMonthly) ? 0 : 2;
+  return y.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: grouped });
 }
 
 // Curated free/OSS alternatives, best first: stars decide where they exist,

@@ -1,14 +1,17 @@
 ---
 import Base from '../layouts/Base.astro';
 import VerdictBadge from '../components/VerdictBadge.astro';
+import { appLastChecked, webPageLd } from '../lib/freshness.js';
 import DigestCard from '../components/DigestCard.astro';
 import DigestReveal from '../components/DigestReveal.astro';
 import AltCard from '../components/AltCard.astro';
 import RecModule from '../components/RecModule.astro';
 import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
-import { getApp, relatedApps, yearlySaving, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
+import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
+import { getApp, relatedApps, yearlySaving, formatYearly, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
+import { noVerdictAnswer } from '../lib/app-faq.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -22,6 +25,8 @@ const related = relatedApps(app, await voteCounts());
 const cat = CATEGORIES[app.category];
 const v = VERDICTS[app.verdict];
 const saving = yearlySaving(app);
+// dateModified = the newest real check in the app's data (never build time).
+const lastChecked = appLastChecked(app);
 
 const moats = (app.moatTags ?? [])
   .filter((t) => MOAT_TAGS[t])
@@ -36,15 +41,17 @@ const baseName = app.name.split(' / ')[0];
 // Set on apps whose product is gone; the page stays up as the post-mortem.
 const discontinued = typeof app.discontinued === 'string' ? app.discontinued : null;
 const priceLine =
-  app.priceMonthly != null ? `costs $${app.priceMonthly}/mo ($${saving}/yr)` : 'has usage-based pricing';
-const brandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace it with one AI prompt`;
+  app.priceMonthly != null ? `costs $${app.priceMonthly}/mo ($${formatYearly(app)}/yr)` : 'has usage-based pricing';
+const legacyBrandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace it with one AI prompt`;
+// NOT REALLY pages get their own pattern (lib/app-titles.js): "replace it
+// with one AI prompt" contradicts the verdict.
+const brandTitle =
+  app.verdict === 'no' ? noVerdictTitle(app, hasAltPage ? alternatives.length : 0) : legacyBrandTitle;
 const brandDescription = discontinued
   ? `${app.name} ${discontinued}. ${verdictWord} on vibecoding a replacement: what an AI agent can rebuild today, and the exact prompt.`
-  : `${verdictWord}: ${app.name} ${priceLine}. ${
-      app.verdict === 'no'
-        ? "Here's why it survives vibecoding."
-        : `Here's the exact prompt to build your own and what you lose.`
-    }`;
+  : app.verdict === 'no'
+    ? noVerdictDescription(app, { priceLine, altCount: alternatives.length, shortName: baseName })
+    : `${verdictWord}: ${app.name} ${priceLine}. Here's the exact prompt to build your own and what you lose.`;
 
 // Pages with structured free-tier data lead with pricing in the <title>/meta;
 // share cards keep the brand title via socialTitle. The H1 never changes.
@@ -85,7 +92,7 @@ const faq = [
         ? `Yes. A competent AI coding agent (Claude Code, Codex, Cursor) can build a usable personal ${app.name} replacement in one session with the prompt on this page. It runs on your own machine or server with no subscription.`
         : app.verdict === 'kinda'
           ? `Kinda. The core of ${app.name} is buildable in a weekend with the prompt on this page, but there are real gaps: ${app.whatYouLose.slice(0, 2).join(', ')}. Read the honest list above before committing.`
-          : `Not really. ${app.name}'s value is not the code: ${app.notes.split('.')[1]?.trim() ?? 'the moat survives one prompt'}. See the honest breakdown above.`,
+          : noVerdictAnswer(app),
   },
   {
     q: `How much does ${app.name} cost?`,
@@ -96,12 +103,11 @@ const faq = [
       : app.priceMonthly != null
         ? `${app.name} costs about $${app.priceMonthly}/month (${app.pricing?.plan || 'paid plan'}${
             app.pricing?.checkedOn ? `, checked ${app.pricing.checkedOn}` : ''
-          }), which is $${saving} per year. ${
+          }), which is $${formatYearly(app)} per year. ${
             app.verdict === 'yes' ? `That's what you save by replacing it with one prompt.` : ''
           }`
-        : `${app.name}'s pricing is usage-based or varies by plan${
-            app.pricing?.notes ? ` · ${app.pricing.notes}` : ''
-          }.`,
+        : // The pricing notes field is an editor's aside and is never shown.
+          `${app.name}'s pricing is usage-based or varies by plan.`,
   },
   {
     q: `What do I lose by replacing ${app.name}?`,
@@ -122,7 +128,9 @@ const faq = [
           ? `Yes: ${app.priorArt.map((p) => `${p.name} (${p.desc})`).join(', ')}. Using prior art is also vibecoding; the prompt is for when you want it exactly your way.`
           : `No mature open-source alternative worth pointing at, which is exactly why the one-shot prompt on this page exists.`,
   },
-];
+  // An answer with nothing real to say is left out of the page and the
+  // FAQPage data alike.
+].filter((f) => f.a != null);
 
 const jsonld = [
   {
@@ -143,6 +151,7 @@ const jsonld = [
       { '@type': 'ListItem', position: 3, name: app.name, item: `https://canivibecodeit.com/${app.slug}` },
     ],
   },
+  ...webPageLd(`https://canivibecodeit.com/${app.slug}`, lastChecked),
 ];
 
 const priceTag = app.priceMonthly != null ? ` ($${app.priceMonthly}/mo)` : '';
@@ -151,7 +160,7 @@ const tweet = encodeURIComponent(
 );
 ---
 
-<Base {title} {description} socialTitle={brandTitle} ogImage={`/og/${app.slug}.png`} {jsonld}>
+<Base {title} {description} socialTitle={pricingLed ? legacyBrandTitle : brandTitle} ogImage={`/og/${app.slug}.png`} {jsonld}>
   <main class="wrap">
     <nav class="crumbs" aria-label="Breadcrumb">
       {/* one line: the compiler strips the newline after "/", eating the space */}
@@ -188,7 +197,7 @@ const tweet = encodeURIComponent(
 
     <div class="stats">
       <span>price <b>{app.priceMonthly != null ? `${discontinued ? 'was ' : ''}$${app.priceMonthly}/mo` : discontinued ? 'gone' : 'varies'}</b></span>
-      {saving != null && !discontinued && <span>you'd save <span class="save">${saving.toLocaleString('en-US')}/yr</span></span>}
+      {saving != null && !discontinued && <span>you'd save <span class="save">${formatYearly(app, { grouped: true })}/yr</span></span>}
       {app.diyTimeEstimate && <span>build time <b>{app.diyTimeEstimate}</b></span>}
       <span>category <a class="cat-pill" href={`/category/${app.category}`}>{cat.emoji} {cat.label.toLowerCase()}</a></span>
       <span>replaced by <b data-votes={app.slug}>{votes}</b> people</span>
@@ -457,7 +466,7 @@ const tweet = encodeURIComponent(
                 <p class="p-row">
                   <span class="p-k">{app.pricing?.plan ? app.pricing.plan.toLowerCase() : 'paid'}</span>
                   <span class="p-v">
-                    ${app.priceMonthly}/mo{app.pricing?.basis ? ` · ${app.pricing.basis}` : ''} · ${saving?.toLocaleString('en-US')}/yr
+                    ${app.priceMonthly}/mo{app.pricing?.basis ? ` · ${app.pricing.basis}` : ''} · ${formatYearly(app, { grouped: true })}/yr
                   </span>
                 </p>
                 <p class="p-row">
