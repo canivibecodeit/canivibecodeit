@@ -96,3 +96,11 @@ test('page: section under the free picks, plain label, honest FAQ', () => {
   // The paid section comes after the free list.
   assert.ok(src.indexOf('class="alt-list"') < src.indexOf('paid alternatives ·'));
 });
+
+test('page copy claims "free" only for the free picks', () => {
+  const src = readFileSync('src/pages/[slug]/alternatives.astro', 'utf8');
+  assert.match(src, /The free picks are curated, verified, and actually free\./);
+  assert.doesNotMatch(src, /^\s*Curated, verified, and actually free\./m);
+  assert.match(src, /any free pick saves \$/);
+  assert.doesNotMatch(src, /any pick above saves/);
+});
