@@ -9,6 +9,7 @@ import DigestCard from '../../components/DigestCard.astro';
 import RecModule from '../../components/RecModule.astro';
 import VerdictBadge from '../../components/VerdictBadge.astro';
 import {
+  allApps,
   getApp,
   appsWithAlternativesPage,
   sortedAlternatives,
@@ -21,7 +22,8 @@ import {
   CATEGORIES,
   VERDICTS,
 } from '../../lib/apps.js';
-import { alternativesLastChecked, webPageLd } from '../../lib/freshness.js';
+import { alternativesLastChecked, appLastChecked, webPageLd } from '../../lib/freshness.js';
+import { altHead, altSearchName, keepsLegacyHead, legacyAltHead, paidAlternatives, paidListItem, paidPrice } from '../../lib/alt-page.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -34,8 +36,16 @@ const cat = CATEGORIES[app.category];
 const v = VERDICTS[app.verdict];
 const saving = yearlySaving(app);
 const shortName = app.name.split(' / ')[0];
+// Title, H1, description and the list name lead with the short name; the
+// full product name stays on the page (price pill below the intro).
+const searchLabel = altSearchName(app);
 const n = alternatives.length;
 const ossCount = alternatives.filter((a) => a.type === 'open-source').length;
+
+// Paid tools from our own directory, under the free picks (lib/alt-page.js).
+// Which apps have an alternatives page of their own does not change.
+const paid = paidAlternatives(app, allApps());
+const altPageSlugs = new Set(appsWithAlternativesPage().map((a) => a.slug));
 
 // The newest real check of the alternatives listed: printed as "last
 // updated", sent as dateModified and the sitemap lastmod (lib/freshness.js).
@@ -50,9 +60,13 @@ const siblings = appsWithAlternativesPage()
 // Head-term title: count first (every ranking roundup carries one), free/open
 // source qualifiers folded in rather than split into variant pages. Common-noun
 // apps get an "app" disambiguator so Google knows which granola we mean.
-const seoName = COMMON_NOUN_SLUGS.has(app.slug) ? `${shortName} app` : shortName;
-const title = `${n} ${seoName} alternatives: free, open source, or one prompt away`;
-const description = `Every real ${shortName} alternative: free tiers, open source picks, self-hosted options, and whether an AI agent can just build you one. GitHub stars and last activity checked, no pay-to-list.`;
+const seoName = COMMON_NOUN_SLUGS.has(app.slug) ? `${searchLabel} app` : searchLabel;
+// Counts are what the page shows (free + paid). A fixed one-in-five group
+// keeps the previous head (lib/alt-page.js keepsLegacyHead).
+const head = keepsLegacyHead(app)
+  ? legacyAltHead(searchLabel, seoName, n)
+  : altHead(app, { name: searchLabel, seoName, free: n, paid: paid.length, checked: appLastChecked(app) });
+const { title, description } = head;
 
 const faq = [
   {
@@ -60,7 +74,7 @@ const faq = [
     a: `Yes: ${alternatives
       .slice(0, 3)
       .map((a) => a.name)
-      .join(', ')}${n > 3 ? ` and ${n - 3} more` : ''}. Every tool on this page is either open source or genuinely free to use long-term: no trials, no crippled tiers.`,
+      .join(', ')}${n > 3 ? ` and ${n - 3} more` : ''}. Every tool in the free picks is either open source or genuinely free to use long-term: no trials, no crippled tiers.`,
   },
   {
     q: `Should I just build my own ${shortName}?`,
@@ -74,13 +88,16 @@ const jsonld = [
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     name: title,
-    numberOfItems: n,
-    itemListElement: alternatives.map((a, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      name: a.name,
-      url: a.url,
-    })),
+    numberOfItems: n + paid.length,
+    itemListElement: [
+      ...alternatives.map((a, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        name: a.name,
+        url: a.url,
+      })),
+      ...paid.map((a, i) => paidListItem(a, n + i + 1)),
+    ],
   },
   {
     '@context': 'https://schema.org',
@@ -113,12 +130,12 @@ const jsonld = [
     <div class="app-head alt-head">
       <span class="title">
         <img src={`/icons/${app.slug}.png`} alt="" width="48" height="48" />
-        <h1>{shortName} alternatives: {n} free & open-source picks</h1>
+        <h1>{head.h1}</h1>
       </span>
     </div>
 
     <p class="alt-intro">
-      Curated, verified, and actually free. No trials, no crippled tiers. Star counts
+      The free picks are curated, verified, and actually free. No trials, no crippled tiers. Star counts
       and last-activity dates checked by hand, not scraped and forgotten.
     </p>
 
@@ -129,7 +146,7 @@ const jsonld = [
     )}
 
     <div class="alt-strip">
-      <span class="alt-pill">{app.slug} <b>{app.priceMonthly != null ? `$${app.priceMonthly}/mo` : '$?/mo'}</b></span>
+      <span class="alt-pill">{app.searchName ? app.name : app.slug} <b>{app.priceMonthly != null ? `$${app.priceMonthly}/mo` : '$?/mo'}</b></span>
       <span class="strip-arrow">→</span>
       <span class="alt-pill zero">these <b>$0</b></span>
       <a class="strip-verdict" href={`/${app.slug}`}>
@@ -146,6 +163,38 @@ const jsonld = [
     <p class="eh-foot">
       <span>{updated && `last updated ${updated} · `}no votes, no pay-to-list · just what's real</span>
     </p>
+
+    {
+      paid.length > 0 && (
+        <section class="alt-table-wrap seg alt-paid">
+          <span class="microlabel">paid alternatives · {paid.length} paid {paid.length === 1 ? 'tool' : 'tools'}</span>
+          <table class="alt-table">
+            <thead>
+              <tr><th>tool</th><th>price</th><th>verdict</th><th>alternatives</th></tr>
+            </thead>
+            <tbody>
+              {paid.map((p) => (
+                <tr>
+                  <td><a href={`/${p.slug}`}>{p.name}</a></td>
+                  <td>{paidPrice(p)}</td>
+                  <td><VerdictBadge verdict={p.verdict} /></td>
+                  <td>
+                    {altPageSlugs.has(p.slug) ? (
+                      <a href={`/${p.slug}/alternatives`}>{p.alternatives.length} free →</a>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p class="eh-foot">
+            <span>order from the directory · nobody pays to be listed</span>
+          </p>
+        </section>
+      )
+    }
 
     {
       app.rejectedAlternatives.length > 0 && (
@@ -196,7 +245,7 @@ const jsonld = [
           <span class="microlabel">why people still pay for {shortName}</span>
           <p style="padding-top: 12px; font-size: 14px; line-height: 1.7; color: var(--fg); max-width: 76ch;">
             {app.whyPeopleStillPay}
-            {saving != null && ` If none of that applies to you, any pick above saves $${formatYearly(app, { grouped: true })} a year.`}
+            {saving != null && ` If none of that applies to you, any free pick saves $${formatYearly(app, { grouped: true })} a year.`}
           </p>
         </section>
       )

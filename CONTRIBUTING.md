@@ -12,6 +12,9 @@ directly.
 {
   "slug": "granola",             // filename must match; lowercase, hyphens
   "name": "Granola",             // display name ("Senja / Testimonial.to" for a pair)
+  // "searchName": "Moz",        // optional, only when the product is commonly known by a
+                                 // shorter name than its display name ("Moz" for "Moz Pro");
+                                 // used on the alternatives page
   "domain": "granola.ai",        // primary domain, used to fetch the favicon
   "category": "meeting-notes",   // one of the keys in src/lib/apps.js CATEGORIES
   "subcategory": "meeting transcription + AI notes",  // optional, freeform
@@ -89,6 +92,8 @@ directly.
     { "name": "Serposcope", "url": "https://serposcope.serphacker.com", "desc": "Once the obvious free answer; archived in 2024." }
   ],
   "relatedSlugs": ["otter-ai"],  // curated related apps (optional)
+  // "competitorSlugs": ["fireflies-ai", "fathom-ai"],  // optional: slugs of direct
+                                 // competitors in the directory, at most 10
   "pagePriority": 5,             // 1–5 editorial weight for default ordering
   "verifiedOneShot": false,      // true only with a linked proof repo
   "notes": "One-line editorial for the entry.",

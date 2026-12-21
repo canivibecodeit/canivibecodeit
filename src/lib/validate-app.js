@@ -3,6 +3,7 @@
    every file in data/apps (CI), and the submission pipeline runs it over
    AI-drafted entries before a PR is opened — one set of rules, two callers. */
 import { CATEGORIES, MOAT_TAGS, VERDICTS } from './apps.js';
+import { PATH_REDIRECTS } from './path-redirects.js';
 
 const UNITS = ['flat', 'per-seat', 'usage', 'one-time', 'custom'];
 const ALT_TYPES = ['open-source', 'free'];
@@ -20,6 +21,21 @@ const isSlug = (v) => isStr(v) && SLUG_RE.test(v);
 const isStrArray = (v) => Array.isArray(v) && v.every((x) => isStr(x));
 
 export { SLUG_RE };
+
+export const COMPETITORS_MAX = 10;
+
+/* Checks that need the whole directory: every competitorSlugs entry must be
+   an app in it. `apps` = every entry. Returns "<slug>: problem" strings. */
+export function validateDirectory(apps) {
+  const slugs = new Set(apps.map((a) => a?.slug));
+  const problems = [];
+  for (const app of apps) {
+    for (const s of Array.isArray(app?.competitorSlugs) ? app.competitorSlugs : []) {
+      if (!slugs.has(s)) problems.push(`${app.slug}: competitorSlugs entry "${s}" is not an app in the directory`);
+    }
+  }
+  return problems;
+}
 
 // Every key every entry carries today. A missing one is a PR that copied an old
 // template; the pages read all of them.
@@ -162,8 +178,27 @@ export function validateApp(app) {
       }
     });
   }
+  if (typeof app.slug === 'string' && Object.hasOwn(PATH_REDIRECTS, `/${app.slug}`)) {
+    bad(`slug "${app.slug}" is a fixed redirect (src/lib/path-redirects.js)`);
+  }
+  // Optional: the shorter name the product is commonly known by ("Moz" for "Moz Pro"). The
+  // alternatives page leads with it; the full name stays on the page.
+  if (app.searchName !== undefined && (!isStr(app.searchName) || app.searchName.length > 40 || app.searchName.trim() !== app.searchName)) {
+    bad('searchName must be a trimmed non-empty string of at most 40 characters');
+  }
   if (app.relatedSlugs !== undefined && !isStrArray(app.relatedSlugs)) {
     bad('relatedSlugs must be an array of slugs');
+  }
+  // Optional: direct competitors that are in the directory. That each slug
+  // exists is checked across files (validateDirectory).
+  if (app.competitorSlugs !== undefined) {
+    const c = app.competitorSlugs;
+    if (!Array.isArray(c) || !c.every(isSlug)) bad('competitorSlugs must be an array of slugs');
+    else {
+      if (c.length > COMPETITORS_MAX) bad(`competitorSlugs holds at most ${COMPETITORS_MAX} slugs, found ${c.length}`);
+      if (c.includes(app.slug)) bad('competitorSlugs must not include the app itself');
+      if (new Set(c).size !== c.length) bad('competitorSlugs has duplicates');
+    }
   }
 
   if (Array.isArray(app.alternatives)) {
