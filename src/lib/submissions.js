@@ -169,9 +169,9 @@ export async function draftEntry(input) {
     parsed.verifiedOneShot = false;
     parsed.promptCurated = false;
     const problems = validateApp(parsed);
-    // Site-side constraint the schema can't know: the app page's FAQ for a
-    // "no" verdict reads notes.split('.') — a null there is a 500, so the
-    // draft must carry real notes for every "no".
+    // Editorial rule for drafts: every "no" carries notes (two short
+    // sentences, the second naming the moat) for the reviewer. No page
+    // reads notes; it is the editor's aside.
     if (parsed.verdict === 'no' && !(typeof parsed.notes === 'string' && parsed.notes.includes('.'))) {
       problems.push('verdict "no" requires "notes": two short sentences, the second naming the moat');
     }
