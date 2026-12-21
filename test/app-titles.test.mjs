@@ -4,28 +4,33 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ALTERNATIVES_PAGE_MIN, allApps, getApp, sortedAlternatives } from '../src/lib/apps.js';
-import { moatLabels, noVerdictDescription, noVerdictTitle } from '../src/lib/app-titles.js';
+import { TITLE_MAX, noVerdictDescription, noVerdictTitle } from '../src/lib/app-titles.js';
 
 const noApps = allApps().filter((a) => a.verdict === 'no');
 
-test('NOT REALLY titles keep the query start and carry facts only', () => {
+test('NOT REALLY titles: the query start, then the free alternatives count or "why it survives"', () => {
+  const moz = getApp('moz-pro');
+  assert.equal(noVerdictTitle(moz, 4), 'Can I vibecode Moz Pro? NOT REALLY · 4 free alternatives');
+  assert.equal(noVerdictTitle(moz, 1), 'Can I vibecode Moz Pro? NOT REALLY · 1 free alternative');
+  assert.equal(noVerdictTitle(moz, 0), 'Can I vibecode Moz Pro? NOT REALLY · why it survives');
+  // A tail that would pass 70 characters is left off; the name is never cut.
+  const long = { name: 'Backblaze Personal Backup Unlimited Plus Edition' };
+  assert.equal(noVerdictTitle(long, 3), 'Can I vibecode Backblaze Personal Backup Unlimited Plus Edition? NOT REALLY');
+});
+
+test('every NOT REALLY title in the data fits 70 characters, or is the bare start', () => {
+  assert.equal(TITLE_MAX, 70);
+  const lengths = [];
   for (const app of noApps) {
     const n = sortedAlternatives(app).length;
     const t = noVerdictTitle(app, n >= ALTERNATIVES_PAGE_MIN ? n : 0);
-    assert.ok(t.startsWith(`Can I vibecode ${app.name}? NOT REALLY`), t);
-    assert.doesNotMatch(t, /one AI prompt/);
-    assert.equal(t.includes(`+ ${n} free alternatives`), n >= ALTERNATIVES_PAGE_MIN, t);
-    for (const label of moatLabels(app).slice(0, 2)) assert.ok(t.includes(label), t);
+    const start = `Can I vibecode ${app.name}? NOT REALLY`;
+    assert.ok(t.startsWith(start), t);
+    assert.ok(t.length <= 70 || t === start, `${app.slug}: ${t.length} ${t}`);
+    assert.doesNotMatch(t, /one AI prompt|moat/);
+    lengths.push(t.length);
   }
-  const moz = getApp('moz-pro');
-  assert.equal(noVerdictTitle(moz, 4), 'Can I vibecode Moz Pro? NOT REALLY · moat: proprietary data + 4 free alternatives');
-  assert.equal(noVerdictTitle(moz, 0), 'Can I vibecode Moz Pro? NOT REALLY · moat: proprietary data');
-  assert.equal(noVerdictTitle({ ...moz, moatTags: [] }, 4), 'Can I vibecode Moz Pro? NOT REALLY · 4 free alternatives');
-  assert.equal(noVerdictTitle({ ...moz, moatTags: [] }, 0), 'Can I vibecode Moz Pro? NOT REALLY');
-  assert.equal(
-    noVerdictTitle({ ...moz, moatTags: ['network-effects', 'switching-costs', 'integrations'] }, 0),
-    'Can I vibecode Moz Pro? NOT REALLY · moat: network effects, switching costs'
-  );
+  assert.ok(Math.max(...lengths) <= 70);
 });
 
 test('NOT REALLY descriptions: price, moat tags, free alternatives count', () => {
@@ -49,7 +54,7 @@ test('NOT REALLY descriptions: price, moat tags, free alternatives count', () =>
   }
 });
 
-test('pricing-led pilot pages keep their title and share title', () => {
+test('pricing-led pages keep their title and share title', () => {
   const src = readFileSync('src/pages/[slug].astro', 'utf8');
   assert.match(src, /const title = pricingLed\s*\? `\$\{baseName\} pricing \$\{new Date\(\)\.getFullYear\(\)\}: plans, free tier, and our verdict`/);
   assert.match(src, /socialTitle=\{pricingLed \? legacyBrandTitle : brandTitle\}/);

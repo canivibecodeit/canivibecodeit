@@ -10,14 +10,19 @@ export function moatLabels(app) {
   return (app.moatTags ?? []).filter((t) => MOAT_TAGS[t]).map((t) => MOAT_TAGS[t]);
 }
 
-/* The start is the query people type; the tail is facts: the first two moat
-   tags, and the free alternatives count when the app has an alternatives
-   page (pass 0 when it has none). */
+// Titles longer than this get rewritten in search results, often to the H1,
+// which drops the verdict.
+export const TITLE_MAX = 70;
+
+/* The start is the query people type and never changes; the tail is the free
+   alternatives count when the app has an alternatives page (pass 0 when it
+   has none), else "why it survives". A tail that would take the title past
+   TITLE_MAX is left off; the name is never cut. */
 export function noVerdictTitle(app, altPageCount) {
-  const moat = moatLabels(app).slice(0, 2);
-  const alts = altPageCount > 0 ? `${altPageCount} free alternatives` : '';
-  const tail = moat.length > 0 ? `moat: ${moat.join(', ')}${alts ? ` + ${alts}` : ''}` : alts;
-  return `Can I vibecode ${app.name}? NOT REALLY${tail ? ` · ${tail}` : ''}`;
+  const start = `Can I vibecode ${app.name}? NOT REALLY`;
+  const tail = altPageCount > 0 ? `${altPageCount} free alternative${altPageCount === 1 ? '' : 's'}` : 'why it survives';
+  const full = `${start} · ${tail}`;
+  return full.length <= TITLE_MAX ? full : start;
 }
 
 /* Price line (as the page builds it), why it survives in the moat tags' own
