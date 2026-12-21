@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsWithAlternativesPage } from '../src/lib/apps.js';
-import { PAID_PICKS_MAX, paidAlternatives, paidListItem, paidPrice } from '../src/lib/alt-page.js';
+import { PAID_PICKS_MAX, paidAlternatives, paidListItem, paidPrice, sameProduct } from '../src/lib/alt-page.js';
 
 const mk = (slug, extra = {}) => ({ slug, name: slug, category: 'cat', subcategory: null, priceMonthly: 10, pagePriority: 3, ...extra });
 
@@ -37,6 +37,42 @@ test('skips: the app itself, duplicates, discontinued, unknown slugs; at most 8'
   const out = paidAlternatives(app, apps).map((a) => a.slug);
   assert.equal(PAID_PICKS_MAX, 8);
   assert.deepEqual(out, ['ok', 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6']);
+});
+
+test('same product: equal names without the edition words, or one website and first word', () => {
+  const paid = (name, domain) => mk(name.toLowerCase(), { name, domain });
+  const free = (name, url) => ({ name, url });
+  const zoho = [paid('Zoho Books', 'zoho.com'), paid('Zoho CRM', 'zoho.com')];
+  const yes = [
+    [paid('Kumospace', 'kumospace.com'), free('Kumospace Free', 'https://www.kumospace.com/')],
+    [paid('Cal.com Teams', 'cal.com'), free('Cal.com Free', 'https://cal.com/')],
+    [paid('Excalidraw+', 'plus.excalidraw.com'), free('Excalidraw', 'https://excalidraw.com/')],
+    [paid('SeaTable Cloud', 'seatable.io'), free('SeaTable Free', 'https://seatable.com/')],
+    [paid('Discord Nitro', 'discord.com'), free('Discord Free', 'https://discord.com/')],
+    [paid('Senja / Testimonial.to', 'senja.io'), free('Senja Free', 'https://senja.io')],
+    [zoho[1], free('Zoho CRM Free', 'https://www.zoho.com/crm/free-crm.html')],
+  ];
+  const no = [
+    [paid('DeleteMe', 'joindeleteme.com'), free('Permission Slip by DeleteMe', 'https://joindeleteme.com/permission-slip/')],
+    [paid('Notion', 'notion.so'), free('Notion Calendar', 'https://calendar.notion.so/')],
+    [paid('Wave', 'waveapps.com'), free('Wave Terminal', 'https://www.waveterm.dev/')],
+    [paid('Core Team', 'a.com'), free('Pro Plus', 'https://b.com')],
+    [zoho[0], free('Zoho Invoice', 'https://www.zoho.com/invoice/')],
+  ];
+  for (const [p, f] of yes) assert.equal(sameProduct(p, f, [p, ...zoho]), true, `${p.name} = ${f.name}`);
+  for (const [p, f] of no) assert.equal(sameProduct(p, f, [p, ...zoho]), false, `${p.name} vs ${f.name}`);
+});
+
+test('a paid pick that is already a free pick is left out, and the next rival moves up', () => {
+  const app = mk('me', { competitorSlugs: ['kumospace', 'teamflow'], alternatives: [{ name: 'Kumospace Free', url: 'https://www.kumospace.com/' }] });
+  const apps = [app, mk('kumospace', { name: 'Kumospace', domain: 'kumospace.com' }), mk('teamflow', { name: 'Teamflow', domain: 'teamflow.com' })];
+  assert.deepEqual(paidAlternatives(app, apps).map((a) => a.slug), ['teamflow']);
+  const all = allApps();
+  for (const page of appsWithAlternativesPage()) {
+    for (const p of paidAlternatives(page, all)) {
+      assert.ok(!page.alternatives.some((f) => sameProduct(p, f, all)), `${page.slug} -> ${p.slug}`);
+    }
+  }
 });
 
 test('price cell: the monthly price, or "varies" without a fixed one', () => {
