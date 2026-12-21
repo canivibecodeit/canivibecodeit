@@ -74,20 +74,26 @@ export function legacyAltHead(name, seoName, free) {
   };
 }
 
+// "1 paid tool", "8 paid tools".
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
 /* The head for a page that shows `free` free picks and `paid` paid ones.
-   `checked` = newest check date in the app's data (YYYY-MM-DD) or null. */
+   `name` is the page name (searchName, or the first of a pair), used
+   throughout, the price clause included. `checked` = newest check date in
+   the app's data (YYYY-MM-DD) or null. */
 export function altHead(app, { name, seoName, free, paid, checked, now = new Date(), withYear = TITLE_YEAR }) {
   const year = now.getUTCFullYear();
   const showYear = withYear && typeof checked === 'string' && checked.startsWith(`${year}-`);
   const total = free + paid;
   const kinds = paid > 0 ? 'free, open-source and paid' : 'free and open-source';
-  const price = app.priceMonthly != null ? ` ${app.name} itself costs $${app.priceMonthly}/mo.` : '';
+  const price = app.priceMonthly != null ? ` ${name} itself costs $${app.priceMonthly}/mo.` : '';
+  const freePicks = count(free, 'free and open-source pick', 'free and open-source picks');
   return {
     title: `${total} ${seoName} alternatives${showYear ? ` (${year})` : ''}: ${kinds}`,
-    h1: paid > 0 ? `${name} alternatives: ${free} free & open-source, ${paid} paid` : `${name} alternatives: ${free} free & open-source picks`,
+    h1: paid > 0 ? `${name} alternatives: ${free} free & open-source, ${paid} paid` : `${name} alternatives: ${count(free, 'free & open-source pick', 'free & open-source picks')}`,
     description:
       paid > 0
-        ? `${total} ${name} alternatives: ${free} free and open-source picks and ${paid} paid tools from the directory, each with its pricing and our verdict.${price}`
-        : `${total} ${name} alternatives: ${free} free and open-source picks, with licence, stars and last activity checked.${price}`,
+        ? `${total} ${name} alternatives: ${freePicks} and ${count(paid, 'paid tool', 'paid tools')} from the directory, each with its pricing and our verdict.${price}`
+        : `${total} ${name} alternatives: ${freePicks}, with licence, stars and last activity checked.${price}`,
   };
 }

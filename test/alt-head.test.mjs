@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsWithAlternativesPage, getApp } from '../src/lib/apps.js';
-import { TITLE_YEAR, altHead, keepsLegacyHead, legacyAltHead } from '../src/lib/alt-page.js';
+import { TITLE_YEAR, altHead, altSearchName, keepsLegacyHead, legacyAltHead } from '../src/lib/alt-page.js';
 
 const moz = getApp('moz-pro');
 const now = new Date('2026-12-21T12:00:00Z');
@@ -17,7 +17,7 @@ test('head with paid picks: real counts, the kinds of tools, the app price', () 
   assert.equal(h.h1, 'Moz alternatives: 4 free & open-source, 8 paid');
   assert.equal(
     h.description,
-    '12 Moz alternatives: 4 free and open-source picks and 8 paid tools from the directory, each with its pricing and our verdict. Moz Pro itself costs $49/mo.'
+    '12 Moz alternatives: 4 free and open-source picks and 8 paid tools from the directory, each with its pricing and our verdict. Moz itself costs $49/mo.'
   );
 });
 
@@ -77,4 +77,19 @@ test('the page takes its title, description and H1 from the head', () => {
   assert.match(src, /const head = keepsLegacyHead\(app\)/);
   assert.match(src, /<h1>\{head\.h1\}<\/h1>/);
   assert.match(src, /const \{ title, description \} = head;/);
+});
+
+test('singular counts and a clean name in the description', () => {
+  const one = altHead(moz, { name: 'Moz', seoName: 'Moz', free: 3, paid: 1, checked: null, now });
+  assert.match(one.description, /3 free and open-source picks and 1 paid tool from the directory/);
+  assert.doesNotMatch(one.description, /1 paid tools/);
+  const uptime = getApp('uptime');
+  const h = altHead(uptime, { name: altSearchName(uptime), seoName: altSearchName(uptime), free: 5, paid: 2, checked: null, now });
+  assert.doesNotMatch(h.description, / \/ |paid itself/);
+  assert.match(h.description, new RegExp(`${altSearchName(uptime)} itself costs`));
+  for (const slug of ['testimonial-to', 'shots']) {
+    const a = getApp(slug);
+    const d = altHead(a, { name: altSearchName(a), seoName: altSearchName(a), free: 3, paid: 1, checked: null, now }).description;
+    assert.doesNotMatch(d, / \/ /, `${slug}: ${d}`);
+  }
 });
