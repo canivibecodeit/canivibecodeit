@@ -293,6 +293,14 @@ export function formatUsd(amount, { grouped = false } = {}) {
   return cents.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: grouped });
 }
 
+// A unit price in the price history ("$0.106 per CU-hour"): the vendor's own
+// figure, so digits past the cents are printed, never rounded away. Monthly
+// and yearly-per-month amounts use formatUsd: their long decimals come from
+// dividing a yearly total by twelve.
+export function formatUnitUsd(amount) {
+  return Math.abs(Math.round(amount * 100) / 100 - amount) > 1e-9 ? String(amount) : formatUsd(amount);
+}
+
 // Twelve months of the monthly price, rounded to the cent (14.95 * 12 is
 // 179.39999999999998 in floating point).
 export function yearlySaving(app) {
