@@ -14,7 +14,8 @@ export function altSearchName(app) {
 
 export const PAID_PICKS_MAX = 8;
 
-const listed = (a) => a && typeof a.discontinued !== 'string';
+// Gone, or no longer sold to new customers (salesEndedOn): not a paid pick.
+const listed = (a) => a && typeof a.discontinued !== 'string' && typeof a.salesEndedOn !== 'string';
 
 /* Is a paid pick the same product as one of the free picks ("Kumospace" next
    to "Kumospace Free")? Decided from names and websites, two ways:

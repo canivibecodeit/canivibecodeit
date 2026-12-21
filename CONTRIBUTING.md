@@ -25,6 +25,8 @@ directly.
                                  // reads as "{name} {discontinued}." e.g. "shut down on
                                  // September 24, 2025". The page keeps the verdict but
                                  // shows a post-mortem banner and past-tense pricing.
+  // "salesEndedOn": "2026-05-31", // optional: closed to new customers but still running;
+                                 // prints nothing, keeps the app off paid lists
   "pricing": {                   // provenance — prices drift, receipts matter
     "plan": "Business", "basis": "monthly per user",
     "unit": "per-seat",          // flat | per-seat | usage | one-time | custom

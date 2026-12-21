@@ -171,6 +171,13 @@ export function validateApp(app) {
     bad('discontinued must be a non-empty string or null');
   }
 
+  // Optional: the day the vendor stopped selling to new customers while the
+  // service keeps running. Prints nothing; the app is just no longer listed
+  // as a paid alternative.
+  if (app.salesEndedOn !== undefined && app.salesEndedOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(app.salesEndedOn)) {
+    bad('salesEndedOn must be "YYYY-MM-DD" or null');
+  }
+
   if (Array.isArray(app.priorArt)) {
     app.priorArt.forEach((p, i) => {
       if (!p || typeof p !== 'object' || !isStr(p.name) || !isStr(p.url)) {
