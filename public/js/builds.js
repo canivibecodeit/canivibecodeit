@@ -277,7 +277,7 @@
           const name = document.createElement('b');
           name.textContent = a.name;
           const meta = document.createElement('span');
-          meta.textContent = `${a.price != null ? `$${a.price}/mo` : 'varies'}${a.cat ? ` · ${a.cat}` : ''}`;
+          meta.textContent = `${a.price != null ? `$${Number.isInteger(a.price) ? a.price : a.price.toFixed(2)}/mo` : 'varies'}${a.cat ? ` · ${a.cat}` : ''}`;
           row.append(img, name, meta);
           row.addEventListener('click', () => {
             input.value = a.name;

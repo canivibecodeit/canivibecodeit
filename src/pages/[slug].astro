@@ -9,7 +9,7 @@ import RecModule from '../components/RecModule.astro';
 import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
 import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
-import { getApp, relatedApps, yearlySaving, formatYearly, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
+import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer } from '../lib/app-faq.js';
 
@@ -41,7 +41,7 @@ const baseName = app.name.split(' / ')[0];
 // Set on apps whose product is gone; the page stays up as the post-mortem.
 const discontinued = typeof app.discontinued === 'string' ? app.discontinued : null;
 const priceLine =
-  app.priceMonthly != null ? `costs $${app.priceMonthly}/mo ($${formatYearly(app)}/yr)` : 'has usage-based pricing';
+  app.priceMonthly != null ? `costs $${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)` : 'has usage-based pricing';
 const legacyBrandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace it with one AI prompt`;
 // NOT REALLY pages get their own pattern (lib/app-titles.js): "replace it
 // with one AI prompt" contradicts the verdict.
@@ -64,14 +64,13 @@ const pricingLed = freeTier != null && app.priceMonthly != null;
 const tiers = !discontinued && Array.isArray(app.pricing?.tiers) ? app.pricing.tiers : null;
 const tierPrice = (usd, per) => {
   if (usd == null) return null;
-  const n = usd % 1 === 0 ? usd : usd.toFixed(2);
-  return `$${n}${per === 'user' ? '/user' : per === 'workspace' ? '/workspace' : ''}`;
+  return `$${formatUsd(usd)}${per === 'user' ? '/user' : per === 'workspace' ? '/workspace' : ''}`;
 };
 const title = pricingLed
   ? `${baseName} pricing ${new Date().getFullYear()}: plans, free tier, and our verdict`
   : brandTitle;
 const description = pricingLed
-  ? `${baseName} costs $${app.priceMonthly}/mo. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
+  ? `${baseName} costs $${formatUsd(app.priceMonthly)}/mo. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
   : brandDescription;
 
 const faq = [
@@ -79,7 +78,7 @@ const faq = [
     ? [
         {
           q: `Is ${baseName} free?`,
-          a: `${freeTier} Paid is ${app.pricing?.plan || 'the paid plan'} at $${app.priceMonthly}/mo${
+          a: `${freeTier} Paid is ${app.pricing?.plan || 'the paid plan'} at $${formatUsd(app.priceMonthly)}/mo${
             app.pricing?.checkedOn ? ` (checked ${app.pricing.checkedOn})` : ''
           }.`,
         },
@@ -98,10 +97,10 @@ const faq = [
     q: `How much does ${app.name} cost?`,
     a: discontinued
       ? `Nothing anymore: ${app.name} ${discontinued}.${
-          app.priceMonthly != null ? ` Before that it ran about $${app.priceMonthly}/month.` : ''
+          app.priceMonthly != null ? ` Before that it ran about $${formatUsd(app.priceMonthly)}/month.` : ''
         }`
       : app.priceMonthly != null
-        ? `${app.name} costs about $${app.priceMonthly}/month (${app.pricing?.plan || 'paid plan'}${
+        ? `${app.name} costs about $${formatUsd(app.priceMonthly)}/month (${app.pricing?.plan || 'paid plan'}${
             app.pricing?.checkedOn ? `, checked ${app.pricing.checkedOn}` : ''
           }), which is $${formatYearly(app)} per year. ${
             app.verdict === 'yes' ? `That's what you save by replacing it with one prompt.` : ''
@@ -154,7 +153,7 @@ const jsonld = [
   ...webPageLd(`https://canivibecodeit.com/${app.slug}`, lastChecked),
 ];
 
-const priceTag = app.priceMonthly != null ? ` ($${app.priceMonthly}/mo)` : '';
+const priceTag = app.priceMonthly != null ? ` ($${formatUsd(app.priceMonthly)}/mo)` : '';
 const tweet = encodeURIComponent(
   `I just replaced ${app.name}${priceTag} with one prompt → canivibecodeit.com/${app.slug}`
 );
@@ -196,7 +195,7 @@ const tweet = encodeURIComponent(
     }
 
     <div class="stats">
-      <span>price <b>{app.priceMonthly != null ? `${discontinued ? 'was ' : ''}$${app.priceMonthly}/mo` : discontinued ? 'gone' : 'varies'}</b></span>
+      <span>price <b>{app.priceMonthly != null ? `${discontinued ? 'was ' : ''}$${formatUsd(app.priceMonthly)}/mo` : discontinued ? 'gone' : 'varies'}</b></span>
       {saving != null && !discontinued && <span>you'd save <span class="save">${formatYearly(app, { grouped: true })}/yr</span></span>}
       {app.diyTimeEstimate && <span>build time <b>{app.diyTimeEstimate}</b></span>}
       <span>category <a class="cat-pill" href={`/category/${app.category}`}>{cat.emoji} {cat.label.toLowerCase()}</a></span>
@@ -348,7 +347,7 @@ const tweet = encodeURIComponent(
         data-stack={app.slug}
         data-saved={inStack ? '1' : null}
       >{inStack ? '✓ in your stack' : '+ save to my stack'}</button>
-      <span class="tweet">"I just replaced {app.name.split(' / ')[0]}{app.priceMonthly != null ? ` ($${app.priceMonthly}/mo)` : ''} with one prompt"</span>
+      <span class="tweet">"I just replaced {app.name.split(' / ')[0]}{app.priceMonthly != null ? ` ($${formatUsd(app.priceMonthly)}/mo)` : ''} with one prompt"</span>
     </div>
 
     {/* How to AI placement: after the verdict block, before the escape hatch */}
@@ -391,7 +390,7 @@ const tweet = encodeURIComponent(
                   <span class="m-name">{r.name}</span>
                   <br />
                   <span class="m-meta">
-                    {r.priceMonthly != null ? `$${r.priceMonthly}/mo` : 'varies'} · {CATEGORIES[r.category].label.toLowerCase()}
+                    {r.priceMonthly != null ? `$${formatUsd(r.priceMonthly)}/mo` : 'varies'} · {CATEGORIES[r.category].label.toLowerCase()}
                   </span>
                 </span>
                 <VerdictBadge verdict={r.verdict} />
@@ -446,7 +445,7 @@ const tweet = encodeURIComponent(
                     <span class="p-k">price history</span>
                     <span class="p-v">
                       {app.pricing.priceChanges
-                        .map((c) => `${c.what}: ${c.fromUsd != null ? `$${c.fromUsd} → ` : 'now '}$${c.toUsd} (${c.when})`)
+                        .map((c) => `${c.what}: ${c.fromUsd != null ? `$${formatUnitUsd(c.fromUsd)} → ` : 'now '}$${formatUnitUsd(c.toUsd)} (${c.when})`)
                         .join(' · ')}
                     </span>
                   </p>
@@ -466,7 +465,7 @@ const tweet = encodeURIComponent(
                 <p class="p-row">
                   <span class="p-k">{app.pricing?.plan ? app.pricing.plan.toLowerCase() : 'paid'}</span>
                   <span class="p-v">
-                    ${app.priceMonthly}/mo{app.pricing?.basis ? ` · ${app.pricing.basis}` : ''} · ${formatYearly(app, { grouped: true })}/yr
+                    ${formatUsd(app.priceMonthly)}/mo{app.pricing?.basis ? ` · ${app.pricing.basis}` : ''} · ${formatYearly(app, { grouped: true })}/yr
                   </span>
                 </p>
                 <p class="p-row">

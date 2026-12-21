@@ -14,7 +14,8 @@ directly.
   "name": "Granola",             // display name ("Senja / Testimonial.to" for a pair)
   // "searchName": "Moz",        // optional, only when the product is commonly known by a
                                  // shorter name than its display name ("Moz" for "Moz Pro");
-                                 // used on the alternatives page
+                                 // used on the alternatives page; never the
+                                 // name of one of the app's own alternatives
   "domain": "granola.ai",        // primary domain, used to fetch the favicon
   "category": "meeting-notes",   // one of the keys in src/lib/apps.js CATEGORIES
   "subcategory": "meeting transcription + AI notes",  // optional, freeform
@@ -24,6 +25,8 @@ directly.
                                  // reads as "{name} {discontinued}." e.g. "shut down on
                                  // September 24, 2025". The page keeps the verdict but
                                  // shows a post-mortem banner and past-tense pricing.
+  // "salesEndedOn": "2026-05-31", // optional: closed to new customers but still running;
+                                 // prints nothing, keeps the app off paid lists
   "pricing": {                   // provenance — prices drift, receipts matter
     "plan": "Business", "basis": "monthly per user",
     "unit": "per-seat",          // flat | per-seat | usage | one-time | custom
@@ -93,7 +96,8 @@ directly.
   ],
   "relatedSlugs": ["otter-ai"],  // curated related apps (optional)
   // "competitorSlugs": ["fireflies-ai", "fathom-ai"],  // optional: slugs of direct
-                                 // competitors in the directory, at most 10
+                                 // competitors in the directory, at most 10;
+                                 // [] = none, so the page lists no paid tools
   "pagePriority": 5,             // 1–5 editorial weight for default ordering
   "verifiedOneShot": false,      // true only with a linked proof repo
   "notes": "One-line editorial for the entry.",

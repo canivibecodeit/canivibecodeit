@@ -1,6 +1,7 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
 import { createHash } from 'node:crypto';
+import { formatUsd } from './apps.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -13,17 +14,53 @@ export function altSearchName(app) {
 
 export const PAID_PICKS_MAX = 8;
 
-const listed = (a) => a && typeof a.discontinued !== 'string';
+// Gone, or no longer sold to new customers (salesEndedOn): not a paid pick.
+const listed = (a) => a && typeof a.discontinued !== 'string' && typeof a.salesEndedOn !== 'string';
+
+/* Is a paid pick the same product as one of the free picks ("Kumospace" next
+   to "Kumospace Free")? Decided from names and websites, two ways:
+   - the names are equal once the words for an edition are left out
+     ("Cal.com Teams" / "Cal.com Free", "Umami Cloud" / "Umami");
+   - both live on the same website and start with the same word ("Discord
+     Nitro" / "Discord Free"), unless several apps in the directory share that
+     website: Zoho Books and Zoho Invoice are two products. */
+const EDITION_WORDS = new Set([
+  'free', 'basic', 'starter', 'lite', 'core', 'community', 'edition', 'team', 'teams',
+  'cloud', 'self', 'hosted', 'plus', 'pro', 'premium', 'professional',
+]);
+const nameWords = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ');
+const productName = (name) => {
+  const words = nameWords(name);
+  return (words.some((w) => !EDITION_WORDS.has(w)) ? words.filter((w) => !EDITION_WORDS.has(w)) : words).join(' ');
+};
+const website = (url) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+};
+const appWebsite = (a) => website(`https://${a.domain}`);
+
+export function sameProduct(paidApp, freePick, apps) {
+  if (paidApp.name.split(' / ').some((n) => productName(n) === productName(freePick.name))) return true;
+  const site = appWebsite(paidApp);
+  if (site == null || site !== website(freePick.url)) return false;
+  if (nameWords(paidApp.name)[0] !== nameWords(freePick.name)[0]) return false;
+  return !apps.some((a) => a.slug !== paidApp.slug && appWebsite(a) === site);
+}
 
 /* Up to PAID_PICKS_MAX direct rivals for the app's alternatives page: its
    competitorSlugs in their order when it has them, otherwise its
    relatedSlugs in the same category. Nothing else fills the list; fewer
    picks (or none) is fine. Apps without a fixed monthly price are shown
-   (the page prints "varies"); discontinued apps, the app itself and
-   duplicates are skipped. */
+   (the page prints "varies"); discontinued apps, the app itself,
+   duplicates and products already among the free picks are skipped. */
 export function paidAlternatives(app, apps) {
   const bySlug = new Map(apps.map((a) => [a.slug, a]));
-  const rivals = Array.isArray(app.competitorSlugs) && app.competitorSlugs.length > 0;
+  // An empty competitorSlugs says "no direct rival in the directory": no paid
+  // picks, and no fallback to the related apps.
+  const rivals = Array.isArray(app.competitorSlugs);
   const slugs = rivals ? app.competitorSlugs : app.relatedSlugs ?? [];
   const out = [];
   const seen = new Set([app.slug]);
@@ -31,6 +68,7 @@ export function paidAlternatives(app, apps) {
     const a = bySlug.get(slug);
     if (out.length >= PAID_PICKS_MAX || !listed(a) || seen.has(a.slug)) continue;
     if (!rivals && a.category !== app.category) continue;
+    if ((app.alternatives ?? []).some((f) => sameProduct(a, f, apps))) continue;
     seen.add(a.slug);
     out.push(a);
   }
@@ -40,7 +78,7 @@ export function paidAlternatives(app, apps) {
 /* Price cell of a paid pick: the monthly price as the app page prints it,
    or "varies" for an app without a fixed monthly price. */
 export function paidPrice(a) {
-  return a.priceMonthly != null ? `$${a.priceMonthly}/mo` : 'varies';
+  return a.priceMonthly != null ? `$${formatUsd(a.priceMonthly)}/mo` : 'varies';
 }
 
 /* ItemList entry for a paid pick: a plain list item pointing at our page
@@ -86,7 +124,7 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
   const showYear = withYear && typeof checked === 'string' && checked.startsWith(`${year}-`);
   const total = free + paid;
   const kinds = paid > 0 ? 'free, open-source and paid' : 'free and open-source';
-  const price = app.priceMonthly != null ? ` ${name} itself costs $${app.priceMonthly}/mo.` : '';
+  const price = app.priceMonthly != null ? ` ${name} itself costs $${formatUsd(app.priceMonthly)}/mo.` : '';
   const freePicks = count(free, 'free and open-source pick', 'free and open-source picks');
   return {
     title: `${total} ${seoName} alternatives${showYear ? ` (${year})` : ''}: ${kinds}`,
