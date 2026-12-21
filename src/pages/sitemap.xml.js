@@ -3,6 +3,7 @@ import { buildGamesLive, buildsLive, challengeLive, studiesLive } from '../lib/f
 import { winnersAnnounced } from '../lib/buildgames-results.js';
 import { SHOWCASE_MODELS } from '../lib/models.js';
 import { STUDIES } from '../lib/studies.js';
+import { alternativesLastChecked, appLastChecked } from '../lib/freshness.js';
 
 export async function GET() {
   const base = 'https://canivibecodeit.com';
@@ -28,11 +29,20 @@ export async function GET() {
     ...(studiesLive() ? [`${base}/studies`, ...STUDIES.map((s) => `${base}/studies/${s.slug}`)] : []),
     ...(buildGamesLive() && winnersAnnounced() ? [`${base}/thebuildgames/results`] : []),
   ];
-  // Studies carry a lastmod from their publish date; everything else is
-  // a plain location as before.
+  // lastmod: studies from their publish date; app and alternatives pages
+  // from the newest real check in the app's data (lib/freshness.js), never
+  // the build time. No date, no lastmod.
   const lastmod = new Map(
     studiesLive() ? STUDIES.filter((s) => s.publishedAt).map((s) => [`${base}/studies/${s.slug}`, s.publishedAt]) : []
   );
+  for (const a of allApps()) {
+    const d = appLastChecked(a);
+    if (d) lastmod.set(`${base}/${a.slug}`, d);
+  }
+  for (const a of altPages) {
+    const d = alternativesLastChecked(a);
+    if (d) lastmod.set(`${base}/${a.slug}/alternatives`, d);
+  }
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

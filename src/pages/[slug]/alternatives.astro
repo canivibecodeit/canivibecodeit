@@ -20,6 +20,7 @@ import {
   CATEGORIES,
   VERDICTS,
 } from '../../lib/apps.js';
+import { alternativesLastChecked, webPageLd } from '../../lib/freshness.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -35,11 +36,9 @@ const shortName = app.name.split(' / ')[0];
 const n = alternatives.length;
 const ossCount = alternatives.filter((a) => a.type === 'open-source').length;
 
-const updated = alternatives
-  .flatMap((a) => [a.checkedOn, a.facts?.checkedOn])
-  .filter(Boolean)
-  .sort()
-  .at(-1);
+// The newest real check of the alternatives listed: printed as "last
+// updated", sent as dateModified and the sitemap lastmod (lib/freshness.js).
+const updated = alternativesLastChecked(app);
 
 // Sideways links: other apps in this category that also earn a page — the
 // topic cluster is nearly the only ranking lever a young domain has.
@@ -69,6 +68,7 @@ const faq = [
 ];
 
 const jsonld = [
+  ...webPageLd(`https://canivibecodeit.com/${app.slug}/alternatives`, updated),
   {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
@@ -121,6 +121,12 @@ const jsonld = [
       and last-activity dates checked by hand, not scraped and forgotten.
     </p>
 
+    {updated && (
+      <p class="eh-foot">
+        <span>last updated {updated}</span>
+      </p>
+    )}
+
     <div class="alt-strip">
       <span class="alt-pill">{app.slug} <b>{app.priceMonthly != null ? `$${app.priceMonthly}/mo` : '$?/mo'}</b></span>
       <span class="strip-arrow">→</span>
@@ -137,7 +143,7 @@ const jsonld = [
     </section>
 
     <p class="eh-foot">
-      <span>last updated {updated} · no votes, no pay-to-list · just what's real</span>
+      <span>{updated && `last updated ${updated} · `}no votes, no pay-to-list · just what's real</span>
     </p>
 
     {
