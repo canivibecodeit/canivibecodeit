@@ -1,5 +1,6 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
+import { createHash } from 'node:crypto';
 
 /* The name the page leads with: the app's searchName (the shorter name
    people search for) when it has one, else its display name (first of a
@@ -48,4 +49,47 @@ export function paidAlternatives(app, apps, votes = () => 0) {
    for it, like the free picks. The price stays on the page only. */
 export function paidListItem(a, position) {
   return { '@type': 'ListItem', position, name: a.name, url: `https://canivibecodeit.com/${a.slug}` };
+}
+
+/* ---------- head: title, H1, description ---------- */
+
+// When on, the year goes in the title only while the newest check in the
+// app's data is from the current year. Off for now: every check date is from
+// one year, so the year would leave every title at once on 1 January.
+export const TITLE_YEAR = false;
+
+/* A fixed one-in-five group of alternatives pages keeps the head it had
+   before the paid picks were added, so the two can be compared. Chosen by
+   a hash of the slug (stable, never by hand); apps with a searchName are
+   never in it. */
+export function keepsLegacyHead(app) {
+  if (app.searchName !== undefined) return false;
+  return createHash('sha256').update(`alt-head:${app.slug}`).digest().readUInt32BE(0) % 5 === 0;
+}
+
+/* The head as it was: free picks only. */
+export function legacyAltHead(name, seoName, free) {
+  return {
+    title: `${free} ${seoName} alternatives: free, open source, or one prompt away`,
+    h1: `${name} alternatives: ${free} free & open-source picks`,
+    description: `Every real ${name} alternative: free tiers, open source picks, self-hosted options, and whether an AI agent can just build you one. GitHub stars and last activity checked, no pay-to-list.`,
+  };
+}
+
+/* The head for a page that shows `free` free picks and `paid` paid ones.
+   `checked` = newest check date in the app's data (YYYY-MM-DD) or null. */
+export function altHead(app, { name, seoName, free, paid, checked, now = new Date(), withYear = TITLE_YEAR }) {
+  const year = now.getUTCFullYear();
+  const showYear = withYear && typeof checked === 'string' && checked.startsWith(`${year}-`);
+  const total = free + paid;
+  const kinds = paid > 0 ? 'free, open-source and paid' : 'free and open-source';
+  const price = app.priceMonthly != null ? ` ${app.name} itself costs $${app.priceMonthly}/mo.` : '';
+  return {
+    title: `${total} ${seoName} alternatives${showYear ? ` (${year})` : ''}: ${kinds}`,
+    h1: paid > 0 ? `${name} alternatives: ${free} free & open-source, ${paid} paid` : `${name} alternatives: ${free} free & open-source picks`,
+    description:
+      paid > 0
+        ? `${total} ${name} alternatives: ${free} free and open-source picks and ${paid} paid tools from the directory, each with its price and our verdict.${price}`
+        : `${total} ${name} alternatives: ${free} free and open-source picks, with licence, stars and last activity checked.${price}`,
+  };
 }

@@ -22,8 +22,8 @@ import {
   CATEGORIES,
   VERDICTS,
 } from '../../lib/apps.js';
-import { alternativesLastChecked, webPageLd } from '../../lib/freshness.js';
-import { altSearchName, paidAlternatives, paidListItem } from '../../lib/alt-page.js';
+import { alternativesLastChecked, appLastChecked, webPageLd } from '../../lib/freshness.js';
+import { altHead, altSearchName, keepsLegacyHead, legacyAltHead, paidAlternatives, paidListItem } from '../../lib/alt-page.js';
 import { voteCounts } from '../../lib/db.js';
 
 const { slug } = Astro.params;
@@ -62,8 +62,12 @@ const siblings = appsWithAlternativesPage()
 // source qualifiers folded in rather than split into variant pages. Common-noun
 // apps get an "app" disambiguator so Google knows which granola we mean.
 const seoName = COMMON_NOUN_SLUGS.has(app.slug) ? `${searchLabel} app` : searchLabel;
-const title = `${n} ${seoName} alternatives: free, open source, or one prompt away`;
-const description = `Every real ${searchLabel} alternative: free tiers, open source picks, self-hosted options, and whether an AI agent can just build you one. GitHub stars and last activity checked, no pay-to-list.`;
+// Counts are what the page shows (free + paid). A fixed one-in-five group
+// keeps the previous head (lib/alt-page.js keepsLegacyHead).
+const head = keepsLegacyHead(app)
+  ? legacyAltHead(searchLabel, seoName, n)
+  : altHead(app, { name: searchLabel, seoName, free: n, paid: paid.length, checked: appLastChecked(app) });
+const { title, description } = head;
 
 const faq = [
   {
@@ -127,7 +131,7 @@ const jsonld = [
     <div class="app-head alt-head">
       <span class="title">
         <img src={`/icons/${app.slug}.png`} alt="" width="48" height="48" />
-        <h1>{searchLabel} alternatives: {n} free & open-source picks</h1>
+        <h1>{head.h1}</h1>
       </span>
     </div>
 

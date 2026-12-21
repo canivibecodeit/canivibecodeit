@@ -1,0 +1,80 @@
+/* Title, H1 and description of /<slug>/alternatives, and the fixed group
+   that keeps the previous ones (lib/alt-page.js). Run: npm test */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { allApps, appsWithAlternativesPage, getApp } from '../src/lib/apps.js';
+import { TITLE_YEAR, altHead, keepsLegacyHead, legacyAltHead } from '../src/lib/alt-page.js';
+
+const moz = getApp('moz-pro');
+const now = new Date('2026-12-21T12:00:00Z');
+
+test('head with paid picks: real counts, the kinds of tools, the app price', () => {
+  const h = altHead(moz, { name: 'Moz', seoName: 'Moz', free: 4, paid: 8, checked: '2026-08-14', now });
+  assert.equal(TITLE_YEAR, false);
+  assert.equal(h.title, '12 Moz alternatives: free, open-source and paid');
+  assert.equal(h.h1, 'Moz alternatives: 4 free & open-source, 8 paid');
+  assert.equal(
+    h.description,
+    '12 Moz alternatives: 4 free and open-source picks and 8 paid tools from the directory, each with its price and our verdict. Moz Pro itself costs $49/mo.'
+  );
+});
+
+test('with the year switched on, it shows only while the newest check is from the current year', () => {
+  const at = (checked, when) => altHead(moz, { name: 'Moz', seoName: 'Moz', free: 4, paid: 8, checked, now: new Date(when), withYear: true }).title;
+  assert.equal(at('2026-08-14', '2026-12-31T23:59:59Z'), '12 Moz alternatives (2026): free, open-source and paid');
+  assert.equal(at('2026-08-14', '2027-01-01T00:00:00Z'), '12 Moz alternatives: free, open-source and paid');
+  assert.equal(at(null, '2026-12-21T00:00:00Z'), '12 Moz alternatives: free, open-source and paid');
+});
+
+test('no paid picks: the head says free and open-source only', () => {
+  const h = altHead({ ...moz, priceMonthly: null }, { name: 'Miro', seoName: 'Miro', free: 5, paid: 0, checked: '2026-08-14', now });
+  assert.equal(h.title, '5 Miro alternatives: free and open-source');
+  assert.equal(h.h1, 'Miro alternatives: 5 free & open-source picks');
+  assert.doesNotMatch(h.description, /paid|costs/);
+});
+
+test('every page head keeps "free" and "open source", never "best"', () => {
+  for (const app of appsWithAlternativesPage()) {
+    for (const paid of [0, 8]) {
+      const h = altHead(app, { name: 'X', seoName: 'X', free: 3, paid, checked: '2026-08-01', now });
+      for (const t of [h.title, h.h1]) {
+        assert.match(t, /free/);
+        assert.match(t, /open[ -]source/);
+        assert.doesNotMatch(t, /\bbest\b/i);
+      }
+    }
+  }
+});
+
+test('the legacy head is exactly the previous one', () => {
+  const h = legacyAltHead('Moz Pro', 'Moz Pro', 4);
+  assert.equal(h.title, '4 Moz Pro alternatives: free, open source, or one prompt away');
+  assert.equal(h.h1, 'Moz Pro alternatives: 4 free & open-source picks');
+  assert.equal(
+    h.description,
+    'Every real Moz Pro alternative: free tiers, open source picks, self-hosted options, and whether an AI agent can just build you one. GitHub stars and last activity checked, no pay-to-list.'
+  );
+});
+
+test('the fixed group: about one in five, stable, never an app with a searchName', () => {
+  const pages = appsWithAlternativesPage();
+  const kept = pages.filter(keepsLegacyHead);
+  assert.equal(kept.length, 74);
+  assert.ok(kept.every((a) => a.searchName === undefined));
+  // Same answer for the same slug whatever else is in the directory.
+  assert.equal(keepsLegacyHead({ slug: 'miro' }), true);
+  assert.equal(keepsLegacyHead({ slug: 'miro', searchName: 'Miro' }), false);
+  assert.equal(keepsLegacyHead({ slug: 'moz-pro' }), false);
+  for (const a of allApps()) assert.equal(keepsLegacyHead(a), keepsLegacyHead({ ...a }));
+  const printed = execFileSync('node', ['scripts/print-legacy-head.mjs']).toString().trim().split('\n');
+  assert.deepEqual(printed, kept.map((a) => a.slug).sort());
+});
+
+test('the page takes its title, description and H1 from the head', () => {
+  const src = readFileSync('src/pages/[slug]/alternatives.astro', 'utf8');
+  assert.match(src, /const head = keepsLegacyHead\(app\)/);
+  assert.match(src, /<h1>\{head\.h1\}<\/h1>/);
+  assert.match(src, /const \{ title, description \} = head;/);
+});
