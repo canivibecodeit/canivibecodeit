@@ -89,15 +89,15 @@ test('verdict sentence: one pattern per verdict, past tense for products that ar
   const app = { name: 'Thing', moatTags: ['proprietary-data', 'scale-infra', 'integrations'] };
   assert.equal(
     verdictSentence({ ...app, verdict: 'no' }),
-    'No. AI cannot fully replace Thing today, because its value lies in proprietary data, large-scale infrastructure and maintained integrations, not in its code.'
+    'No. AI cannot fully replace Thing today, because its value lies in proprietary data, large-scale infrastructure and maintained integrations.'
   );
   assert.equal(
     verdictSentence({ ...app, moatTags: ['hardware'], verdict: 'no', discontinued: 'shut down' }),
-    'No. AI cannot fully replace Thing today, because its value lay in hardware, not in its code.'
+    'No. AI cannot fully replace Thing today, because its value lay in hardware.'
   );
   assert.equal(
     verdictSentence({ ...app, moatTags: ['execution-polish'], verdict: 'kinda' }),
-    'Partly. An AI coding agent can rebuild the core of Thing in a weekend with the prompt on this page, but not everything around it: the original also relies on product polish.'
+    'Partly. An AI coding agent can rebuild the core of Thing in a weekend with the prompt on this page. The original also relies on product polish.'
   );
   assert.match(verdictSentence({ ...app, verdict: 'yes' }), /^Yes\. An AI coding agent .* can build a usable personal replacement for Thing /);
 });
@@ -110,5 +110,6 @@ test('verdict sentence, all apps: every moat has words, nothing empty or doubled
     assert.match(s, { yes: /^Yes\. /, kinda: /^Partly\. /, no: /^No\. / }[app.verdict], app.slug);
     assert.doesNotMatch(s, /undefined|null|\.\.| [,.;:]| {2}|: *\.| in ,| on \./, `${app.slug}: ${s}`);
     assert.match(s, /[^.]\.$/);
+    assert.doesNotMatch(s.replace(app.name, ''), /, not |\bbut\b/, app.slug);
   }
 });

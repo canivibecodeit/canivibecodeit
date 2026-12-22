@@ -35,9 +35,9 @@ export function verdictSentence(app) {
     return `Yes. An AI coding agent (Claude Code, Codex, Cursor) can build a usable personal replacement for ${app.name} in one session with the prompt on this page.`;
   }
   if (app.verdict === 'kinda') {
-    return `Partly. An AI coding agent can rebuild the core of ${app.name} in a weekend with the prompt on this page, but not everything around it${moats && `: the original also ${past ? 'relied' : 'relies'} on ${moats}`}.`;
+    return `Partly. An AI coding agent can rebuild the core of ${app.name} in a weekend with the prompt on this page.${moats && ` The original also ${past ? 'relied' : 'relies'} on ${moats}.`}`;
   }
-  return `No. AI cannot fully replace ${app.name} today${moats && `, because its value ${past ? 'lay' : 'lies'} in ${moats}, not in its code`}.`;
+  return `No. AI cannot fully replace ${app.name} today${moats && `, because its value ${past ? 'lay' : 'lies'} in ${moats}`}.`;
 }
 
 /* First FAQ answer on a "NOT REALLY" page: the verdict sentence, then why
