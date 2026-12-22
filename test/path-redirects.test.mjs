@@ -23,11 +23,15 @@ test('/security goes to the security category, query kept, GET and HEAD only', (
   }
 });
 
-test('a tool that left the directory leads to a page that exists', () => {
-  const product = getProduct('huly');
-  assert.ok(!product || product.pairings.length < ALT_PRODUCT_PAGE_MIN);
-  assert.equal(PATH_REDIRECTS['/alternative/huly'], '/linear/alternatives');
-  assert.ok(appsWithAlternativesPage().some((a) => a.slug === 'linear'));
+test('tools that left the directory lead to a page that exists', () => {
+  for (const [from, to] of [['tabby', '/github-copilot/alternatives'], ['glide-free', '/glide'], ['huly', '/linear/alternatives']]) {
+    const product = getProduct(from);
+    assert.ok(!product || product.pairings.length < ALT_PRODUCT_PAGE_MIN, from);
+    assert.equal(PATH_REDIRECTS[`/alternative/${from}`], to);
+    const [, slug, sub] = to.split('/');
+    assert.ok(getApp(slug));
+    if (sub) assert.ok(appsWithAlternativesPage().some((a) => a.slug === slug));
+  }
 });
 
 test('a fixed redirect can never hide an app page', () => {
