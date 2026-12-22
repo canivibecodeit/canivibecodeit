@@ -1,7 +1,8 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
 import { createHash } from 'node:crypto';
-import { hasLivePrice, isClosedToNew, isGone, isRepurposed, priceLabel, priceRemark } from './apps.js';
+import { formatLicense, hasLivePrice, isClosedToNew, isGone, isRepurposed, priceLabel, priceRemark } from './apps.js';
+import { listNames, priceClause } from './plan-facts.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -135,4 +136,44 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
         ? `${total} ${name} alternatives: ${freePicks} and ${count(paid, 'paid tool', 'paid tools')} from the directory, each with its pricing and our verdict.${price}`
         : `${total} ${name} alternatives: ${freePicks}, with licence, stars and last activity checked.${price}`,
   };
+}
+
+/* ---------- the page's own answers ---------- */
+
+const ANSWER_PICKS = 3;
+// The first picks as the page orders them, each product named once.
+const namedPicks = (picks) => picks.filter((p, i) => picks.findIndex((x) => x.name === p.name) === i).slice(0, ANSWER_PICKS);
+
+/* First sentence of the page, true and complete by itself: the first free
+   picks as the page orders them, what the app costs, how many paid tools
+   follow. `picks` are the free picks shown, `paid` the number of paid ones. */
+export function altIntro(app, { name, picks, paid }) {
+  const clause = priceClause(app);
+  const more = paid > 0 ? `this page also lists ${count(paid, 'paid alternative', 'paid alternatives')}` : '';
+  const rest = [clause && `${name} itself${clause}`, more].filter(Boolean).join(', and ');
+  return `Free alternatives to ${name} include ${listNames(namedPicks(picks).map((p) => p.name))}${rest && `; ${rest}`}.`;
+}
+
+const PLATFORM_NAMES = {
+  macos: 'macOS', windows: 'Windows', linux: 'Linux', ios: 'iOS', android: 'Android',
+  'browser-extension': 'browser extension', cli: 'command line',
+};
+
+// "Penpot (MPL-2.0; web, self-hosted)"
+function pickWithFacts(pick) {
+  const license = pick.facts?.license;
+  const terms =
+    license === 'proprietary-free' ? 'free, closed source'
+      : license && !license.includes('(') ? formatLicense(license)
+        : pick.type === 'open-source' ? 'open source' : 'free';
+  const platforms = (pick.platforms ?? []).map((p) => PLATFORM_NAMES[p] ?? p).join(', ');
+  return `${pick.name} (${[terms, platforms].filter(Boolean).join('; ')})`;
+}
+
+/* "What is a free alternative to X?" */
+export function freeAlternativeAnswer({ name, picks, checked }) {
+  const rest = new Set(picks.map((p) => p.name)).size - ANSWER_PICKS;
+  return `Free alternatives to ${name} include ${listNames(namedPicks(picks).map(pickWithFacts))}.${
+    rest > 0 ? ` This page lists ${rest} more.` : ''
+  }${checked ? ` Last checked ${checked}.` : ''}`;
 }

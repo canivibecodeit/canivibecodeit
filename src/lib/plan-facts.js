@@ -113,17 +113,16 @@ function headline(app) {
   const monthly = pick('monthly');
   const tier = monthly ?? pick('annualPerMonth');
   if (tier) {
-    let text;
-    if (monthly) text = bothPrices(app, tier);
-    else {
-      text = `$${formatUsd(price)}${perUser(app, tier)} a month billed yearly`;
-      if (tier.monthly != null) text += `, or $${formatUsd(tier.monthly)} billed monthly`;
-    }
-    return { text, plan: tier.name, checked: p.tiersCheckedOn ?? p.checkedOn };
+    const short = `$${formatUsd(price)}${perUser(app, tier)} a month${monthly ? '' : ' billed yearly'}`;
+    const text = monthly ? bothPrices(app, tier) : tier.monthly != null ? `${short}, or $${formatUsd(tier.monthly)} billed monthly` : short;
+    return { text, short, plan: tier.name, checked: p.tiersCheckedOn ?? p.checkedOn };
   }
-  if (p.unit === 'one-time') return { text: `$${formatUsd(price)} as a one-time purchase`, plan, checked: p.checkedOn };
   const seat = p.unit === 'per-seat' ? ' per user' : '';
-  return { text: `$${formatUsd(price)}${seat} a month${BILLED_YEARLY.test(p.basis ?? '') ? ' billed yearly' : ''}`, plan, checked: p.checkedOn };
+  const text =
+    p.unit === 'one-time'
+      ? `$${formatUsd(price)} as a one-time purchase`
+      : `$${formatUsd(price)}${seat} a month${BILLED_YEARLY.test(p.basis ?? '') ? ' billed yearly' : ''}`;
+  return { text, short: text, plan, checked: p.checkedOn };
 }
 
 const inBrackets = (...parts) => {
@@ -175,16 +174,18 @@ export function costAnswer(app) {
   return out.join(' ');
 }
 
-/* The price as a clause for another sentence: "costs $15 per user a month",
-   "has paid plans from $39 a month", or null. */
+/* The price as the end of "X itself ...", for a sentence on another subject:
+   " costs $15 per user a month", " has paid plans from $39 a month", ", once
+   $24 a month, is no longer available". Empty when there is nothing to say. */
 export function priceClause(app) {
+  if (isGone(app)) return `${app.priceMonthly != null ? `, once $${formatUsd(app.priceMonthly)} a month,` : ''} is no longer available`;
+  if (isRepurposed(app)) return app.priceMonthly != null ? ` was last seen at $${formatUsd(app.priceMonthly)} a month` : '';
   const head = headline(app);
-  if (head) return `costs${isClosedToNew(app) ? ' existing customers' : ''} ${about(app)}${head.text}`;
-  if (isGone(app)) return app.priceMonthly != null ? `is no longer available and was $${formatUsd(app.priceMonthly)} a month` : 'is no longer available';
-  if (isRepurposed(app)) return app.priceMonthly != null ? `was last seen at $${formatUsd(app.priceMonthly)} a month` : null;
-  if (app.pricing?.unit === 'one-time') return 'is sold as a one-time purchase';
+  if (head) return ` costs${isClosedToNew(app) ? ' existing customers' : ''} ${about(app)}${head.short}`;
+  if (app.pricing?.unit === 'one-time') return ' is sold as a one-time purchase';
   const [low] = pricedPlans(app);
-  return low ? `has paid plans from ${bothPrices(app, low)}` : null;
+  if (!low) return '';
+  return ` has paid plans from $${formatUsd(least(low))}${perUser(app, low)} a month${same(least(low), low.monthly) ? '' : ' billed yearly'}`;
 }
 
 /* ---------- "Is X free?" ---------- */
