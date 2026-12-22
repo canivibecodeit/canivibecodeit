@@ -58,10 +58,14 @@ directly.
         "monthly": 14,           // USD/month billed monthly; null = not offered
         "annualPerMonth": null,  // USD/month billed annually; null = not offered
         "per": "user",           // "user" | "workspace" | "flat"
-        "limits": "Unlimited meetings and history.",  // numeric caps, one line
+        "limits": "Unlimited meetings and history.",  // numeric caps, one line. A plan sold in sizes
+                                 // says "From ..." and the largest price; a price in another
+                                 // unit comes first ("$1 per credit; ...")
         "notes": null
+        // "once": 59.99         // USD paid once (monthly and annualPerMonth null)
       }
     ],
+    // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $27.73"
     "freeTierCaps": "Unlimited meetings, 30 days of history.", // numeric caps in one line, or "no free tier"
     "billingTerms": "monthly only, no annual plan",  // says plainly when there is NO annual plan
     "priceChanges": [],          // only sourced changes: { what, fromUsd, toUsd, when: "YYYY-MM", source }
