@@ -57,7 +57,7 @@ const priceLine = app.paidExtra && app.priceMonthly != null
   ? `is free; ${app.paidExtra} costs ${priceLabel(app)} ($${formatYearly(app)}/yr)`
   : repurposed
   ? lastSeenPrice ? `was ${lastSeenPrice}/mo when last seen on ${app.pricing.checkedOn}` : 'now sells a different product than the one reviewed here'
-  : app.priceMonthly != null ? `costs ${closedToNew ? 'existing customers ' : ''}$${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)` : noDollarPrice ? 'has no US dollar price' : 'has usage-based pricing';
+  : app.priceMonthly != null ? `costs ${closedToNew ? 'existing customers ' : ''}${app.pricing?.convertedFrom ? 'about ' : ''}$${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)` : noDollarPrice ? 'has no US dollar price' : 'has usage-based pricing';
 const legacyBrandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace it with one AI prompt`;
 // NOT REALLY pages get their own pattern (lib/app-titles.js): "replace it
 // with one AI prompt" contradicts the verdict.
@@ -78,15 +78,21 @@ const pricingLed = !discontinued && !repurposed && freeTier != null && app.price
 // Its presence upgrades the pricing section to a full table; the pricing-led
 // <title> stays gated on freeTier (that rollout has its own read date).
 const tiers = !discontinued && !repurposed && Array.isArray(app.pricing?.tiers) ? app.pricing.tiers : null;
+// The vendor charges in another currency: every dollar figure is a conversion.
+const about = app.pricing?.convertedFrom ? 'about ' : '';
 const tierPrice = (usd, per) => {
   if (usd == null) return null;
-  return `$${formatUsd(usd)}${per === 'user' ? '/user' : per === 'workspace' ? '/workspace' : ''}`;
+  return `${usd ? about : ''}$${formatUsd(usd)}${per === 'user' ? '/user' : per === 'workspace' ? '/workspace' : ''}`;
 };
+// A row without a monthly or yearly price: bought once, priced in the text next
+// to it ("$1 per credit; ..."), or a quote.
+const otherPrice = (t) =>
+  t.once ? `$${formatUsd(t.once)} once` : /^(?:from )?[$€£]\d/i.test(t.limits ?? '') ? '—' : 'custom';
 const title = pricingLed
   ? `${baseName} pricing ${new Date().getFullYear()}: plans, free tier, and our verdict`
   : brandTitle;
 const description = pricingLed
-  ? `${baseName} costs $${formatUsd(app.priceMonthly)}/mo. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
+  ? `${baseName} costs ${about}$${formatUsd(app.priceMonthly)}/mo. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
   : brandDescription;
 
 const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text}`.trim() : answer);
@@ -96,7 +102,7 @@ const faq = [
     ? [
         {
           q: `Is ${baseName} free?`,
-          a: `${freeTier} Paid is ${app.pricing?.plan || 'the paid plan'} at $${formatUsd(app.priceMonthly)}/mo${
+          a: `${freeTier} Paid is ${app.pricing?.plan || 'the paid plan'} at ${about}$${formatUsd(app.priceMonthly)}/mo${
             app.pricing?.checkedOn ? ` (checked ${app.pricing.checkedOn})` : ''
           }.`,
         },
@@ -218,7 +224,7 @@ const tweet = encodeURIComponent(
     {statusNote && <AppNotice note={statusNote}>{statusNote.text}</AppNotice>}
 
     <div class="stats">
-      <span>{app.paidExtra ?? 'price'} <b>{priceLabel(app)}</b>{priceRemark(app)}</span>
+      <span>{app.paidExtra ?? 'price'} <b>{about}{priceLabel(app)}</b>{priceRemark(app)}</span>
       {saving != null && <span>you'd save <span class="save">${formatYearly(app, { grouped: true })}/yr</span></span>}
       {app.diyTimeEstimate && <span>build time <b>{app.diyTimeEstimate}</b></span>}
       <span>category <a class="cat-pill" href={`/category/${app.category}`}>{cat.emoji} {cat.label.toLowerCase()}</a></span>
@@ -440,7 +446,7 @@ const tweet = encodeURIComponent(
                     {tiers.map((t) => (
                       <tr>
                         <td class="t-name">{t.name.toLowerCase()}</td>
-                        <td>{tierPrice(t.monthly, t.per) ?? (t.annualPerMonth == null ? 'custom' : '—')}</td>
+                        <td>{tierPrice(t.monthly, t.per) ?? (t.annualPerMonth == null ? otherPrice(t) : '—')}</td>
                         <td>{tierPrice(t.annualPerMonth, t.per) ?? '—'}</td>
                         <td class="t-limits">{t.limits ?? '—'}</td>
                       </tr>
