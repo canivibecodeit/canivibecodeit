@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { allApps, getApp } from '../src/lib/apps.js';
-import { noVerdictAnswer } from '../src/lib/app-faq.js';
+import { allApps, getApp, MOAT_TAGS } from '../src/lib/apps.js';
+import { moatWords, noVerdictAnswer, verdictSentence } from '../src/lib/app-faq.js';
 import { costAnswer } from '../src/lib/plan-facts.js';
 
 const noApps = allApps().filter((a) => a.verdict === 'no');
@@ -15,7 +15,7 @@ test('every NOT REALLY app gets a real first FAQ answer', () => {
   for (const app of noApps) {
     const a = noVerdictAnswer(app);
     assert.ok(a, `${app.slug}: answer missing`);
-    assert.match(a, /^Not really\. /);
+    assert.ok(a.startsWith(`No. AI cannot fully replace ${app.name} today, because its value `), `${app.slug}: ${a}`);
     assert.doesNotMatch(a, /recheck|before merge/i, `${app.slug}: editor note leaked`);
     assert.doesNotMatch(a, /:\s*\./, `${app.slug}: hollow answer`);
     assert.ok(a.includes(app.whyPeopleStillPay.trim()), `${app.slug}: built from whyPeopleStillPay`);
@@ -32,7 +32,7 @@ test('apps with notes: null are safe on a NOT REALLY verdict', () => {
     const app = getApp(slug);
     assert.equal(app.notes, null);
     const a = noVerdictAnswer({ ...app, verdict: 'no' });
-    assert.ok(a && a.startsWith('Not really.'));
+    assert.ok(a && a.startsWith('No. AI cannot fully replace '));
   }
 });
 
@@ -40,11 +40,11 @@ test('moat note fallback, and nothing when neither field is there', () => {
   const base = { name: 'Thing', whyPeopleStillPay: '', moatNotes: 'proprietary data and network effects.' };
   assert.equal(
     noVerdictAnswer(base),
-    "Not really. Thing's value is not the code: proprietary data and network effects. See the honest breakdown above."
+    'No. AI cannot fully replace Thing today. What keeps it alive: proprietary data and network effects. See the honest breakdown above.'
   );
   assert.equal(
     noVerdictAnswer({ ...base, moatNotes: 'Licensing is the barrier.' }),
-    "Not really. Thing's value is not the code. Licensing is the barrier. See the honest breakdown above."
+    'No. AI cannot fully replace Thing today. Licensing is the barrier. See the honest breakdown above.'
   );
   assert.equal(noVerdictAnswer({ name: 'Thing', whyPeopleStillPay: '  ', moatNotes: null }), null);
   assert.equal(noVerdictAnswer({ name: 'Thing' }), null);
@@ -83,4 +83,32 @@ test('no template reads pricing.notes either', () => {
   }
   // The cost answer for an app without a fixed price is the plain sentence.
   assert.equal(costAnswer({ name: 'Thing', priceMonthly: null, pricing: null }), "Thing's pricing is usage-based or varies by plan.");
+});
+
+test('verdict sentence: one pattern per verdict, past tense for products that are gone', () => {
+  const app = { name: 'Thing', moatTags: ['proprietary-data', 'scale-infra', 'integrations'] };
+  assert.equal(
+    verdictSentence({ ...app, verdict: 'no' }),
+    'No. AI cannot fully replace Thing today, because its value lies in proprietary data, large-scale infrastructure and maintained integrations, not in its code.'
+  );
+  assert.equal(
+    verdictSentence({ ...app, moatTags: ['hardware'], verdict: 'no', discontinued: 'shut down' }),
+    'No. AI cannot fully replace Thing today, because its value lay in hardware, not in its code.'
+  );
+  assert.equal(
+    verdictSentence({ ...app, moatTags: ['execution-polish'], verdict: 'kinda' }),
+    'Partly. An AI coding agent can rebuild the core of Thing in a weekend with the prompt on this page, but not everything around it: the original also relies on product polish.'
+  );
+  assert.match(verdictSentence({ ...app, verdict: 'yes' }), /^Yes\. An AI coding agent .* can build a usable personal replacement for Thing /);
+});
+
+test('verdict sentence, all apps: every moat has words, nothing empty or doubled', () => {
+  for (const tag of Object.keys(MOAT_TAGS)) assert.ok(moatWords({ moatTags: [tag] }), tag);
+  for (const app of allApps()) {
+    const s = verdictSentence(app);
+    assert.ok(s.includes(app.name), app.slug);
+    assert.match(s, { yes: /^Yes\. /, kinda: /^Partly\. /, no: /^No\. / }[app.verdict], app.slug);
+    assert.doesNotMatch(s, /undefined|null|\.\.| [,.;:]| {2}|: *\.| in ,| on \./, `${app.slug}: ${s}`);
+    assert.match(s, /[^.]\.$/);
+  }
 });
