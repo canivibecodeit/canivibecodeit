@@ -83,6 +83,10 @@ test('terms, add-ons, credit packs and bigger packages are no plans', () => {
   // the yearly rate of one plan is not compared with the monthly rate of another
   assert.match(cost('opusclip'), /^OpusClip has paid plans from \$15 a month \(Starter/);
   assert.match(cost('fly-io'), /^Fly\.io bills by usage /);
+  // the same when only the row's text says so
+  const row = (name, monthly, limits) => ({ name, monthly, annualPerMonth: null, per: 'workspace', limits });
+  const metered = { name: 'Thing', priceMonthly: null, pricing: { unit: 'usage', basis: 'usage-based', tiersCheckedOn: '2026-12-21', tiers: [row('Free', 0, '3 machines'), row('Developer', null, 'No platform fee; per-second billing.'), row('Team', 250, '2,500 machines')] } };
+  assert.equal(costAnswer(metered), 'Thing bills by usage (checked 2026-12-21). Plans with a fixed price start at $250 a month (Team).');
   for (const app of live) {
     const kinds = (app.pricing?.tiers ?? []).filter((t) => t.kind && t.kind !== 'usage' && t.name !== app.pricing.plan);
     for (const t of kinds) assert.ok(!costAnswer(app).includes(`(${t.name}`) && !costAnswer(app).includes(` is ${t.name} at `), `${app.slug}: ${t.name}`);

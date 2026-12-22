@@ -236,10 +236,13 @@ function oncePrice(app) {
 /* Billed by use: the row for it comes before any plan with a price, and the
    app has no headline price. The plans after it are bigger packages, never the
    way in. */
+const SAYS_USAGE = /\b(?:no platform fee|per-second|usage[- ]based|metered)\b/i;
+const isUsageRow = (app, t) =>
+  t.kind === 'usage' || BY_USE.test(t.name ?? '') || (app.pricing?.unit === 'usage' && isPlan(t) && !(amount(t) > 0) && SAYS_USAGE.test(t.limits ?? ''));
 function byUse(app) {
   if (app.priceMonthly != null) return false;
-  const first = plansOf(app).find((t) => t.kind === 'usage' || BY_USE.test(t.name ?? '') || (isPlan(t) && amount(t) > 0));
-  return first != null && (first.kind === 'usage' || BY_USE.test(first.name ?? ''));
+  const first = plansOf(app).find((t) => isUsageRow(app, t) || (isPlan(t) && amount(t) > 0));
+  return first != null && isUsageRow(app, first);
 }
 
 const checkedOn = (date) => (date ? `checked ${date}` : null);
