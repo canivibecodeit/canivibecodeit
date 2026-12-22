@@ -5,6 +5,8 @@
    never hide an app page. */
 export const PATH_REDIRECTS = {
   '/security': '/category/security',
+  '/alternative/glide-free': '/glide',
+  '/alternative/tabby': '/github-copilot/alternatives',
   '/alternative/huly': '/linear/alternatives',
   '/category/cron': '/category/monitoring',
   '/category/docs-databases': '/category/notes-knowledge',

@@ -343,8 +343,9 @@ export const monthlySpend = (app) => (hasLivePrice(app) ? app.priceMonthly : 0);
 const yearlyPrice = (app) => (app.priceMonthly != null ? Math.round(app.priceMonthly * 1200) / 100 : null);
 
 // What a reader saves a year by not buying the app. Null when a new customer
-// cannot buy it: every "you'd save" on the site depends on this.
-export const yearlySaving = (app) => (isOnSale(app) ? yearlyPrice(app) : null);
+// cannot buy it, or when the app itself is free and only an extra costs money
+// (paidExtra): every "you'd save" on the site depends on this.
+export const yearlySaving = (app) => (isOnSale(app) && !app.paidExtra ? yearlyPrice(app) : null);
 
 // The yearly figure as text: whole dollars, or cents when the monthly price
 // has cents ("588", "179.40"). `grouped` adds thousands separators.
