@@ -8,14 +8,8 @@ const DATA_DIR = process.env.APPS_DIR || path.resolve('data/apps');
 export const CATEGORIES = {
   'meeting-notes': { label: 'Meeting notes', emoji: '🎙️' },
   'voice-dictation': { label: 'Dictation', emoji: '🗣️' },
-  'link-in-bio': { label: 'Link in bio', emoji: '🔗' },
   'testimonials': { label: 'Testimonials', emoji: '💬' },
-  'waitlists': { label: 'Waitlists', emoji: '📋' },
-  'screenshots': { label: 'Screenshots', emoji: '🖼️' },
   'og-images': { label: 'OG images', emoji: '🏞️' },
-  'uptime': { label: 'Uptime', emoji: '⏱️' },
-  'qr-codes': { label: 'QR codes', emoji: '🐯' },
-  'cron': { label: 'Cron monitoring', emoji: '⏰' },
   'website-builder': { label: 'Website builders', emoji: '🧱' },
   'analytics': { label: 'Analytics', emoji: '📊' },
   'scheduling': { label: 'Scheduling', emoji: '📅' },
@@ -53,8 +47,6 @@ export const CATEGORIES = {
   'ai-audio': { label: 'AI audio', emoji: '🎧' },
   'ai-search': { label: 'AI search', emoji: '🔍' },
   'databases': { label: 'Databases', emoji: '🗄️' },
-  'docs-databases': { label: 'Docs & databases', emoji: '📚' },
-  'publishing': { label: 'Publishing', emoji: '📰' },
   'commerce': { label: 'Commerce', emoji: '🛒' },
   'audio': { label: 'Music & audio', emoji: '🎵' },
   'career': { label: 'Career', emoji: '💼' },
@@ -143,8 +135,6 @@ const CATEGORY_PHRASES = {
   'travel': 'travel apps',
   'video-conferencing': 'video conferencing software',
   'wellness': 'wellness apps',
-  'qr-codes': 'QR code generators',
-  'screenshots': 'screenshot tools',
   'social-media': 'social media apps',
   'automation': 'automation software',
   'design': 'design software',
@@ -520,6 +510,13 @@ export const FACT_RUNS_LABELS = {
   both: 'your machine or their cloud',
   'self-hosted': 'your server',
 };
+// The same, with what the vendor's own hosting costs (facts.hosted): "their
+// cloud" alone means the hosted plan is free.
+const HOSTED_NOTES = { paid: ' (paid)', trial: ' (trial only)' };
+export function runsText({ runs, hosted }) {
+  if (runs === 'both' && hosted === 'none') return 'your machine or your server';
+  return FACT_RUNS_LABELS[runs] + (HOSTED_NOTES[hosted] ?? '');
+}
 
 // SPDX ids stay as-is; the LicenseRef- and -only/-or-later plumbing is noise
 // to a reader deciding whether the thing is actually open.
@@ -528,8 +525,8 @@ export function formatLicense(license) {
   if (license === 'proprietary-free') return 'proprietary, free';
   return license
     .replace(/^LicenseRef-/, '')
-    .replace(/-only$/, '')
-    .replace(/-or-later$/, '+')
+    .replace(/-only\b/g, '')
+    .replace(/-or-later\b/g, '+')
     .replace(/(?<=[a-zA-Z])-(?=[A-Za-z][a-z])/g, ' ');
 }
 
