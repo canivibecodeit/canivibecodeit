@@ -207,7 +207,7 @@
       const n = teamSize();
       rows.forEach((r) => {
         if (r.dataset.unit !== 'per-seat') return;
-        const cell = $('.c-price', r);
+        const cell = $('.c-price [data-amount]', r);
         const p = priceOf(r);
         if (!cell || p == null || Number.isNaN(p)) return;
         if (cell.dataset.base === undefined) cell.dataset.base = cell.textContent;
