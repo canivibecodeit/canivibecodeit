@@ -63,7 +63,7 @@ test('counts in the title and the summary are the picks and apps shown', () => {
     assert.ok(s.picks.startsWith(`${picks.length} free picks, ${picks.filter((p) => p.openSource).length} of them marked open source`), h.cat);
     assert.equal(s.paid, `all ${sold.length} paid apps`);
     const yes = sold.filter((a) => a.verdict === 'yes').length;
-    assert.ok(s.rebuild.includes(yes ? `, ${yes} of which` : ', none of which'), h.cat);
+    assert.ok(s.rebuild.includes(yes ? `, ${yes} with a YES verdict` : ', none of them with a YES verdict'), h.cat);
     assert.equal(h.rebuild.length, yes);
   }
 });

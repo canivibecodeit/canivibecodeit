@@ -4,7 +4,9 @@
    [name in that entry's `alternatives`, slug of the paid app it is compared
    with]. At most six groups a page, each pick once per page, `vs` an app of
    the same category. `leftOut` names tools from the entries'
-   `rejectedAlternatives` the same way, at most eight. `noun` completes "Free
+   `rejectedAlternatives` the same way, at most eight: their reasons carry no
+   date, so list none that rests on a star count, a version or "no commits
+   since". `noun` completes "Free
    and open-source ...". */
 export const HUB_GROUPS = {
   'analytics': {
@@ -32,7 +34,6 @@ export const HUB_GROUPS = {
       ]],
     ],
     leftOut: [
-      ['Matomo', 'crazy-egg'],
       ['MRR.io Free', 'baremetrics'],
       ['ProfitWell Metrics', 'baremetrics'],
     ],
@@ -62,7 +63,6 @@ export const HUB_GROUPS = {
         ['Wiki.js', 'slite'],
       ]],
       ['Asking your notes questions', [
-        ['Khoj', 'saner-ai'],
         ['Open Notebook', 'saner-ai'],
         ['Atomic', 'saner-ai'],
       ]],
@@ -83,7 +83,6 @@ export const HUB_GROUPS = {
         ['Cal.com Free', 'youcanbookme'],
         ['zcal Free', 'calendly'],
         ['Google Calendar appointment schedules', 'calendly'],
-        ['TidyCal Free', 'calendly'],
         ['Koalendar Free', 'calendly'],
         ['Calendly Free', 'tidycal'],
         ['YouCanBookMe Free', 'zencal'],
@@ -91,7 +90,6 @@ export const HUB_GROUPS = {
       ]],
       ['Appointments for a service business', [
         ['Easy!Appointments', 'zoho-bookings'],
-        ['Setmore Free', 'acuity-scheduling'],
         ['Square Appointments Free', 'acuity-scheduling'],
         ['Appointy Free', 'simplybook-me'],
         ['Zoho Bookings Free', 'youcanbookme'],
@@ -158,7 +156,6 @@ export const HUB_GROUPS = {
       ]],
     ],
     leftOut: [
-      ['SendPortal', 'campaign-monitor'],
       ['Mailchimp Free', 'mailchimp'],
       ['MailerLite Free', 'mailerlite'],
       ['Substack', 'beehiiv'],
@@ -200,7 +197,6 @@ export const HUB_GROUPS = {
       ['Connecting apps', [
         ['Activepieces Community Edition', 'zapier'],
         ['n8n Community Edition', 'make'],
-        ['Automatisch', 'integrately'],
       ]],
       ['Scripts and scheduled jobs', [
         ['Windmill Community Edition', 'pipedream'],
@@ -218,7 +214,6 @@ export const HUB_GROUPS = {
     ],
     leftOut: [
       ['Flowise', 'gumloop'],
-      ['OpenRPA', 'robomotion'],
       ['CrewAI', 'aldena'],
       ['AutoGen', 'aldena'],
     ],
@@ -236,16 +231,13 @@ export const HUB_GROUPS = {
         ['Leantime', 'basecamp'],
         ['Worklenz', 'clickup'],
         ['Vikunja', 'clickup'],
+        ['ONLYOFFICE Groups', 'basecamp'],
       ]],
       ['Software teams', [
         ['Plane', 'jira'],
         ['Taiga', 'jira'],
         ['YouTrack', 'jira'],
         ['Redmine', 'shortcut'],
-      ]],
-      ['Projects with documents and chat', [
-        ['Huly', 'basecamp'],
-        ['ONLYOFFICE Groups', 'basecamp'],
       ]],
       ['Tables instead of spreadsheets', [
         ['Teable', 'smartsheet'],
@@ -283,7 +275,6 @@ export const HUB_GROUPS = {
       ]],
     ],
     leftOut: [
-      ['Padloc', '1password'],
       ['Proton VPN Free', 'mullvad'],
       ['Windscribe Free', 'mullvad'],
       ['TunnelBear Free', 'mullvad'],
@@ -313,11 +304,7 @@ export const HUB_GROUPS = {
     leftOut: [
       ['SEO PowerSuite Free', 'accuranker'],
       ['Serposcope', 'accuranker'],
-      ['SerpTrail', 'accuranker'],
-      ['RustySEO', 'sitebulb'],
       ['Yoast SEO Free', 'yoast-seo-premium'],
-      ['GEO/AEO Tracker', 'profound'],
-      ['OneGlanse', 'profound'],
     ],
   },
 };

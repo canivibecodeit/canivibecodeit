@@ -117,15 +117,14 @@ function makePick([name, vs], cat, bySlug, altPages, now) {
 /* ---------- the other sections ---------- */
 
 /* Free tools an entry looked at and turned down, with its reason. A tool the
-   page picks is not listed, nor one whose entry carries no check date. */
+   page picks is not listed. The reasons have no check date of their own, so the
+   section shows none. */
 function leftOutRow([name, vs], cat, bySlug, altPages, picked) {
   const app = bySlug.get(vs);
   const r = (app?.rejectedAlternatives ?? []).find((x) => x.name === name);
   if (!r || app.category !== cat || !onSale(app) || !readerText(r.desc)) return null;
   if (picked.has(productSlug(r.name, r.url))) return null;
-  const checkedOn = newestDay((app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn]));
-  if (!checkedOn) return null;
-  return { name: r.name, reason: r.desc, vs: paidLink(app, altPages), checkedOn };
+  return { name: r.name, reason: r.desc, vs: paidLink(app, altPages) };
 }
 
 const NO_FREE_PLAN = /^no\b|\bno (?:[a-z-]+ ){0,2}free (?:tier|plan)\b|^\$0(?!;)|\$0 base plan|\btakes \d/i;
@@ -215,7 +214,6 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     sections,
     picks,
     leftOut,
-    leftOutChecked: checkedRange(leftOut.map((r) => r.checkedOn)),
     freePlans,
     freePlansChecked: checkedRange(freePlans.map((r) => r.checkedOn)),
     rebuild,
@@ -247,7 +245,9 @@ export function hubSummary({ counts: c }) {
   return {
     picks: `${plural(c.picks, 'free pick', 'free picks')}, ${c.open} of them marked open source, each compared with a paid app, and`,
     paid: `all ${c.paid} paid apps`,
-    rebuild: `in the category, ${c.yes === 0 ? 'none' : c.yes} of which an AI agent can rebuild from one prompt.`,
+    rebuild: c.yes
+      ? `in the category, ${c.yes} with a YES verdict: an AI agent can set up a personal replacement from one prompt.`
+      : 'in the category, none of them with a YES verdict.',
   };
 }
 
