@@ -29,6 +29,9 @@ directly.
                                  // the price is labelled as for existing customers, and
                                  // the app stays off paid lists. Required when any text
                                  // here says sales to new customers have ended
+  // "closesOn": "2027-03-01",   // optional: the vendor has announced the day it stops; no
+                                 // saving is shown and the app stays off paid lists. Needs a
+                                 // statusNote. Once closed, set "discontinued" instead
   // "productChangedOn": "2026-12-22", // optional: the day it was seen that the vendor now
                                  // sells a different product under this name. The entry
                                  // stays a review of the old one: its price reads as the

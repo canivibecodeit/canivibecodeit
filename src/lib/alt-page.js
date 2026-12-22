@@ -1,7 +1,7 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
 import { createHash } from 'node:crypto';
-import { hasLivePrice, isClosedToNew, isGone, isRepurposed, priceLabel, priceRemark } from './apps.js';
+import { hasLivePrice, isOnSale, priceLabel, priceRemark } from './apps.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -14,9 +14,9 @@ export function altSearchName(app) {
 
 export const PAID_PICKS_MAX = 8;
 
-// Gone, no longer sold to new customers (salesEndedOn) or replaced by a
-// different product (productChangedOn): not a paid pick.
-const listed = (a) => a && !isGone(a) && !isClosedToNew(a) && !isRepurposed(a);
+// A paid pick has to be for sale: not gone, closed to new customers, closing or
+// replaced by a different product.
+const listed = (a) => a && isOnSale(a);
 
 /* Is a paid pick the same product as one of the free picks ("Kumospace" next
    to "Kumospace Free")? Decided from names and websites, two ways:

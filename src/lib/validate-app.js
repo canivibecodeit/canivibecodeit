@@ -219,6 +219,13 @@ export function validateApp(app) {
     if (!app.statusNote) bad('productChangedOn needs a statusNote that says what the vendor sells now');
     if (isStr(app.discontinued) || isStr(app.salesEndedOn)) bad('productChangedOn does not go together with discontinued or salesEndedOn');
   }
+  // Optional: the day the service stops, as the vendor announced it. Until then
+  // the price stays, but no page speaks of a saving and the app is no longer a
+  // paid alternative.
+  if (app.closesOn !== undefined && app.closesOn !== null) {
+    if (!isDay(app.closesOn)) bad('closesOn must be a real day, "YYYY-MM-DD", or null');
+    if (!app.statusNote) bad('closesOn needs a statusNote that says so');
+  }
   if (!isStr(app.discontinued) && !isStr(app.salesEndedOn)) {
     for (const [field, text] of [
       ['statusNote.text', app.statusNote?.text],

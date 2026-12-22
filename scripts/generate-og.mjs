@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { formatYearly, hasLivePrice, isGone, monthlySpend, priceLabel } from '../src/lib/apps.js';
+import { formatYearly, isGone, isOnSale, monthlySpend, priceLabel, priceRemark, yearlySaving } from '../src/lib/apps.js';
 import { SHOWCASE_MODELS } from '../src/lib/models.js';
 import { STUDIES, paidLabelShort } from '../src/lib/studies.js';
 import { RESULTS, usd as usdCents } from '../src/lib/buildgames-results.js';
@@ -137,9 +137,9 @@ function appCard(app) {
         el(
           'div',
           mono(28, COLORS.muted),
-          hasLivePrice(app)
+          yearlySaving(app) != null
             ? `${priceLabel(app)} · save $${formatYearly(app, { grouped: true })}/yr`
-            : priceLabel(app, { none: 'pricing varies' })
+            : `${priceLabel(app, { none: 'pricing varies' })}${priceRemark(app)}`
         ),
       ]),
     ]),
@@ -367,7 +367,7 @@ if (range) {
   const [start, end] = range.split(':').map(Number);
   const cache = loadCache();
   for (const app of apps.slice(start, end)) {
-    await renderCached(appCard(app), `${app.slug}.png`, JSON.stringify(app) + (isGone(app) ? '|gone:1' : '') + '|' + iconStatKey(app.slug), cache);
+    await renderCached(appCard(app), `${app.slug}.png`, JSON.stringify(app) + (isGone(app) ? '|gone:1' : isOnSale(app) ? '' : '|offsale:1') + '|' + iconStatKey(app.slug), cache);
   }
   saveCache(cache);
 } else {
