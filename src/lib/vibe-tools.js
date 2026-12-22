@@ -2,7 +2,7 @@
    (what each vendor publishes, with the day it was read) and the app entries.
    Every sentence is a field, or a fixed pattern filled from fields, and nothing
    here ranks a tool. A field that could not be read is null: the page then says
-   "not confirmed" instead of guessing.
+   "not stated" instead of guessing.
 
    One tool in the file:
      name, url, icon      icon only for a tool without an entry
@@ -16,7 +16,10 @@
      plans                [{ name, monthly, yearly, per }], cheapest first;
                           yearly = per month when billed yearly; per is set only
                           when the price is not for one person's own account;
-                          from = larger sizes of the plan cost more
+                          from = larger sizes of the plan cost more;
+                          tier = the plan's name in the entry, whose price is
+                          then the one printed; noYearly = the vendor gives two
+                          yearly prices, so none is printed
      credits              { extra: optional|automatic|null, text, unused, carriesOver }
                           extra = whether usage past the plan is charged unasked
      code                 { keep, text }
@@ -37,16 +40,32 @@ export const TOOL_GROUPS = {
   agent: 'Hand over whole tasks',
 };
 export const RUNS = { browser: 'browser', desktop: 'desktop', editor: 'editor', terminal: 'terminal', phone: 'phone' };
-export const UNKNOWN = 'not confirmed';
+export const UNKNOWN = 'not stated';
 
 const byName = (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
 
+/* A plan the entry has too takes the entry's price, so this page and the app's
+   page cannot say different things. A value the entry does not have stays the
+   file's. */
+export function withEntryPrices(t, entry = getApp(t.slugs[0])) {
+  const tiers = entry?.pricing?.tiers ?? [];
+  return {
+    ...t,
+    plans: t.plans.map((p) => {
+      const tier = p.tier && tiers.find((x) => x.name === p.tier);
+      if (!tier) return p;
+      return { ...p, monthly: tier.monthly ?? p.monthly, yearly: p.noYearly ? null : (tier.annualPerMonth ?? p.yearly) };
+    }),
+  };
+}
+const TOOLS = FILE.tools.map((t) => withEntryPrices(t));
+
 /* Alphabetical inside a group: the order says nothing about quality. */
-export const toolGroups = (tools = FILE.tools) =>
+export const toolGroups = (tools = TOOLS) =>
   Object.entries(TOOL_GROUPS)
     .map(([key, title]) => ({ key, title, tools: tools.filter((t) => t.group === key).sort(byName) }))
     .filter((g) => g.tools.length);
-export const vibeTools = (tools = FILE.tools) => toolGroups(tools).flatMap((g) => g.tools);
+export const vibeTools = (tools = TOOLS) => toolGroups(tools).flatMap((g) => g.tools);
 
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 export const listNames = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
@@ -70,6 +89,9 @@ export const paidPlans = (t) => (t.plans ?? []).filter((p) => (p.monthly ?? p.ye
 export const firstPaid = (t) => paidPlans(t)[0] ?? null;
 
 export const creditsText = (t) => t.credits.text ?? cap(UNKNOWN);
+// a tool without paid plans has no credits to lose
+export const unusedText = (t) => t.credits.unused ?? (paidPlans(t).length ? cap(UNKNOWN) : null);
+export const modelsText = (t) => t.models ?? cap(UNKNOWN);
 export const codeText = (t) => t.code.text ?? cap(UNKNOWN);
 
 /* "Database and hosting included, login not." Unknown parts are not named. */

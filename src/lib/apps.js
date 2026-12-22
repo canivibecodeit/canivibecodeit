@@ -327,7 +327,7 @@ export const COMMON_NOUN_SLUGS = new Set(['granola', 'timing', 'tower', 'factory
 // the page (two-way). Same slugs as src/data/vibe-tools.json (tested).
 export const VIBE_CODING_TOOL_SLUGS = new Set([
   'cursor', 'windsurf', 'lovable', 'bolt-new', 'v0', 'replit',
-  'github-copilot', 'devin', 'factory',
+  'github-copilot', 'devin', 'factory', 'softr',
 ]);
 
 export function appsWithAlternativesPage() {

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { VIBE_CODING_TOOL_SLUGS } from '../src/lib/apps.js';
+import { getApp, VIBE_CODING_TOOL_SLUGS } from '../src/lib/apps.js';
 import {
   PAGE_H1,
   codeText,
@@ -21,6 +21,7 @@ import {
   toolId,
   toolProblems,
   vibeTools,
+  withEntryPrices,
 } from '../src/lib/vibe-tools.js';
 
 const page = readFileSync('src/pages/best-vibe-coding-tools.astro', 'utf8');
@@ -66,10 +67,10 @@ test('the page says nothing was tested, ranks nothing and types no price', () =>
 
 test('an unknown value is named as unknown, never guessed', () => {
   const t = sample();
-  assert.equal(freeText(t), 'Not confirmed');
+  assert.equal(freeText(t), 'Not stated');
   assert.equal(freeText(sample({ free: { has: false } })), 'No free plan');
-  assert.equal(creditsText(t), 'Not confirmed');
-  assert.equal(codeText(t), 'Not confirmed');
+  assert.equal(creditsText(t), 'Not stated');
+  assert.equal(codeText(t), 'Not stated');
   assert.equal(includesText(t), null);
   assert.equal(includesText({ included: { database: true, login: null, hosting: true } }), 'Database and hosting included');
   assert.equal(includesText({ included: { database: false, login: null, hosting: true } }), 'Hosting included; database not included');
@@ -92,4 +93,38 @@ test('prices read the way the vendor bills them', () => {
 test('the answers name every tool once, on one side or the other', () => {
   const a = questions(tools).find((f) => /free/.test(f.q)).a;
   for (const t of tools) if (t.free.has != null) assert.ok(a.includes(t.name), t.name);
+});
+
+/* Plans whose price is not in the app entry yet (or not under this name). The
+   page prints the file's price for them. Once the entry has the plan, give it a
+   `tier` in the file and take it off this list. */
+const NOT_IN_ENTRY = new Set([
+  'Grok Build: Plus', 'Grok Build: Premium', 'Grok Build: Super', 'Grok Build: Ultra',
+  'Factory: Teams', 'Softr: Pro',
+]);
+
+test('the prices here and in the app entries agree', () => {
+  const file = JSON.parse(readFileSync('src/data/vibe-tools.json', 'utf8')).tools;
+  for (const t of file) {
+    for (const p of t.slugs.length ? t.plans : []) {
+      const id = `${t.name}: ${p.name}`;
+      assert.equal(p.tier == null, NOT_IN_ENTRY.has(id), `${id}: a tier, or a place on the list`);
+      if (!p.tier) continue;
+      const tier = getApp(t.slugs[0]).pricing.tiers.find((x) => x.name === p.tier);
+      assert.ok(tier, `${id}: the entry has no plan ${p.tier}`);
+      if (tier.monthly != null) assert.equal(p.monthly, tier.monthly, id);
+      if (tier.annualPerMonth != null && !p.noYearly) assert.equal(p.yearly, tier.annualPerMonth, `${id}, yearly`);
+    }
+  }
+  // the entry's price is the one printed
+  const t = { slugs: ['x'], plans: [{ name: 'Pro', tier: 'Pro', monthly: 20, yearly: 18 }, { name: 'Team', monthly: 60, yearly: null }] };
+  const entry = { pricing: { tiers: [{ name: 'Pro', monthly: 25, annualPerMonth: null }] } };
+  assert.deepEqual(withEntryPrices(t, entry).plans.map((p) => [p.monthly, p.yearly]), [[25, 18], [60, null]]);
+  // two yearly prices from the vendor: none is printed
+  const core = tools.find((x) => x.name === 'Replit').plans.find((p) => p.name === 'Core');
+  assert.equal(planPrice(core), `$${core.monthly} a month`);
+});
+
+test('tools sold only through sales are not on the page', () => {
+  assert.doesNotMatch(readFileSync('src/data/vibe-tools.json', 'utf8'), /tabnine|cody|blackbox/i);
 });
