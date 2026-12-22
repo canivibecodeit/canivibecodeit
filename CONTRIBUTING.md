@@ -211,6 +211,11 @@ desktop app), `docker` (a container and a compose file), `ops` (a real stack —
 databases, proxies, upkeep). Write `desc` in site voice (dry, honest), never the
 vendor's marketing line.
 
+The same product can be an alternative to many apps. The site shows one pair of
+`stars` and `lastCommit` per repository: the pair of the entry with the newest
+`checkedOn` (same day: the later commit month). So read both again whenever you
+renew an entry's `checkedOn`; you don't have to touch the other files.
+
 `facts` is optional per entry: verifiable facts checked against live primary
 sources (license file, repo, docs, pricing page), each block carrying its own
 `sources` and `checkedOn`. Inside it `null` is a finding, not a blank:

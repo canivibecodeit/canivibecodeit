@@ -204,11 +204,36 @@ export const VERDICTS = {
   no: { label: 'NOT REALLY', sub: "don't bother", color: 'no' },
 };
 
+// One repository, one set of numbers. The same free product stands in many app
+// files and each entry is re-read on its own day, so the stored stars and commit
+// months drift apart. Every entry shows the pair of the entry checked last,
+// both numbers from that one entry, never the higher one for its own sake. A
+// date can be renewed without a new reading, so entries of the same day are
+// told apart by the later commit month (it can only come from a later
+// reading), then by file name. The files keep what they say.
+const repoKey = (url) => url.toLowerCase().replace(/\/+$/, '').replace(/\.git$/, '');
+
+export function shareRepoNumbers(apps) {
+  const newest = new Map();
+  const entries = apps.flatMap((app) => (app.alternatives ?? []).filter((a) => a.repo).map((alt) => ({ slug: app.slug, alt })));
+  const later = (a, b) =>
+    (a.alt.checkedOn ?? '').localeCompare(b.alt.checkedOn ?? '') ||
+    (a.alt.lastCommit ?? '').localeCompare(b.alt.lastCommit ?? '') ||
+    b.slug.localeCompare(a.slug);
+  for (const e of entries) {
+    const key = repoKey(e.alt.repo);
+    if (!newest.has(key) || later(e, newest.get(key)) > 0) newest.set(key, e);
+  }
+  const numbers = new Map([...newest].map(([key, { alt }]) => [key, { stars: alt.stars ?? null, lastCommit: alt.lastCommit ?? null }]));
+  for (const { alt } of entries) Object.assign(alt, numbers.get(repoKey(alt.repo)));
+  return apps;
+}
+
 let cache;
 
 export function allApps() {
   if (!cache) {
-    cache = readdirSync(DATA_DIR)
+    cache = shareRepoNumbers(readdirSync(DATA_DIR)
       .filter((f) => f.endsWith('.json'))
       .map((f) => {
         const app = JSON.parse(readFileSync(path.join(DATA_DIR, f), 'utf8'));
@@ -216,7 +241,7 @@ export function allApps() {
           throw new Error(`slug "${app.slug}" does not match filename ${f}`);
         }
         return app;
-      });
+      }));
   }
   return cache;
 }
@@ -434,6 +459,9 @@ export function alternativeProducts() {
   productCache = [...groups.entries()]
     .map(([slug, entries]) => {
       const alts = entries.map((e) => e.alt);
+      const repo = mode(alts.map((a) => a.repo));
+      // the numbers belong to the repository the page links to
+      const numbers = alts.find((a) => a.repo === repo && repo) ?? null;
       // one pairing per app (URL variants can put the same app in twice)
       const seen = new Set();
       const pairings = entries
@@ -454,9 +482,9 @@ export function alternativeProducts() {
         name: mode(alts.map((a) => a.name)),
         url: mode(alts.map((a) => a.url)),
         type: alts.some((a) => a.type === 'open-source') ? 'open-source' : 'free',
-        repo: mode(alts.map((a) => a.repo)),
-        stars: alts.some((a) => a.stars != null) ? Math.max(...alts.map((a) => a.stars ?? 0)) : null,
-        lastCommit: alts.map((a) => a.lastCommit).filter(Boolean).sort().at(-1) ?? null,
+        repo,
+        stars: numbers?.stars ?? null,
+        lastCommit: numbers?.lastCommit ?? null,
         platforms: [...new Set(alts.flatMap((a) => a.platforms ?? []))],
         selfHost: mode(alts.map((a) => a.selfHost)),
         checkedOn: alts.flatMap((a) => [a.checkedOn, a.facts?.checkedOn]).filter(Boolean).sort().at(-1),
