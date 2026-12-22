@@ -3,6 +3,8 @@
    - otherwise         → SQLite via better-sqlite3 (local dev, plain VPS)
    All exports are async so call sites don't care which driver is live. */
 
+import { monthlySpend } from './apps.js';
+
 const PG_URL = process.env.DATABASE_URL;
 
 const SCHEMA_SQLITE = `
@@ -3181,7 +3183,8 @@ export async function claimBuildMedia(ids, buildId, userId) {
   return (await getDriver()).claimBuildMedia(ids, buildId, userId);
 }
 
-// The headline number: total monthly cost of every subscription on the death list.
+// The headline number: total monthly cost of every subscription on the death
+// list that is still sold (a discontinued app bills nobody).
 export function mrrDestroyed(apps) {
-  return Math.round(apps.reduce((sum, a) => sum + (a.priceMonthly ?? 0), 0));
+  return Math.round(apps.reduce((sum, a) => sum + monthlySpend(a), 0));
 }
