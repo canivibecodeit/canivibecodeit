@@ -291,6 +291,10 @@ export function validateApp(app) {
         bad(`${where}.platforms needs 1+ of ${ALT_PLATFORMS.join(' | ')}`);
       }
       if (!isStr(a.desc)) bad(`${where}.desc is required`);
+      // The vendor's own free plan: true or absent, and only on a free entry.
+      if (a.ownFreePlan !== undefined && (a.ownFreePlan !== true || a.type !== 'free')) {
+        bad(`${where}.ownFreePlan must be true on a "free" entry, or left out`);
+      }
       if (!ALT_SELF_HOST.includes(a.selfHost)) bad(`${where}.selfHost must be ${ALT_SELF_HOST.join(' | ')}`);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(a.checkedOn ?? '')) bad(`${where}.checkedOn must be "YYYY-MM-DD"`);
       // Optional verified fact block (license/runtime/install/data facts).

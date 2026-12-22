@@ -2,7 +2,7 @@
    pricing fields only (tiers, freeTierCaps, plan, unit, priceMonthly), never
    from prose or notes. Every sentence is a fixed pattern; when the fields do
    not carry it, the function returns null and the page leaves it out. */
-import { formatUsd as plainUsd, hasLivePrice, isClosedToNew, isGone, isRepurposed } from './apps.js';
+import { formatUsd as plainUsd, hasLivePrice, isClosedToNew, isGone, isRepurposed, ownFreePlanPick } from './apps.js';
 
 // "no free tier; 14-day trial", "no permanent free tier; ...". The leading
 // "no" is how the field says it; "no numeric cap" further on does not count.
@@ -258,4 +258,16 @@ export function freeAnswer(app, { since = FREE_ANSWER_SINCE } = {}) {
   const trial = trialText(p.freeTierCaps);
   const paid = once ? ' It is sold as a one-time purchase.' : low ? ` The cheapest paid plan is ${low.name} at ${bothPrices(app, low)}.` : '';
   return `No, ${name} has no free plan${trial ? `, only ${trial}` : ''}.${paid} ${checked}`;
+}
+
+/* For an app whose own free plan is on the curated list: the fact with the
+   vendor's limits, instead of a card among the alternatives. Null otherwise. */
+export function ownFreePlanLine(app, name = app.name.split(' / ')[0]) {
+  const pick = ownFreePlanPick(app);
+  if (!pick || isGone(app) || isRepurposed(app)) return null;
+  const caps = (app.pricing?.freeTierCaps ?? '').trim();
+  const known = caps && !/^no\b/i.test(caps);
+  const date = known ? app.pricing.tiersCheckedOn : pick.checkedOn;
+  const lead = isPaidEdition(app, name) ? `${name} is a paid plan, but there is also a free one` : `${name} has its own free plan`;
+  return `${lead}${known ? `: ${freeLimits(app)}.` : `. ${pick.desc.replace(/\.?$/, '.')}`}${date ? ` Checked ${date}.` : ''}`;
 }

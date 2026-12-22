@@ -84,6 +84,7 @@ directly.
       "name": "AppFlowy",
       "url": "https://appflowy.io",          // homepage the visitor lands on
       "type": "open-source",                 // "open-source" | "free"
+      // "ownFreePlan": true,                // only on the app's OWN free plan ("Canva Free" on Canva)
       "repo": "https://github.com/AppFlowy-IO/AppFlowy",  // required if open-source, null if "free"
       "platforms": ["macos", "self-hosted"], // 1+ of: web, macos, windows, linux, ios, android, self-hosted, cli, browser-extension
       "desc": "Notion, except your data lives on your disk.",  // one dry line, site voice
@@ -205,6 +206,12 @@ what "free" costs to run: `hosted` (they run it), `one-click` (installer or
 desktop app), `docker` (a container and a compose file), `ops` (a real stack —
 databases, proxies, upkeep). Write `desc` in site voice (dry, honest), never the
 vendor's marketing line.
+
+An app's own free plan ("Canva Free" on Canva) is not an alternative to it. If it
+is on the list, mark it `ownFreePlan: true`: the pages then state it as a fact
+about the app, with the limits from `pricing.freeTierCaps`, and leave it out of
+the alternatives. A self-hosted or open-source edition of the same product is a
+real alternative and gets no mark.
 
 `facts` is optional per entry: verifiable facts checked against live primary
 sources (license file, repo, docs, pricing page), each block carrying its own

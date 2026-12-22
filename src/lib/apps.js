@@ -354,16 +354,23 @@ export function formatYearly(app, { grouped = false } = {}) {
   return y.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: grouped });
 }
 
+// The app's own free plan, when the curated list carries it (ownFreePlan). It
+// is a fact about the app, shown as such, and never one of its alternatives.
+export const ownFreePlanPick = (app) => (app.alternatives ?? []).find((a) => a.ownFreePlan) ?? null;
+
 // Curated free/OSS alternatives, best first: stars decide where they exist,
-// seeded order breaks ties and places the star-less free tools.
+// seeded order breaks ties and places the star-less free tools. The app's own
+// free plan is left out, here and in every count of free picks.
 export function sortedAlternatives(app) {
-  return [...(app.alternatives ?? [])].sort(
+  return (app.alternatives ?? []).filter((a) => !a.ownFreePlan).sort(
     (a, b) => (b.stars ?? -1) - (a.stars ?? -1)
   );
 }
 
 // Apps that earn a dedicated /<slug>/alternatives page. Thin pages hurt SEO,
 // so the bar is 3+ — below that the verdict-page section is the whole story.
+// Counted on the whole curated list, so a page does not come and go with the
+// ownFreePlan mark on one entry.
 export const ALTERNATIVES_PAGE_MIN = 3;
 
 // Apps whose bare name loses its Google SERP to the everyday word (granola is

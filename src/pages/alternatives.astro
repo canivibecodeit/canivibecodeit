@@ -5,10 +5,10 @@ import { existsSync } from 'node:fs';
 import Base from '../layouts/Base.astro';
 import DigestCard from '../components/DigestCard.astro';
 import RecModule from '../components/RecModule.astro';
-import { appsWithAlternativesPage, productsWithPage, CATEGORIES } from '../lib/apps.js';
+import { appsWithAlternativesPage, productsWithPage, sortedAlternatives, CATEGORIES } from '../lib/apps.js';
 
 const apps = appsWithAlternativesPage();
-const totalAlts = apps.reduce((s, a) => s + a.alternatives.length, 0);
+const totalAlts = apps.reduce((s, a) => s + sortedAlternatives(a).length, 0);
 
 // The inverted axis: the free products that replace the most paid apps at
 // once. Every product page is reachable from the alt cards; this section
@@ -26,7 +26,7 @@ const groups = Object.entries(CATEGORIES)
   .map(([slug, meta]) => ({
     slug,
     ...meta,
-    apps: apps.filter((a) => a.category === slug).sort((x, y) => y.alternatives.length - x.alternatives.length),
+    apps: apps.filter((a) => a.category === slug).sort((x, y) => sortedAlternatives(y).length - sortedAlternatives(x).length),
   }))
   .filter((g) => g.apps.length > 0)
   .sort((a, b) => b.apps.length - a.apps.length);
@@ -109,7 +109,7 @@ const jsonld = [
                 <span>
                   <span class="m-name">{a.name.split(' / ')[0]} alternatives</span>
                   <br />
-                  <span class="m-meta">{a.alternatives.length} free picks</span>
+                  <span class="m-meta">{sortedAlternatives(a).length} free picks</span>
                 </span>
               </a>
             ))}

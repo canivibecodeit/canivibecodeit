@@ -27,6 +27,7 @@ import {
   CATEGORIES,
   VERDICTS,
 } from '../../lib/apps.js';
+import { ownFreePlanLine } from '../../lib/plan-facts.js';
 import { alternativesLastChecked, appLastChecked, webPageLd } from '../../lib/freshness.js';
 import { altHead, altIntro, altSearchName, freeAlternativeAnswer, keepsLegacyHead, legacyAltHead, paidAlternatives, paidListItem, paidPrice } from '../../lib/alt-page.js';
 
@@ -35,7 +36,7 @@ const app = getApp(slug);
 if (!app) return new Response(null, { status: 404 });
 
 const alternatives = sortedAlternatives(app);
-if (alternatives.length < ALTERNATIVES_PAGE_MIN) return new Response(null, { status: 404 });
+if (app.alternatives.length < ALTERNATIVES_PAGE_MIN) return new Response(null, { status: 404 });
 
 const cat = CATEGORIES[app.category];
 const v = VERDICTS[app.verdict];
@@ -66,13 +67,16 @@ const siblings = appsWithAlternativesPage()
 // source qualifiers folded in rather than split into variant pages. Common-noun
 // apps get an "app" disambiguator so Google knows which granola we mean.
 const seoName = COMMON_NOUN_SLUGS.has(app.slug) ? `${searchLabel} app` : searchLabel;
-// Counts are what the page shows (free + paid). A fixed one-in-five group
-// keeps the previous head (lib/alt-page.js keepsLegacyHead).
+// Counts are the curated list plus the paid picks; the list still counts the
+// app's own free plan, which the page shows as a line of its own. A fixed
+// one-in-five group keeps the previous head (lib/alt-page.js keepsLegacyHead).
+const listed = app.alternatives.length;
 const head = keepsLegacyHead(app)
-  ? legacyAltHead(searchLabel, seoName, n)
-  : altHead(app, { name: searchLabel, seoName, free: n, paid: paid.length, checked: appLastChecked(app) });
+  ? legacyAltHead(searchLabel, seoName, listed)
+  : altHead(app, { name: searchLabel, seoName, free: listed, paid: paid.length, checked: appLastChecked(app) });
 const { title, description } = head;
 
+const ownPlan = ownFreePlanLine(app, searchLabel);
 const intro = `${altIntro(app, { name: searchLabel, picks: alternatives, paid: paid.length })} The free picks are curated, verified, and actually free. No trials, no crippled tiers. Star counts and last-activity dates checked by hand, not scraped and forgotten.`;
 
 const faq = [
@@ -148,6 +152,7 @@ const jsonld = [
     {app.statusNote && <AppNotice note={app.statusNote}>{app.statusNote.text}</AppNotice>}
 
     <p class="alt-intro">{intro}</p>
+    {ownPlan && <p class="alt-intro">{ownPlan}</p>}
 
     {updated && (
       <p class="eh-foot">
@@ -190,7 +195,7 @@ const jsonld = [
                   <td><VerdictBadge verdict={p.verdict} /></td>
                   <td>
                     {altPageSlugs.has(p.slug) ? (
-                      <a href={`/${p.slug}/alternatives`}>{p.alternatives.length} free →</a>
+                      <a href={`/${p.slug}/alternatives`}>{sortedAlternatives(p).length} free →</a>
                     ) : (
                       '—'
                     )}
@@ -284,7 +289,7 @@ const jsonld = [
                 <span>
                   <span class="m-name">{s.name.split(' / ')[0]} alternatives</span>
                   <br />
-                  <span class="m-meta">{s.alternatives.length} free picks</span>
+                  <span class="m-meta">{sortedAlternatives(s).length} free {sortedAlternatives(s).length === 1 ? 'pick' : 'picks'}</span>
                 </span>
               </a>
             ))}

@@ -13,7 +13,7 @@ import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
 import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, hasLivePrice, isClosedToNew, isGone, isRepurposed, priceLabel, priceRemark, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer, verdictSentence } from '../lib/app-faq.js';
-import { costAnswer, freeAnswer, priceSentence } from '../lib/plan-facts.js';
+import { costAnswer, freeAnswer, ownFreePlanLine, priceSentence } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -35,7 +35,8 @@ const moats = (app.moatTags ?? [])
   .map((t) => ({ tag: t, label: MOAT_TAGS[t], emoji: MOAT_TAG_EMOJI[t] }));
 
 const alternatives = sortedAlternatives(app);
-const hasAltPage = alternatives.length >= ALTERNATIVES_PAGE_MIN;
+const listed = app.alternatives.length; // the app's own free plan included
+const hasAltPage = listed >= ALTERNATIVES_PAGE_MIN;
 
 const verdictWord = { yes: 'YES', kinda: 'KINDA', no: 'NOT REALLY' }[app.verdict];
 const baseName = app.name.split(' / ')[0];
@@ -57,7 +58,7 @@ const legacyBrandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace 
 // NOT REALLY pages get their own pattern (lib/app-titles.js): "replace it
 // with one AI prompt" contradicts the verdict.
 const brandTitle =
-  app.verdict === 'no' ? noVerdictTitle(app, hasAltPage ? alternatives.length : 0) : legacyBrandTitle;
+  app.verdict === 'no' ? noVerdictTitle(app, hasAltPage ? listed : 0) : legacyBrandTitle;
 const brandDescription = discontinued
   ? `${app.name} ${discontinued}. ${verdictWord} on vibecoding a replacement: what an AI agent can rebuild today, and the exact prompt.`
   : app.verdict === 'no'
@@ -97,6 +98,7 @@ const isItFree =
       }.`
     : null);
 const topPrice = priceSentence(app);
+const topFree = isItFree ?? ownFreePlanLine(app);
 
 const faq = [
   { q: `Is ${baseName} free?`, a: isItFree },
@@ -224,7 +226,7 @@ const tweet = encodeURIComponent(
 
     {/* The price and "is it free" in full sentences, before the prompt; the
         same sentences open the answers in the questions section. */}
-    {(topPrice || isItFree) && (
+    {(topPrice || topFree) && (
       <div class="p-rows">
         {topPrice && (
           <p class="p-row">
@@ -232,10 +234,10 @@ const tweet = encodeURIComponent(
             <span class="p-v">{topPrice}</span>
           </p>
         )}
-        {isItFree && (
+        {topFree && (
           <p class="p-row">
             <span class="p-k">free plan</span>
-            <span class="p-v">{isItFree}</span>
+            <span class="p-v">{topFree}</span>
           </p>
         )}
       </div>
