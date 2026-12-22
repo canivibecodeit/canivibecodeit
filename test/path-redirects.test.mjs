@@ -12,7 +12,7 @@ import { validateApp } from '../src/lib/validate-app.js';
 const u = (p) => new URL(p, 'https://canivibecodeit.com');
 
 test('/security goes to the security category, query kept, GET and HEAD only', () => {
-  assert.deepEqual(PATH_REDIRECTS, { '/security': '/category/security' });
+  assert.equal(PATH_REDIRECTS['/security'], '/category/security');
   assert.ok(CATEGORIES.security);
   assert.equal(pathRedirectTarget('GET', u('/security')), '/category/security');
   assert.equal(pathRedirectTarget('HEAD', u('/security/')), '/category/security');
@@ -25,6 +25,8 @@ test('/security goes to the security category, query kept, GET and HEAD only', (
 
 test('a fixed redirect can never hide an app page', () => {
   for (const from of Object.keys(PATH_REDIRECTS)) assert.equal(getApp(from.slice(1)), undefined, from);
+  // one hop: no redirect points at another one
+  for (const to of Object.values(PATH_REDIRECTS)) assert.ok(!(to in PATH_REDIRECTS), to);
   assert.ok(validateApp({ ...getApp('notion'), slug: 'security' }).some((p) => p.includes('fixed redirect')));
 });
 
