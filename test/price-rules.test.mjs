@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { altHead, altIntro, altSearchName } from '../src/lib/alt-page.js';
 import { allApps, getApp, isOnSale } from '../src/lib/apps.js';
-import { cheapestPlan, costAnswer, freeAnswer, needsPriceClause, noFixedPriceClause, priceClause, soldOnce } from '../src/lib/plan-facts.js';
+import { cheapestPlan, costAnswer, freeAnswer, needsPriceClause, noFixedPriceClause, priceClause, priceText, soldOnce, yearlyText } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 const cost = (slug) => costAnswer(getApp(slug));
@@ -101,7 +101,7 @@ test('the top price follows the headline and is never below it', () => {
     assert.ok(Number(top[1].replace(/,/g, '')) > (app.priceMonthly ?? 0), `${app.slug}: ${costAnswer(app)}`);
   }
   // headline on yearly billing, a range that started from other plans before
-  assert.match(cost('elicit'), /^Elicit costs \$11 per user a month billed yearly \(Plus, .*\. The top listed price is /);
+  assert.match(cost('elicit'), /^Elicit costs \$11 per user a month, billed yearly at \$132 \(Plus, .*\. The top listed price is /);
   assert.doesNotMatch(cost('elicit'), /run from/);
 });
 
@@ -204,4 +204,57 @@ test('passes, sale fees and closed products have their own words', () => {
   assert.match(clause('twist'), / until it closes in March 2027$/);
   for (const [slug, price] of Object.entries({ clerky: '$819', 'stripe-atlas': '$500', firstbase: '$399', thrivecart: '$495' })) assert.ok(cost(slug).includes(` costs ${price} once `), cost(slug));
   assert.match(cost('buttondown'), /^Buttondown costs \$9 a month, or \$7\.50 a month billed yearly \(Basic, /);
+});
+
+test('without a monthly price the page says what is stored', () => {
+  const app = (pricing, more = {}) => ({ name: 'Thing', category: 'productivity', priceMonthly: null, pricing: { checkedOn: '2026-12-22', ...pricing }, ...more });
+  const row = (name, once) => ({ name, monthly: null, annualPerMonth: null, per: 'flat', once });
+  const cases = [
+    [{ unit: 'one-time', once: 9 }, '$9 once', /costs \$9 once/],
+    [{ unit: 'one-time', native: '$9 once', plan: 'First benchmark' }, '$9 once', /costs \$9 once \(First benchmark, checked/],
+    [{ unit: 'one-time', native: '$5 once', basis: 'one-time pass for 30 days', plan: 'Pass' }, '$5 once for 30 days', /costs \$5 once for 30 days \(Pass,/],
+    [{ unit: 'one-time', basis: 'one-time pass for 30 days', plan: 'Pass', tiers: [row('Day', 2), row('Pass', 5)] }, '$5 once for 30 days', /from \$2 \(Day\) to \$5 \(Pass\)/],
+    [{ unit: 'one-time', tiers: [row('Mac', 20), row('Phone', 10)] }, 'from $10 once', /from \$10 \(Phone\) to \$20 \(Mac\)/],
+    [{ unit: 'one-time', native: 'IDR 25.000', basis: 'one-time credit pack', currency: 'IDR', plan: 'Boost' }, 'IDR 25.000 once', /sells one-time credit packs: Boost costs IDR 25\.000/],
+    [{ unit: 'one-time', native: 'one-time' }, 'one-time purchase', /sold as a one-time purchase/],
+    [{ unit: 'custom', basis: 'custom quote' }, 'price on request', /quotes them on request/],
+    [{ unit: 'usage', basis: 'usage based', native: '$0.10/GB of documents' }, '$0.10/GB of documents', /bills by usage: \$0\.10\/GB of documents \(checked/],
+    [{ unit: 'usage', native: '0.07 USD per conversion' }, '$0.07 per conversion', /bills by usage: \$0\.07 per conversion/],
+    [{ unit: 'usage', basis: 'usage-based', native: 'usage-based' }, 'charged by use', /bills by usage/],
+    [{ unit: 'usage', basis: 'transaction fee' }, 'a fee on each sale', /charges a fee on each sale/],
+    [{ unit: 'flat', native: '4,800 USD a year', basis: 'annual platform fee plus usage' }, '$4,800 a year', /costs \$4,800 a year plus usage/],
+    [{ unit: 'flat', tiers: [{ name: 'Pro', monthly: 29, annualPerMonth: 20 }, { name: 'Team', monthly: 49 }] }, 'from $29/mo', /paid plans from \$29 a month/],
+    [{ unit: 'flat' }, 'not confirmed', /no confirmed price/],
+  ];
+  for (const [pricing, text, answer] of cases) {
+    assert.equal(priceText(app(pricing)), text);
+    assert.match(costAnswer(app(pricing)), answer);
+  }
+  assert.equal(priceText({ ...app({ unit: 'custom', basis: 'quote' }), discontinued: 'shut down' }), 'gone');
+  for (const a of live) assert.doesNotMatch(priceText(a), /varies|undefined|null|NaN|\?/, a.slug);
+});
+
+test('a price that exists only with yearly billing says so, with the yearly amount when it is known', () => {
+  const app = (price, tier = {}, pricing = {}) => ({ name: 'Thing', category: 'productivity', priceMonthly: price, pricing: { unit: 'flat', plan: 'Pro', tiersCheckedOn: '2026-12-22', tiers: [{ name: 'Pro', monthly: null, annualPerMonth: price, per: 'flat', ...tier }], ...pricing } });
+  const cases = [
+    [app(8.25), '$8.25/mo, billed yearly ($99)', '$8.25 a month, billed yearly at $99 (Pro,'],
+    [app(16.58), '$16.58/mo, billed yearly ($199)', '$16.58 a month, billed yearly at $199 (Pro,'],
+    [app(7.49), '$7.49/mo, billed yearly ($89.88)', 'billed yearly at $89.88 (Pro,'],
+    // The stored yearly price wins over twelve times the rounded one.
+    [app(3, { notes: '$35.99 billed annually.' }), '$3/mo, billed yearly ($35.99)', 'billed yearly at $35.99 (Pro,'],
+    // Not known to the cent, and fields that disagree: no amount.
+    [app(4.13), '$4.13/mo, billed yearly', '$4.13 a month, billed yearly (Pro,'],
+    [app(4.7, { notes: '$56 a year.' }), '$4.70/mo, billed yearly', '$4.70 a month, billed yearly (Pro,'],
+    [app(9.22, {}, { convertedFrom: 'EUR' }), '$9.22/mo, billed yearly', 'about $9.22 a month, billed yearly (Pro, billed in euros,'],
+  ];
+  for (const [a, text, answer] of cases) {
+    assert.equal(priceText(a), text);
+    assert.ok(costAnswer(a).includes(answer), costAnswer(a));
+  }
+  // The saving is the amount the vendor bills; a monthly price stays as it was.
+  assert.equal(yearlyText(app(16.58)), '199');
+  assert.equal(yearlyText(app(24, { monthly: 24, annualPerMonth: 20 })), '288');
+  assert.equal(priceText(app(24, { monthly: 24, annualPerMonth: 20 })), '$24/mo');
+  // The meta description keeps its words.
+  assert.equal(priceClause(app(8.25)), ' costs $8.25 a month billed yearly');
 });

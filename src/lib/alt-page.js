@@ -2,7 +2,7 @@
    description), built from app data only. */
 import { formatLicense, hasLivePrice, isOnSale, isOpenSource, pickLicense, priceLabel, priceRemark } from './apps.js';
 import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from './legacy-heads.js';
-import { listNames, needsPriceClause, priceClause, priceSubject } from './plan-facts.js';
+import { listNames, needsPriceClause, priceClause, priceSubject, priceText } from './plan-facts.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -77,10 +77,9 @@ export function paidAlternatives(app, apps) {
   return out;
 }
 
-/* Price cell of a paid pick: the monthly price as the app page prints it,
-   or "varies" for an app without a fixed monthly price. */
+/* Price cell of a paid pick: the price as the app page prints it. */
 export function paidPrice(a) {
-  return priceLabel(a);
+  return priceText(a);
 }
 
 /* ItemList entry for a paid pick: a plain list item pointing at our page

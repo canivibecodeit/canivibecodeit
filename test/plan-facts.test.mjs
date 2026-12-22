@@ -21,7 +21,7 @@ test('is it free: yes, with the limits and the first paid plan', () => {
   );
   assert.equal(
     freeAnswer(make('Starter: 3 projects', [plan('Starter', 0), plan('Pro', null, 9, 'user')], {}, { unit: 'per-seat' })),
-    'Yes, Thing has a free plan (Starter): 3 projects. Paid plans start at $9 per user a month billed yearly (Pro). Checked 2026-12-21.'
+    'Yes, Thing has a free plan (Starter): 3 projects. Paid plans start at $9 per user a month, billed yearly at $108 (Pro). Checked 2026-12-21.'
   );
 });
 
@@ -100,7 +100,7 @@ test('cost: plan, per user, yearly billing, the range and the check date', () =>
   assert.equal(costAnswer(priced(1500, null)), 'Thing costs $1,500 a month (Pro, checked 2026-07-31).');
   assert.equal(
     costAnswer(priced(8, null, { basis: 'monthly per user, billed annually', unit: 'per-seat', plan: 'Typical paid plan' })),
-    'Thing costs $8 per user a month billed yearly (checked 2026-07-31).'
+    'Thing costs $8 per user a month, billed yearly at $96 (checked 2026-07-31).'
   );
   assert.match(costAnswer(priced(8, null, { basis: 'monthly; annual option is 49 USD/year' })), /costs \$8 a month \(/);
   assert.match(costAnswer(priced(53, null, { convertedFrom: 'GBP' })), /costs about \$53 a month \(Pro, billed in British pounds, checked/);
@@ -118,7 +118,7 @@ test('cost: the top plan is a plan everyone can buy, with its own billing', () =
 test('cost: without a headline price the plan table answers', () => {
   assert.equal(
     costAnswer(priced(null, [plan('Pro', null, 10, 'user'), plan('Business', null, 18, 'user')])),
-    'Thing has paid plans from $10 per user a month billed yearly (Pro, checked 2026-12-21). The top listed price is Business at $18 per user a month billed yearly.'
+    'Thing has paid plans from $10 per user a month, billed yearly at $120 (Pro, checked 2026-12-21). The top listed price is Business at $18 per user a month billed yearly.'
   );
   assert.equal(
     costAnswer(priced(null, [plan('Core', 8)], { unit: 'usage' })),
