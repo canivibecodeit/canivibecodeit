@@ -124,8 +124,8 @@ test('open-source answer: "Yes" only with an open-source pick, "closed source" o
   );
   assert.equal(say([pick('A', 'free', 'proprietary-free'), pick('B', 'free', 'proprietary-free')]), 'Not among the picks on this page. The free picks listed here are closed source: A and B.');
   assert.equal(say([pick('A', 'free', 'proprietary-free')]), 'Not among the picks on this page. The free pick listed here is closed source: A.');
-  // the licence decides, not the entry's type; one nobody recorded leaves the question out
-  assert.equal(say([pick('A', 'free', 'AGPL-3.0'), pick('B', 'free')]), 'Yes: A (A text.) The prompt is for when you want it exactly your way.');
+  // a free pick under an open licence, or a licence nobody recorded, leaves the question out
+  assert.equal(say([pick('A', 'free', 'AGPL-3.0'), pick('B', 'free', 'proprietary-free')]), null);
   assert.equal(say([pick('A', 'free', 'proprietary-free'), pick('B', 'free')]), null);
   assert.equal(
     say([pick('A', 'free', 'proprietary-free')], { priorArt: [{ name: 'P', url: 'https://github.com/x/p', desc: 'a project.' }] }),
@@ -134,11 +134,6 @@ test('open-source answer: "Yes" only with an open-source pick, "closed source" o
   // a project we looked at is named with our reason, also when a licence is missing
   const out = { rejectedAlternatives: [{ name: 'P', url: 'https://github.com/x/p', desc: 'Stopped in 2024.' }] };
   assert.equal(say([pick('A', 'free')], out), 'We looked at this project with public code and left it out: P (Stopped in 2024).');
-  // the hosted free plan of an open-source product is no download
-  assert.equal(
-    say([{ ...pick('A Free', 'free', 'MIT'), selfHost: 'hosted' }]),
-    'Yes, in part: A Free (MIT) has open-source code; the pick on this page is its hosted free plan.'
-  );
   assert.match(say([], { priorArt: [{ name: 'P', url: 'https://github.com/x/p', desc: 'a project' }] }), /^Yes: P \(a project\)\. /);
   assert.match(say([], { priorArt: [{ name: 'P', url: 'https://docs.example.com/', desc: 'an API' }] }), /^No mature open-source alternative /);
 });
@@ -148,7 +143,7 @@ test('open-source answer, all apps', () => {
     const picks = sortedAlternatives(app);
     const a = openSourceAnswer(app, { picks, hasAltPage: app.alternatives.length >= ALTERNATIVES_PAGE_MIN });
     if (a == null) {
-      assert.ok(!picks.some(isOpenSource) && picks.some((p) => pickLicense(p) == null), app.slug);
+      assert.ok(!picks.some(isOpenSource) && picks.some((p) => [null, 'open'].includes(licenseKind(pickLicense(p)))), app.slug);
       continue;
     }
     assert.doesNotMatch(a, /undefined|null| {2}|no open-source licence on record/, app.slug);
@@ -161,9 +156,22 @@ test('open-source answer, all apps', () => {
     const picks = sortedAlternatives(app);
     return openSourceAnswer(app, { picks, hasAltPage: picks.length >= ALTERNATIVES_PAGE_MIN });
   };
-  for (const slug of ['airtable', 'smartsuite', 'baserow-cloud', 'nightcafe', 'glasp', 'ayoa']) assert.match(say(slug), /^Yes, in part: /, slug);
-  for (const slug of ['heyflow', 'involve-me', 'outgrow', 'wufoo', 'aioseo', 'yoast-seo-premium', 'mailerlite', 'openart', 'scenario', 'milanote', 'testimonial-to']) assert.match(say(slug), /^Yes/, slug);
   assert.match(say('calendly'), /left it out: Cal\.diy /);
+});
+
+test('a pick typed "free" is never counted or named as open source, whatever its licence', () => {
+  const pick = (name, type, license) => ({ name, url: `https://${name.toLowerCase()}.example`, type, desc: `${name} text`, facts: { license } });
+  const books = pick('LibriVox', 'free', 'public domain');
+  assert.equal(isOpenSource(books), false);
+  for (const l of ['MIT', 'GPLv3', 'CC0-1.0', 'proprietary-free']) assert.equal(isOpenSource(pick('Thing', 'free', l)), false, l);
+  assert.equal(isOpenSource(pick('Thing', 'open-source', 'MIT')), true);
+  assert.equal(isOpenSource(pick('Thing', 'open-source', 'BUSL-1.1')), false);
+  const say = (picks, more = {}) => openSourceAnswer({ slug: 'x', name: 'X', ...more }, { picks, hasAltPage: false });
+  // Next to a real one it is left out; alone it is neither open source nor called closed.
+  assert.doesNotMatch(say([books, pick('Voice', 'open-source', 'GPL-3.0')]), /LibriVox/);
+  assert.equal(say([books]), null);
+  assert.equal(say([books, pick('Tally', 'free', 'proprietary-free')]), null);
+  for (const app of allApps()) for (const p of app.alternatives ?? []) if (p.type === 'free') assert.equal(isOpenSource(p), false, `${app.slug}: ${p.name}`);
 });
 
 test('one product, one licence: no two pages call the same pick open and closed', () => {

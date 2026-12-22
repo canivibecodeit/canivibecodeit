@@ -540,9 +540,9 @@ export function formatLicense(license) {
     .replace(/(?<=[a-zA-Z])-(?=[A-Za-z][a-z])/g, ' ');
 }
 
-/* Open source or not: the licence on record decides, not the entry's `type`.
-   A free plan of an MIT product counts, a public repository under a licence
-   that limits use (Commons Clause, BUSL, "sustainable use") does not. */
+/* What a licence on record allows. A public repository under a licence that
+   limits use (Commons Clause, BUSL, "sustainable use") is not open. Whether a
+   pick counts as open source is isOpenSource() below. */
 const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL(?:v[23])?\b|MPL-|BSD-|EPL-|EUPL-|OSL-|ISC|Unlicense|WTFPL|CC0)|\bpublic domain\b/;
 const LIMITED_LICENSE = /LicenseRef|Commons Clause|^(?:FSL|BUSL|SSPL|Elastic|PolyForm)|\b(?:Community|Open WebUI) License\b/i;
 export function licenseKind(license) {
@@ -572,10 +572,14 @@ export function pickLicense(pick) {
   return new Set(known.map(licenseKind)).size === 1 ? known[0] : null;
 }
 
-// Without any licence on record the hand-set type is all there is.
+/* Both have to say so: the pick is typed "open-source", and the licence on
+   record is an open one. A pick typed "free" never counts, whatever its licence
+   line says (an audiobook in the public domain is no open-source software).
+   Without any licence on record the hand-set type is all there is. */
 export function isOpenSource(pick) {
+  if (pick.type !== 'open-source') return false;
   const kind = licenseKind(pickLicense(pick));
-  return kind ? kind === 'open' : pick.type === 'open-source';
+  return kind == null || kind === 'open';
 }
 
 // Sitemap stage 2 (2026-08-15): the launch staging (top 30 by editorial
