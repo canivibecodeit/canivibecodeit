@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { allApps, appsByCategory, CATEGORIES, categoriesInUse, getApp, productSlug, runsText } from '../src/lib/apps.js';
+import { allApps, appsByCategory, CATEGORIES, categoriesInUse, formatLicense, getApp, productSlug, runsText } from '../src/lib/apps.js';
 import {
   allHubs, buildHub, categoryHub, checkedRange, factCount, freePlanText, FREE_PLANS_SINCE, GATE, hubProblems, hubSummary,
   hubText, hubTitle, isUnlistedCategory, LEFT_OUT_MAX, looseProducts, readerText, SMALL_CATEGORIES, staleParts,
@@ -228,4 +228,10 @@ test('free tools without a link from an alternatives page are linked from their 
   assert.equal(new Set(loose).size, loose.length);
   for (const s of ['moodiary', 'matomo', 'inkscape', 'peergos', 'presenton', 'f5bot']) assert.ok(loose.includes(s), s);
   assert.ok(!loose.includes('umami'));
+});
+
+test('a licence in several parts reads clean', () => {
+  assert.equal(formatLicense('AGPL-3.0-or-later OR GPL-3.0-or-later'), 'AGPL-3.0+ OR GPL-3.0+');
+  assert.equal(formatLicense('AGPL-3.0-or-later; Joplin Server for personal use only'), 'AGPL-3.0+; Joplin Server for personal use only');
+  assert.equal(formatLicense('AGPL-3.0-only'), 'AGPL-3.0');
 });

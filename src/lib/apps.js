@@ -476,8 +476,8 @@ export function formatLicense(license) {
   if (license === 'proprietary-free') return 'proprietary, free';
   return license
     .replace(/^LicenseRef-/, '')
-    .replace(/-only$/, '')
-    .replace(/-or-later$/, '+')
+    .replace(/-only\b/g, '')
+    .replace(/-or-later\b/g, '+')
     .replace(/(?<=[a-zA-Z])-(?=[A-Za-z][a-z])/g, ' ');
 }
 
