@@ -26,7 +26,14 @@ directly.
                                  // September 24, 2025". The page keeps the verdict but
                                  // shows a post-mortem banner and past-tense pricing.
   // "salesEndedOn": "2026-05-31", // optional: closed to new customers but still running;
-                                 // prints nothing, keeps the app off paid lists
+                                 // the price is labelled as for existing customers, and
+                                 // the app stays off paid lists
+  // "statusNote": {             // optional, for a product that is alive but changing:
+  //   "text": "Windsurf was renamed Devin Desktop on June 2, 2026.",  // plain facts, at
+                                 // most 200 characters, ends with a full stop
+  //   "date": "2026-12-22",     // the day it was read on the vendor's page
+  //   "url": "https://..."      // that page
+  // },
   "pricing": {                   // provenance — prices drift, receipts matter
     "plan": "Business", "basis": "monthly per user",
     "unit": "per-seat",          // flat | per-seat | usage | one-time | custom

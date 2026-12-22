@@ -23,6 +23,14 @@ const isStrArray = (v) => Array.isArray(v) && v.every((x) => isStr(x));
 export { SLUG_RE };
 
 export const COMPETITORS_MAX = 10;
+export const STATUS_NOTE_MAX = 200;
+
+const isDay = (v) => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+};
+const isHttpsUrl = (v) => isStr(v) && /^https:\/\/\S+$/.test(v) && URL.canParse(v);
 
 /* Checks that need the whole directory: every competitorSlugs entry must be
    an app in it. `apps` = every entry. Returns "<slug>: problem" strings. */
@@ -171,9 +179,27 @@ export function validateApp(app) {
     bad('discontinued must be a non-empty string or null');
   }
 
+  // Optional: a product that is alive but changing (renamed, closing, no longer
+  // sold). `text` is one or two plain sentences, printed near the top of the
+  // app's pages and in the price answer; `date` is the day it was read on the
+  // vendor's page at `url`.
+  if (app.statusNote !== undefined && app.statusNote !== null) {
+    const n = app.statusNote;
+    if (typeof n !== 'object' || Array.isArray(n)) bad('statusNote must be an object { text, date, url } or null');
+    else {
+      if (!isStr(n.text) || n.text !== n.text.trim() || /[\r\n]/.test(n.text) || n.text.length > STATUS_NOTE_MAX || !n.text.endsWith('.')) {
+        bad(`statusNote.text must be one line of at most ${STATUS_NOTE_MAX} characters ending with a full stop`);
+      }
+      if (!isDay(n.date)) bad('statusNote.date must be a real day, "YYYY-MM-DD"');
+      if (!isHttpsUrl(n.url)) bad('statusNote.url must be the vendor page, an https URL');
+      for (const k of Object.keys(n)) if (!['text', 'date', 'url'].includes(k)) bad(`statusNote has an unknown key "${k}"`);
+      if (isStr(app.discontinued)) bad('statusNote is for products that are alive; a discontinued app has its own line');
+    }
+  }
+
   // Optional: the day the vendor stopped selling to new customers while the
-  // service keeps running. Prints nothing; the app is just no longer listed
-  // as a paid alternative.
+  // service keeps running. The price is then labelled as for existing
+  // customers, and the app is no longer listed as a paid alternative.
   if (app.salesEndedOn !== undefined && app.salesEndedOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(app.salesEndedOn)) {
     bad('salesEndedOn must be "YYYY-MM-DD" or null');
   }

@@ -1,7 +1,7 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
 import { createHash } from 'node:crypto';
-import { isGone, priceLabel } from './apps.js';
+import { isClosedToNew, isGone, priceLabel } from './apps.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -15,7 +15,7 @@ export function altSearchName(app) {
 export const PAID_PICKS_MAX = 8;
 
 // Gone, or no longer sold to new customers (salesEndedOn): not a paid pick.
-const listed = (a) => a && !isGone(a) && typeof a.salesEndedOn !== 'string';
+const listed = (a) => a && !isGone(a) && !isClosedToNew(a);
 
 /* Is a paid pick the same product as one of the free picks ("Kumospace" next
    to "Kumospace Free")? Decided from names and websites, two ways:
@@ -124,7 +124,7 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
   const showYear = withYear && typeof checked === 'string' && checked.startsWith(`${year}-`);
   const total = free + paid;
   const kinds = paid > 0 ? 'free, open-source and paid' : 'free and open-source';
-  const price = app.priceMonthly != null ? ` ${name} itself ${isGone(app) ? '' : 'costs '}${priceLabel(app)}.` : '';
+  const price = app.priceMonthly != null ? ` ${name} itself ${isGone(app) ? '' : 'costs '}${priceLabel(app)}${isClosedToNew(app) ? ' for existing customers' : ''}.` : '';
   const freePicks = count(free, 'free and open-source pick', 'free and open-source picks');
   return {
     title: `${total} ${seoName} alternatives${showYear ? ` (${year})` : ''}: ${kinds}`,

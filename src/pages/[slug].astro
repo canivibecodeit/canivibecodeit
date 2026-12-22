@@ -5,11 +5,12 @@ import { appLastChecked, webPageLd } from '../lib/freshness.js';
 import DigestCard from '../components/DigestCard.astro';
 import DigestReveal from '../components/DigestReveal.astro';
 import AltCard from '../components/AltCard.astro';
+import AppNotice from '../components/AppNotice.astro';
 import RecModule from '../components/RecModule.astro';
 import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
 import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
-import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isGone, priceLabel, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
+import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, priceLabel, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer } from '../lib/app-faq.js';
 
@@ -40,8 +41,12 @@ const baseName = app.name.split(' / ')[0];
 // Optional death notice: a sentence fragment that composes as "{name} {discontinued}."
 // Set on apps whose product is gone; the page stays up as the post-mortem.
 const discontinued = isGone(app) ? app.discontinued : null;
+// Alive but changing (renamed, closing, no longer sold): one factual line,
+// also part of the FAQ answers that would mislead without it.
+const statusNote = app.statusNote ?? null;
+const closedToNew = isClosedToNew(app);
 const priceLine =
-  app.priceMonthly != null ? `costs $${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)` : 'has usage-based pricing';
+  app.priceMonthly != null ? `costs ${closedToNew ? 'existing customers ' : ''}$${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)` : 'has usage-based pricing';
 const legacyBrandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace it with one AI prompt`;
 // NOT REALLY pages get their own pattern (lib/app-titles.js): "replace it
 // with one AI prompt" contradicts the verdict.
@@ -73,6 +78,8 @@ const description = pricingLed
   ? `${baseName} costs $${formatUsd(app.priceMonthly)}/mo. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
   : brandDescription;
 
+const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text}` : answer);
+
 const faq = [
   ...(pricingLed
     ? [
@@ -95,25 +102,29 @@ const faq = [
   },
   {
     q: `How much does ${app.name} cost?`,
-    a: discontinued
-      ? `Nothing anymore: ${app.name} ${discontinued}.${
-          app.priceMonthly != null ? ` Before that it ran about $${formatUsd(app.priceMonthly)}/month.` : ''
-        }`
-      : app.priceMonthly != null
-        ? `${app.name} costs about $${formatUsd(app.priceMonthly)}/month (${app.pricing?.plan || 'paid plan'}${
-            app.pricing?.checkedOn ? `, checked ${app.pricing.checkedOn}` : ''
-          }), which is $${formatYearly(app)} per year. ${
-            app.verdict === 'yes' ? `That's what you save by replacing it with one prompt.` : ''
+    a: withStatus(
+      discontinued
+        ? `Nothing anymore: ${app.name} ${discontinued}.${
+            app.priceMonthly != null ? ` Before that it ran about $${formatUsd(app.priceMonthly)}/month.` : ''
           }`
-        : // The pricing notes field is an editor's aside and is never shown.
-          `${app.name}'s pricing is usage-based or varies by plan.`,
+        : app.priceMonthly != null
+          ? `${app.name} costs about $${formatUsd(app.priceMonthly)}/month (${app.pricing?.plan || 'paid plan'}${
+              app.pricing?.checkedOn ? `, checked ${app.pricing.checkedOn}` : ''
+            }), which is $${formatYearly(app)} per year. ${
+              app.verdict === 'yes' ? `That's what you save by replacing it with one prompt.` : ''
+            }`
+          : // The pricing notes field is an editor's aside and is never shown.
+            `${app.name}'s pricing is usage-based or varies by plan.`
+    ),
   },
   {
     q: `What do I lose by replacing ${app.name}?`,
     a: `Honestly: ${app.whatYouLose.join('; ')}. ${
       discontinued
         ? "Since the product is gone, these gaps are now everyone's problem."
-        : 'If any of those are load-bearing for you, keep paying.'
+        : closedToNew && statusNote
+          ? statusNote.text
+          : 'If any of those are load-bearing for you, keep paying.'
     }`,
   },
   {
@@ -188,14 +199,13 @@ const tweet = encodeURIComponent(
 
     {
       discontinued && (
-        <p class="discontinued-note">
-          🪦 {baseName} {discontinued}. The verdict below is now a post-mortem.
-        </p>
+        <AppNotice>{`🪦 ${baseName} ${discontinued}. The verdict below is now a post-mortem.`}</AppNotice>
       )
     }
+    {statusNote && <AppNotice note={statusNote}>{statusNote.text}</AppNotice>}
 
     <div class="stats">
-      <span>price <b>{priceLabel(app)}</b></span>
+      <span>price <b>{priceLabel(app)}</b>{closedToNew && app.priceMonthly != null && ' for existing customers'}</span>
       {saving != null && !discontinued && <span>you'd save <span class="save">${formatYearly(app, { grouped: true })}/yr</span></span>}
       {app.diyTimeEstimate && <span>build time <b>{app.diyTimeEstimate}</b></span>}
       <span>category <a class="cat-pill" href={`/category/${app.category}`}>{cat.emoji} {cat.label.toLowerCase()}</a></span>
@@ -522,16 +532,6 @@ const tweet = encodeURIComponent(
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--muted);
-  }
-
-  .discontinued-note {
-    margin-top: 18px;
-    padding: 10px 14px;
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--primary);
-    font-size: 14px;
-    line-height: 1.6;
-    max-width: 76ch;
   }
 
   .bvct-backlink a {

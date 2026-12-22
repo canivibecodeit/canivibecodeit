@@ -304,6 +304,10 @@ export function formatUnitUsd(amount) {
 // The product is gone (`discontinued` in CONTRIBUTING.md).
 export const isGone = (app) => typeof app.discontinued === 'string';
 
+// Still running, but no longer sold to new customers: its price is what
+// existing customers pay, and it is never listed as a paid alternative.
+export const isClosedToNew = (app) => !isGone(app) && typeof app.salesEndedOn === 'string';
+
 // An app's price as text, the one way pages print it: "$24/mo", in the past
 // tense for a product that is gone ("was $24/mo", or "gone" when it never had
 // a fixed price). `none` is the text for a live app without a fixed price.

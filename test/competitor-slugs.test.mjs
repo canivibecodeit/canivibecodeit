@@ -52,7 +52,7 @@ test('an app whose own data says sales ended carries a flag, so it is never a pa
   }
 });
 
-test('salesEndedOn: a date, read by the paid list only, and it prints nothing', () => {
+test('salesEndedOn: a date; the app leaves the paid lists', () => {
   const smartlook = getApp('smartlook');
   assert.equal(smartlook.salesEndedOn, '2026-05-31');
   assert.equal(smartlook.discontinued, undefined);
@@ -61,6 +61,7 @@ test('salesEndedOn: a date, read by the paid list only, and it prints nothing', 
   const page = { slug: 'me', name: 'Me', category: 'c', competitorSlugs: ['closed', 'open'] };
   const rival = (slug, extra) => ({ slug, name: slug, domain: `${slug}.com`, category: 'c', ...extra });
   assert.deepEqual(paidAlternatives(page, [page, rival('closed', { salesEndedOn: '2026-05-31' }), rival('open')]).map((a) => a.slug), ['open']);
-  const readers = globSync('{src,public/js,scripts}/**/*.{astro,js,mjs}').filter((f) => readFileSync(f, 'utf8').includes('salesEndedOn'));
-  assert.deepEqual(readers.sort(), ['src/lib/alt-page.js', 'src/lib/validate-app.js']);
+  // One reader (isClosedToNew) and the validator; everything else asks isClosedToNew.
+  const readers = globSync('{src,public/js,scripts}/**/*.{astro,js,mjs}').filter((f) => readFileSync(f, 'utf8').includes('app.salesEndedOn'));
+  assert.deepEqual(readers.sort(), ['src/lib/apps.js', 'src/lib/validate-app.js']);
 });
