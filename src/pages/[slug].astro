@@ -13,7 +13,7 @@ import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
 import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, isOnSale, isRepurposed, listRemark, priceLabel, priceRemark, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer, openSourceAnswer, verdictSentence } from '../lib/app-faq.js';
-import { costAnswer, freeAnswer, ownFreePlanLine, priceSentence } from '../lib/plan-facts.js';
+import { costAnswer, freeAnswer, noFixedPriceClause, ownFreePlanLine, paidPlanSentence, priceSentence, soldOnce } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -50,13 +50,11 @@ const closedToNew = isClosedToNew(app);
 // The vendor now sells something else under the name: the page stays a review
 // of the product as it was, so no plan table and no saving.
 const repurposed = isRepurposed(app);
-// Sold in other currencies only (pricing.currency): no figure, and no claim
-// that the price depends on usage.
-const noDollarPrice = app.priceMonthly == null && (app.pricing?.currency ?? 'USD') !== 'USD';
 const lastSeenPrice = repurposed && app.priceMonthly != null ? `$${formatUsd(app.priceMonthly)}` : null;
 const priceLine = repurposed
   ? lastSeenPrice ? `was ${lastSeenPrice}/mo when last seen on ${app.pricing.checkedOn}` : 'now sells a different product than the one reviewed here'
-  : app.priceMonthly != null ? `costs ${closedToNew ? 'existing customers ' : ''}$${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)` : noDollarPrice ? 'has no US dollar price' : 'has usage-based pricing';
+  : app.priceMonthly == null ? noFixedPriceClause(app)
+  : `${app.paidExtra ? `is free; ${app.paidExtra} ` : ''}costs ${closedToNew ? 'existing customers ' : ''}${app.pricing?.convertedFrom ? 'about ' : ''}$${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)`;
 const legacyBrandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace it with one AI prompt`;
 // NOT REALLY pages get their own pattern (lib/app-titles.js): "replace it
 // with one AI prompt" contradicts the verdict.
@@ -85,7 +83,7 @@ const title = pricingLed
   ? `${baseName} pricing ${new Date().getFullYear()}: plans, free tier, and our verdict`
   : brandTitle;
 const description = pricingLed
-  ? `${baseName} costs $${formatUsd(app.priceMonthly)}/mo. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
+  ? `${baseName} costs ${app.pricing.convertedFrom ? 'about ' : ''}$${formatUsd(app.priceMonthly)}/mo. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
   : brandDescription;
 
 const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text}`.trim() : answer);
@@ -96,9 +94,7 @@ const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text
 const isItFree =
   freeAnswer(app) ??
   (pricingLed
-    ? `${freeTier} Paid is ${app.pricing?.plan || 'the paid plan'} at $${formatUsd(app.priceMonthly)}/mo${
-        app.pricing?.checkedOn ? ` (checked ${app.pricing.checkedOn})` : ''
-      }.`
+    ? `${freeTier} ${paidPlanSentence(app)}`.trim()
     : null);
 const topPrice = priceSentence(app);
 const topFree = isItFree ?? ownFreePlanLine(app);
@@ -126,7 +122,7 @@ const faq = [
         : // Plan, per user, yearly billing, lowest and top plan: from the plan
           // table (lib/plan-facts.js). The notes field is never shown.
           `${costAnswer(app)}${
-            app.verdict === 'yes' && saving != null && app.pricing?.unit !== 'one-time'
+            app.verdict === 'yes' && saving != null && !soldOnce(app)
               ? ` Replacing it with one prompt saves $${formatYearly(app, { grouped: true })} a year.`
               : ''
           }`

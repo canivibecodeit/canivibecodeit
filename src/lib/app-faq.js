@@ -2,7 +2,7 @@
 
    Rule: the `notes` field is an editor's aside ("Recheck price before
    merge") and is never read for anything a visitor or a crawler sees. */
-import { formatLicense, isGone, isRepurposed } from './apps.js';
+import { formatLicense, isGone, isOpenSource, isRepurposed, licenseKind, pickLicense } from './apps.js';
 import { listNames } from './plan-facts.js';
 
 const filled = (s) => typeof s === 'string' && s.trim().length > 0;
@@ -59,35 +59,48 @@ export function noVerdictAnswer(app) {
   return null;
 }
 
-/* "Is there an open-source alternative to X?" from the free picks the page
-   shows, then the projects listed as prior art. "Yes" names open-source picks
-   only. A pick typed "free" is never called open source, and it is called
-   closed source only when its licence is on record as such. */
-const isOpen = (pick) => pick.type === 'open-source';
-const isClosed = (pick) => pick.facts?.license === 'proprietary-free';
+/* "Is there an open-source alternative to X?" The licence on record decides
+   (isOpenSource). "Yes" names open-source picks only. Without one: picks that
+   are all known to be closed are called so, and projects with public code we
+   looked at are named with our reason. With a licence nobody recorded there is
+   nothing true to say, and the answer is null. */
 const CODE_HOST = /^https?:\/\/(?:[\w-]+\.)*(?:github|gitlab|codeberg|sr|sourceforge)\.(?:com|org|ht|net)\b/;
 const nameAndText = (p) => `${p.name} (${p.desc})`;
+// The same as whole sentences: "Appsmith (Open-source low-code platform)."
+const sentences = (list) => list.map((p) => `${p.name} (${p.desc.replace(/\.$/, '')}).`).join(' ');
+const nameAndLicense = (p) => `${p.name} (${formatLicense(pickLicense(p))})`;
+// A free plan on the vendor's servers; the code behind it is what is open.
+const isHostedPlan = (p) => p.type !== 'open-source' && (p.selfHost === 'hosted' || p.facts?.runs === 'cloud');
 
 export function openSourceAnswer(app, { picks, hasAltPage }) {
-  const open = picks.filter(isOpen);
-  const yourWay = 'The prompt is for when you want it exactly your way.';
+  const open = picks.filter(isOpenSource);
+  const software = open.filter((p) => !isHostedPlan(p));
+  const all = hasAltPage ? ` All ${picks.length} curated free alternatives are at canivibecodeit.com/${app.slug}/alternatives.` : '';
+  if (software.length > 0) {
+    return `Yes: ${software.slice(0, 3).map(nameAndText).join(' ')}${all} The prompt is for when you want it exactly your way.`;
+  }
   if (open.length > 0) {
-    const all = hasAltPage ? ` All ${picks.length} curated free alternatives are at canivibecodeit.com/${app.slug}/alternatives.` : '';
-    return `Yes: ${open.slice(0, 3).map(nameAndText).join(' ')}${all} ${yourWay}`;
+    const one = open.length === 1;
+    return `Yes, in part: ${listNames(open.map(nameAndLicense))} ${one ? 'has' : 'have'} open-source code; the ${one ? 'pick' : 'picks'} on this page ${one ? 'is its' : 'are their'} hosted free ${one ? 'plan' : 'plans'}.${all}`;
   }
+  const publicCode = (app.priorArt ?? []).filter((p) => CODE_HOST.test(p.url));
   if (picks.length > 0) {
-    const names = listNames(picks.map((p) => p.name));
+    // Its public code is known by the link itself, or by the project of that name in priorArt.
+    const rejected = (app.rejectedAlternatives ?? []).filter((p) => filled(p.desc) && (CODE_HOST.test(p.url) || publicCode.some((x) => x.name === p.name))).slice(0, 2);
+    const left = rejected.length ? `We looked at ${rejected.length === 1 ? 'this project' : 'these projects'} with public code and left ${rejected.length === 1 ? 'it' : 'them'} out: ${sentences(rejected)}` : '';
+    const kinds = picks.map((p) => licenseKind(pickLicense(p)));
+    if (kinds.some((k) => k == null)) return left || null;
     const one = picks.length === 1;
-    const licensed = picks.filter((p) => p.facts?.license && !isClosed(p));
-    if (licensed.length > 0) {
-      return `None of the free picks on this page is listed as open source. Licences on record: ${licensed.map((p) => `${p.name} (${formatLicense(p.facts.license)})`).join(', ')}.`;
-    }
-    return picks.every(isClosed)
-      ? `Not on this page. The free ${one ? 'pick listed here is' : 'picks listed here are'} closed source: ${names}.`
-      : `Not on this page. The free ${one ? 'pick listed here is' : 'picks listed here are'} free to use, with no open-source licence on record: ${names}.`;
+    const limited = picks.filter((p, i) => kinds[i] === 'limited');
+    const closed = picks.filter((p, i) => kinds[i] === 'closed');
+    const why = [
+      limited.length > 0 && `The code of ${listNames(limited.map(nameAndLicense))} is public, under a licence that limits how it may be used.`,
+      closed.length > 0 && (limited.length > 0 ? `Closed source: ${listNames(closed.map((p) => p.name))}.` : `The free ${one ? 'pick listed here is' : 'picks listed here are'} closed source: ${listNames(closed.map((p) => p.name))}.`),
+      left || (publicCode.length > 0 && `${publicCode.length === 1 ? 'A project' : 'Projects'} with public code to build on: ${sentences(publicCode.slice(0, 2))}`),
+    ];
+    return `Not among the picks on this page. ${why.filter(Boolean).join(' ')}`;
   }
-  const projects = (app.priorArt ?? []).filter((p) => CODE_HOST.test(p.url));
-  return projects.length > 0
-    ? `Yes: ${projects.map(nameAndText).join(', ')}. Using prior art is also vibecoding; the prompt is for when you want it exactly your way.`
+  return publicCode.length > 0
+    ? `Yes: ${sentences(publicCode)} Using prior art is also vibecoding; the prompt is for when you want it exactly your way.`
     : 'No mature open-source alternative worth pointing at, which is exactly why the one-shot prompt on this page exists.';
 }

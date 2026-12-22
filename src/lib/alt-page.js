@@ -1,6 +1,6 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
-import { formatLicense, hasLivePrice, isOnSale, priceLabel, priceRemark } from './apps.js';
+import { formatLicense, hasLivePrice, isOnSale, isOpenSource, pickLicense, priceLabel, priceRemark } from './apps.js';
 import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from './legacy-heads.js';
 import { listNames, priceClause } from './plan-facts.js';
 
@@ -116,7 +116,7 @@ export function legacyAltHead(name, seoName, free) {
    in OPEN_SOURCE_HEAD_SLUGS were live with the word before this rule and keep
    it for now. */
 export function headSaysOpenSource(app) {
-  return OPEN_SOURCE_HEAD_SLUGS.has(app.slug) || (app.alternatives ?? []).some((a) => a.type === 'open-source');
+  return OPEN_SOURCE_HEAD_SLUGS.has(app.slug) || (app.alternatives ?? []).some(isOpenSource);
 }
 
 // "1 paid tool", "8 paid tools".
@@ -136,7 +136,7 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
       ? ''
       : app.paidExtra
         ? ` ${name} itself is free; ${app.paidExtra} costs ${priceLabel(app)}.`
-        : ` ${name} itself ${hasLivePrice(app) ? 'costs ' : ''}${priceLabel(app)}${priceRemark(app)}.`;
+        : ` ${name} itself ${hasLivePrice(app) ? `costs ${app.pricing?.convertedFrom ? 'about ' : ''}` : ''}${priceLabel(app)}${priceRemark(app)}.`;
   if (!headSaysOpenSource(app)) {
     const picks = count(free, 'free pick', 'free picks');
     return {
@@ -166,6 +166,9 @@ const ANSWER_PICKS = 3;
 // The first picks as the page orders them, each product named once.
 const namedPicks = (picks) => picks.filter((p, i) => picks.findIndex((x) => x.name === p.name) === i).slice(0, ANSWER_PICKS);
 
+// The app's own free edition among its picks: "self-hosted Grist".
+const pickName = (pick, name) => (pick.name.toLowerCase() === name.toLowerCase() ? `self-hosted ${pick.name}` : pick.name);
+
 /* First sentence of the page, true and complete by itself: the first free
    picks as the page orders them, what the app costs, how many paid tools
    follow. `picks` are the free picks shown, `paid` the number of paid ones. */
@@ -173,7 +176,7 @@ export function altIntro(app, { name, picks, paid }) {
   const clause = priceClause(app);
   const more = paid > 0 ? `this page also lists ${count(paid, 'paid alternative', 'paid alternatives')}` : '';
   const rest = [clause && `${name} itself${clause}`, more].filter(Boolean).join(', and ');
-  return `Free alternatives to ${name} include ${listNames(namedPicks(picks).map((p) => p.name))}${rest && `; ${rest}`}.`;
+  return `Free alternatives to ${name} include ${listNames(namedPicks(picks).map((p) => pickName(p, name)))}${rest && `; ${rest}`}.`;
 }
 
 const PLATFORM_NAMES = {
@@ -182,20 +185,21 @@ const PLATFORM_NAMES = {
 };
 
 // "Penpot (MPL-2.0; web, self-hosted)"
-function pickWithFacts(pick) {
-  const license = pick.facts?.license;
+function pickWithFacts(pick, name) {
+  const label = pickName(pick, name);
+  const license = pickLicense(pick);
   const terms =
     license === 'proprietary-free' ? 'free, closed source'
       : license && !license.includes('(') ? formatLicense(license)
-        : pick.type === 'open-source' ? 'open source' : 'free';
+        : isOpenSource(pick) ? 'open source' : 'free';
   const platforms = (pick.platforms ?? []).map((p) => PLATFORM_NAMES[p] ?? p).join(', ');
-  return `${pick.name} (${[terms, platforms].filter(Boolean).join('; ')})`;
+  return `${label} (${[terms, platforms].filter(Boolean).join('; ')})`;
 }
 
 /* "What is a free alternative to X?" */
 export function freeAlternativeAnswer({ name, picks, checked }) {
   const rest = new Set(picks.map((p) => p.name)).size - ANSWER_PICKS;
-  return `Free alternatives to ${name} include ${listNames(namedPicks(picks).map(pickWithFacts))}.${
+  return `Free alternatives to ${name} include ${listNames(namedPicks(picks).map((p) => pickWithFacts(p, name)))}.${
     rest > 0 ? ` This page lists ${rest} more.` : ''
   }${checked ? ` Last checked ${checked}.` : ''}`;
 }

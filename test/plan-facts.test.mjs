@@ -89,7 +89,7 @@ const user = (t) => ({ ...t, per: 'user' });
 test('cost: plan, per user, yearly billing, the range and the check date', () => {
   assert.equal(
     costAnswer(priced(15, free.map(user), { unit: 'per-seat' })),
-    'Thing costs $15 per user a month, or $12 a month billed yearly (Pro, checked 2026-12-21). Listed prices run from Pro at $15 to Team at $40 per user a month.'
+    'Thing costs $15 per user a month, or $12 a month billed yearly (Pro, checked 2026-12-21). The top listed price is Team at $40 per user a month.'
   );
   // the headline is the yearly-billing price
   assert.equal(
@@ -103,24 +103,16 @@ test('cost: plan, per user, yearly billing, the range and the check date', () =>
     'Thing costs $8 per user a month billed yearly (checked 2026-07-31).'
   );
   assert.match(costAnswer(priced(8, null, { basis: 'monthly; annual option is 49 USD/year' })), /costs \$8 a month \(/);
-  assert.match(costAnswer(priced(53, null, { native: '39 GBP' })), /costs about \$53 a month/);
+  assert.match(costAnswer(priced(53, null, { convertedFrom: 'GBP' })), /costs about \$53 a month \(Pro, billed in British pounds, checked/);
 });
 
-test('cost: a range compares one kind of billing and says which', () => {
-  assert.match(
-    costAnswer(priced(12, [plan('Solo', 12, 6), plan('Family', null, 8)])),
-    / Listed prices with yearly billing run from Solo at \$6 to Family at \$8 a month\.$/
-  );
-  assert.match(
-    costAnswer(priced(29, [plan('Solo', 29), plan('Team', 99), plan('Max', null, 199)])),
-    / Listed prices with monthly billing run from Solo at \$29 to Team at \$99 a month\.$/
-  );
+test('cost: the top plan is a plan everyone can buy, with its own billing', () => {
+  assert.match(costAnswer(priced(12, [plan('Solo', 12, 6), plan('Team', null, 33)])), / The top listed price is Team at \$33 a month billed yearly\.$/);
   assert.match(
     costAnswer(priced(20, [plan('Solo', 20), plan('Team', 25, null, 'user')])),
-    /Thing costs \$20 a month .* from Solo at \$20 a month to Team at \$25 per user a month\.$/
+    /Thing costs \$20 a month .* The top listed price is Team at \$25 per user a month\.$/
   );
-  // one price, or only plans not everyone can buy: no range
-  assert.doesNotMatch(costAnswer(priced(12, [plan('Solo', 12), plan('Student', 6), plan('Seats add-on', 90)])), /Listed prices/);
+  assert.doesNotMatch(costAnswer(priced(12, [plan('Solo', 12), plan('Student', 6), plan('Seats add-on', 90)])), /top listed/);
 });
 
 test('cost: without a headline price the plan table answers', () => {
@@ -136,7 +128,7 @@ test('cost: without a headline price the plan table answers', () => {
     costAnswer(priced(null, [plan('Lifetime', null), plan('Sync', 5)], { unit: 'one-time', plan: 'Lifetime' })),
     'Thing is sold as a one-time purchase (Lifetime, checked 2026-12-21). Its listed subscriptions start at $5 a month (Sync).'
   );
-  assert.equal(costAnswer(priced(null, [plan('Enterprise', null)])), "Thing's pricing is usage-based or varies by plan.");
+  assert.equal(costAnswer(priced(null, [plan('Enterprise', null)])), 'This page has no confirmed price for Thing today.');
 });
 
 test('cost: a product closed to new customers says who pays, a gone or replaced one has no price sentence', () => {

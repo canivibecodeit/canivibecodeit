@@ -77,7 +77,7 @@ test('no saving where a new customer cannot buy: gone, sales ended, closing, rep
   const page = readFileSync('src/pages/[slug].astro', 'utf8');
   assert.match(page, /const saving = yearlySaving\(app\)/);
   assert.match(page, /\{saving != null && <span>you'd save/);
-  assert.match(page, /app\.verdict === 'yes' && saving != null && app\.pricing\?\.unit !== 'one-time'\s+\? ` Replacing it with one prompt saves/);
+  assert.match(page, /app\.verdict === 'yes' && saving != null && !soldOnce\(app\)\s+\? ` Replacing it with one prompt saves/);
   assert.match(costAnswer(getApp('sage-accounting')), /has no US dollar price today\.$/);
   assert.match(readFileSync('scripts/generate-og.mjs', 'utf8'), /yearlySaving\(app\) != null\s+\? `\$\{priceLabel\(app\)\} · save/);
 });

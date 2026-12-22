@@ -469,7 +469,7 @@ export function alternativeProducts() {
         slug,
         name: mode(alts.map((a) => a.name)),
         url: mode(alts.map((a) => a.url)),
-        type: alts.some((a) => a.type === 'open-source') ? 'open-source' : 'free',
+        type: alts.some(isOpenSource) ? 'open-source' : 'free',
         repo: mode(alts.map((a) => a.repo)),
         stars: alts.some((a) => a.stars != null) ? Math.max(...alts.map((a) => a.stars ?? 0)) : null,
         lastCommit: alts.map((a) => a.lastCommit).filter(Boolean).sort().at(-1) ?? null,
@@ -538,6 +538,44 @@ export function formatLicense(license) {
     .replace(/-only$/, '')
     .replace(/-or-later$/, '+')
     .replace(/(?<=[a-zA-Z])-(?=[A-Za-z][a-z])/g, ' ');
+}
+
+/* Open source or not: the licence on record decides, not the entry's `type`.
+   A free plan of an MIT product counts, a public repository under a licence
+   that limits use (Commons Clause, BUSL, "sustainable use") does not. */
+const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL-[23]|LGPL|MPL-|BSD-|EPL-|EUPL-|ISC|Unlicense|CC0)|\bpublic domain\b/;
+const LIMITED_LICENSE = /LicenseRef|Commons Clause|^(?:FSL|BUSL|SSPL|Elastic|PolyForm)|\b(?:Community|Open WebUI) License\b/i;
+export function licenseKind(license) {
+  if (license == null) return null;
+  if (license === 'proprietary-free') return 'closed';
+  return OPEN_LICENSE.test(license) && !LIMITED_LICENSE.test(license) ? 'open' : 'limited';
+}
+
+/* The licence of a pick: its own record, else the one another app's page has
+   for the same product when all of those agree. Null when nobody recorded it. */
+let productLicenses;
+export function pickLicense(pick) {
+  if (pick.facts?.license) return pick.facts.license;
+  if (!productLicenses) {
+    productLicenses = new Map();
+    for (const app of allApps()) {
+      for (const alt of app.alternatives ?? []) {
+        if (!alt.facts?.license) continue;
+        const slug = productSlug(alt.name, alt.url);
+        if (!productLicenses.has(slug)) productLicenses.set(slug, []);
+        productLicenses.get(slug).push(alt.facts.license);
+      }
+    }
+  }
+  if (!pick.url) return null;
+  const known = productLicenses.get(productSlug(pick.name, pick.url)) ?? [];
+  return new Set(known.map(licenseKind)).size === 1 ? known[0] : null;
+}
+
+// Without any licence on record the hand-set type is all there is.
+export function isOpenSource(pick) {
+  const kind = licenseKind(pickLicense(pick));
+  return kind ? kind === 'open' : pick.type === 'open-source';
 }
 
 // Sitemap stage 2 (2026-08-15): the launch staging (top 30 by editorial
