@@ -23,6 +23,21 @@ const isStrArray = (v) => Array.isArray(v) && v.every((x) => isStr(x));
 export { SLUG_RE };
 
 export const COMPETITORS_MAX = 10;
+export const STATUS_NOTE_MAX = 200;
+
+/* Does a text say the product is no longer sold to new customers? An entry
+   that says so must carry the flag the paid lists go by (salesEndedOn, or
+   discontinued), or it would still be offered as a paid alternative. */
+const SALES_ENDED =
+  /\b(?:closed to new|no longer sold|(?:no longer|not) (?:sold|offered|available) to new|stopped selling|end of sale|sales (?:have )?ended|existing customers only)\b|\bno new (?:[a-z]+ )?(?:customers|sign-?ups|stores|plans)\b/i;
+export const saysSalesEnded = (text) => typeof text === 'string' && SALES_ENDED.test(text);
+
+const isDay = (v) => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+};
+const isHttpsUrl = (v) => isStr(v) && /^https:\/\/\S+$/.test(v) && URL.canParse(v);
 
 /* Checks that need the whole directory: every competitorSlugs entry must be
    an app in it. `apps` = every entry. Returns "<slug>: problem" strings. */
@@ -171,11 +186,54 @@ export function validateApp(app) {
     bad('discontinued must be a non-empty string or null');
   }
 
+  // Optional: a product that is alive but changing (renamed, closing, no longer
+  // sold). `text` is one or two plain sentences, printed near the top of the
+  // app's pages and in the price answer; `date` is the day it was read on the
+  // vendor's page at `url`.
+  if (app.statusNote !== undefined && app.statusNote !== null) {
+    const n = app.statusNote;
+    if (typeof n !== 'object' || Array.isArray(n)) bad('statusNote must be an object { text, date, url } or null');
+    else {
+      if (!isStr(n.text) || n.text !== n.text.trim() || /[\r\n]/.test(n.text) || n.text.length > STATUS_NOTE_MAX || !n.text.endsWith('.')) {
+        bad(`statusNote.text must be one line of at most ${STATUS_NOTE_MAX} characters ending with a full stop`);
+      }
+      if (!isDay(n.date)) bad('statusNote.date must be a real day, "YYYY-MM-DD"');
+      if (!isHttpsUrl(n.url)) bad('statusNote.url must be the vendor page, an https URL');
+      for (const k of Object.keys(n)) if (!['text', 'date', 'url'].includes(k)) bad(`statusNote has an unknown key "${k}"`);
+      if (isStr(app.discontinued)) bad('statusNote is for products that are alive; a discontinued app has its own line');
+    }
+  }
+
   // Optional: the day the vendor stopped selling to new customers while the
-  // service keeps running. Prints nothing; the app is just no longer listed
-  // as a paid alternative.
+  // service keeps running. The price is then labelled as for existing
+  // customers, and the app is no longer listed as a paid alternative.
   if (app.salesEndedOn !== undefined && app.salesEndedOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(app.salesEndedOn)) {
     bad('salesEndedOn must be "YYYY-MM-DD" or null');
+  }
+  // Optional: the day we read that the vendor sells a different product under
+  // this name. The page stays a review of the product as it was: the price is
+  // labelled as the last one seen, and it is no longer a paid alternative. The
+  // status note says what changed.
+  if (app.productChangedOn !== undefined && app.productChangedOn !== null) {
+    if (!isDay(app.productChangedOn)) bad('productChangedOn must be a real day, "YYYY-MM-DD", or null');
+    if (!app.statusNote) bad('productChangedOn needs a statusNote that says what the vendor sells now');
+    if (isStr(app.discontinued) || isStr(app.salesEndedOn)) bad('productChangedOn does not go together with discontinued or salesEndedOn');
+  }
+  // Optional: the day the service stops, as the vendor announced it. Until then
+  // the price stays, but no page speaks of a saving and the app is no longer a
+  // paid alternative.
+  if (app.closesOn !== undefined && app.closesOn !== null) {
+    if (!isDay(app.closesOn)) bad('closesOn must be a real day, "YYYY-MM-DD", or null');
+    if (!app.statusNote) bad('closesOn needs a statusNote that says so');
+  }
+  if (!isStr(app.discontinued) && !isStr(app.salesEndedOn)) {
+    for (const [field, text] of [
+      ['statusNote.text', app.statusNote?.text],
+      ['pricing.billingTerms', app.pricing?.billingTerms],
+      ['pricing.plan', app.pricing?.plan],
+    ]) {
+      if (saysSalesEnded(text)) bad(`${field} says sales to new customers have ended: set salesEndedOn (or discontinued)`);
+    }
   }
 
   if (Array.isArray(app.priorArt)) {
