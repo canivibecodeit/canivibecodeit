@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { allApps, getApp, MOAT_TAGS } from '../src/lib/apps.js';
-import { moatWords, noVerdictAnswer, verdictSentence } from '../src/lib/app-faq.js';
+import { ALTERNATIVES_PAGE_MIN, allApps, getApp, MOAT_TAGS, sortedAlternatives } from '../src/lib/apps.js';
+import { moatWords, noVerdictAnswer, openSourceAnswer, verdictSentence } from '../src/lib/app-faq.js';
 import { costAnswer } from '../src/lib/plan-facts.js';
 
 const noApps = allApps().filter((a) => a.verdict === 'no');
@@ -111,5 +111,31 @@ test('verdict sentence, all apps: every moat has words, nothing empty or doubled
     assert.doesNotMatch(s, /undefined|null|\.\.| [,.;:]| {2}|: *\.| in ,| on \./, `${app.slug}: ${s}`);
     assert.match(s, /[^.]\.$/);
     assert.doesNotMatch(s.replace(app.name, ''), /, not |\bbut\b/, app.slug);
+  }
+});
+
+test('open-source answer: "Yes" only with an open-source pick, "closed source" only on record', () => {
+  const pick = (name, type, license) => ({ name, type, desc: `${name} text.`, facts: license ? { license } : undefined });
+  const app = { slug: 'thing', name: 'Thing', priorArt: [] };
+  const say = (picks, more = {}) => openSourceAnswer({ ...app, ...more }, { picks, hasAltPage: picks.length > 2 });
+  assert.equal(
+    say([pick('A', 'free', 'proprietary-free'), pick('B', 'open-source', 'MIT'), pick('C', 'free')]),
+    'Yes: B (B text.) All 3 curated free alternatives are at canivibecodeit.com/thing/alternatives. The prompt is for when you want it exactly your way.'
+  );
+  assert.equal(say([pick('A', 'free', 'proprietary-free'), pick('B', 'free', 'proprietary-free')]), 'Not on this page. The free picks listed here are closed source: A and B.');
+  assert.equal(say([pick('A', 'free', 'proprietary-free')]), 'Not on this page. The free pick listed here is closed source: A.');
+  assert.equal(say([pick('A', 'free', 'proprietary-free'), pick('B', 'free')]), 'Not on this page. The free picks listed here are free to use, with no open-source licence on record: A and B.');
+  assert.equal(say([pick('A', 'free', 'AGPL-3.0'), pick('B', 'free')]), 'None of the free picks on this page is listed as open source. Licences on record: A (AGPL-3.0).');
+  assert.match(say([], { priorArt: [{ name: 'P', url: 'https://github.com/x/p', desc: 'a project' }] }), /^Yes: P \(a project\)\. /);
+  assert.match(say([], { priorArt: [{ name: 'P', url: 'https://docs.example.com/', desc: 'an API' }] }), /^No mature open-source alternative /);
+});
+
+test('open-source answer, all apps', () => {
+  for (const app of allApps()) {
+    const picks = sortedAlternatives(app);
+    const a = openSourceAnswer(app, { picks, hasAltPage: app.alternatives.length >= ALTERNATIVES_PAGE_MIN });
+    assert.doesNotMatch(a, /undefined|null| {2}/, app.slug);
+    if (picks.length) assert.equal(a.startsWith('Yes: '), picks.some((p) => p.type === 'open-source'), app.slug);
+    if (a.startsWith('Yes: ')) for (const p of picks.filter((x) => x.type === 'free')) assert.ok(!a.includes(`${p.name} (${p.desc})`), `${app.slug}: ${p.name}`);
   }
 });

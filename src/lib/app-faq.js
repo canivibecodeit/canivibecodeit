@@ -2,7 +2,7 @@
 
    Rule: the `notes` field is an editor's aside ("Recheck price before
    merge") and is never read for anything a visitor or a crawler sees. */
-import { isGone, isRepurposed } from './apps.js';
+import { formatLicense, isGone, isRepurposed } from './apps.js';
 import { listNames } from './plan-facts.js';
 
 const filled = (s) => typeof s === 'string' && s.trim().length > 0;
@@ -57,4 +57,37 @@ export function noVerdictAnswer(app) {
       : `${lead} What keeps it alive: ${note.replace(/[.!?]+$/, '')}. See the honest breakdown above.`;
   }
   return null;
+}
+
+/* "Is there an open-source alternative to X?" from the free picks the page
+   shows, then the projects listed as prior art. "Yes" names open-source picks
+   only. A pick typed "free" is never called open source, and it is called
+   closed source only when its licence is on record as such. */
+const isOpen = (pick) => pick.type === 'open-source';
+const isClosed = (pick) => pick.facts?.license === 'proprietary-free';
+const CODE_HOST = /^https?:\/\/(?:[\w-]+\.)*(?:github|gitlab|codeberg|sr|sourceforge)\.(?:com|org|ht|net)\b/;
+const nameAndText = (p) => `${p.name} (${p.desc})`;
+
+export function openSourceAnswer(app, { picks, hasAltPage }) {
+  const open = picks.filter(isOpen);
+  const yourWay = 'The prompt is for when you want it exactly your way.';
+  if (open.length > 0) {
+    const all = hasAltPage ? ` All ${picks.length} curated free alternatives are at canivibecodeit.com/${app.slug}/alternatives.` : '';
+    return `Yes: ${open.slice(0, 3).map(nameAndText).join(' ')}${all} ${yourWay}`;
+  }
+  if (picks.length > 0) {
+    const names = listNames(picks.map((p) => p.name));
+    const one = picks.length === 1;
+    const licensed = picks.filter((p) => p.facts?.license && !isClosed(p));
+    if (licensed.length > 0) {
+      return `None of the free picks on this page is listed as open source. Licences on record: ${licensed.map((p) => `${p.name} (${formatLicense(p.facts.license)})`).join(', ')}.`;
+    }
+    return picks.every(isClosed)
+      ? `Not on this page. The free ${one ? 'pick listed here is' : 'picks listed here are'} closed source: ${names}.`
+      : `Not on this page. The free ${one ? 'pick listed here is' : 'picks listed here are'} free to use, with no open-source licence on record: ${names}.`;
+  }
+  const projects = (app.priorArt ?? []).filter((p) => CODE_HOST.test(p.url));
+  return projects.length > 0
+    ? `Yes: ${projects.map(nameAndText).join(', ')}. Using prior art is also vibecoding; the prompt is for when you want it exactly your way.`
+    : 'No mature open-source alternative worth pointing at, which is exactly why the one-shot prompt on this page exists.';
 }
