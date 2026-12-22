@@ -70,6 +70,9 @@ export function validatePair(pair, { file, slugs }) {
     if (q.difference !== undefined && q.difference !== false) bad(`${where}.difference is false or left out`);
     if (q.difference === false && !(isAnswer(q.a) && isAnswer(q.b))) bad(`${where}.difference belongs to a question answered for both apps`);
     if (isAnswer(q.a) && isAnswer(q.b) && q.a.value === q.b.value && q.difference !== false) bad(`${where} has two equal answers: set difference to false`);
+    // "Yes, on Pro" and "Yes, from Premium" answer the question alike.
+    const word = (x) => /^(yes|no)\b/i.exec(x?.value ?? '')?.[1].toLowerCase();
+    if (pair.reviewedOn && word(q.a) && word(q.a) === word(q.b) && q.difference !== false) bad(`${where} is answered "${word(q.a)}" for both apps: set difference to false`);
   });
 
   for (const key of ['chooseA', 'chooseB']) {

@@ -58,6 +58,8 @@ test('validator: the made-up pair passes, planted mistakes do not', () => {
     'missing answer': { questions: q({ a: undefined }) },
     'no question mark': { questions: q({ question: 'Question 1' }) },
     'two equal answers': { questions: q({ b: ans('x') }) },
+    'yes on both sides': { questions: q({ a: ans('Yes'), b: ans('Yes, from Premium') }) },
+    'no on both sides': { questions: q({ a: ans('No, it is in Premium'), b: ans('No') }) },
     'same, but one side open': { questions: q({ b: null, difference: false }) },
     'condition on an open answer': { questions: q({ a: null }) },
     'condition on no question': { chooseA: [{ condition: 'you want one', questions: [99] }] },

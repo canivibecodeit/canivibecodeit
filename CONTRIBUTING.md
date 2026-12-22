@@ -271,10 +271,14 @@ this from the pair file:
   you could not confirm is `null`: the page then prints "not confirmed". When you read
   the page and it does not say, use `{ "notStated": true, "url", "checkedOn" }`; a page
   that lists no such thing is no "no". Neither is counted. Set `"difference": false` when
-  both answers mean the same.
+  both answers mean the same to the question as asked: yes on both sides (also when the
+  plan or the detail differs), the same number, or the same step of the price list (the
+  second paid plan on both). Do not reword a question or add a row to reach 6.
 - `chooseA` / `chooseB` — conditions that follow "Pick X if", each naming the
   `questions` it rests on (counted from 1), the one that concerns most buyers first.
   Each question must be confirmed for both apps, with different answers. Never a winner.
+  When another row or a limit of the page narrows a condition, the condition says so:
+  "you are at most 2 people and need a calendar without paying".
 - `limits` and `moving` — answers of the same shape.
 - `reviewedOn` and `reviewedTables` — the day somebody compared the whole text with both
   current plan tables, and the fingerprints of those tables (plan names, prices, units).
