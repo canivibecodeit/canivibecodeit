@@ -13,6 +13,7 @@ import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
 import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, hasLivePrice, isClosedToNew, isGone, isRepurposed, priceLabel, priceRemark, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer } from '../lib/app-faq.js';
+import { freeAnswer } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -85,17 +86,19 @@ const description = pricingLed
 
 const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text}`.trim() : answer);
 
+// "Is X free?" from the plan table once it has been checked recently and its
+// fields agree (lib/plan-facts.js); pages that already carried the answer keep
+// the older wording until then. Null leaves the question out.
+const isItFree =
+  freeAnswer(app) ??
+  (pricingLed
+    ? `${freeTier} Paid is ${app.pricing?.plan || 'the paid plan'} at $${formatUsd(app.priceMonthly)}/mo${
+        app.pricing?.checkedOn ? ` (checked ${app.pricing.checkedOn})` : ''
+      }.`
+    : null);
+
 const faq = [
-  ...(pricingLed
-    ? [
-        {
-          q: `Is ${baseName} free?`,
-          a: `${freeTier} Paid is ${app.pricing?.plan || 'the paid plan'} at $${formatUsd(app.priceMonthly)}/mo${
-            app.pricing?.checkedOn ? ` (checked ${app.pricing.checkedOn})` : ''
-          }.`,
-        },
-      ]
-    : []),
+  { q: `Is ${baseName} free?`, a: isItFree },
   {
     q: `Can I vibecode ${app.name}?`,
     a:
