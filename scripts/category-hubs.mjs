@@ -1,6 +1,7 @@
 /* Prints how each category hub stands against its rules (lib/category-hub.js),
-   then what is due for a new check. Nothing here changes a page; the exit code
-   is 1 only when a hub fails a rule.
+   then what is due for a new check. Nothing here changes a page. Exit code 1:
+   a hub fails a rule or a pick is overdue. The other warnings are printed and
+   leave the code at 0.
    Run: node scripts/category-hubs.mjs [YYYY-MM-DD] */
 import { allApps } from '../src/lib/apps.js';
 import { allHubs, GATE, hubDifference, hubProblems, hubText, staleParts } from '../src/lib/category-hub.js';
@@ -36,20 +37,23 @@ for (const h of hubs) {
 const firstDue = hubs
   .flatMap((h) => h.picks.map((p) => p.checkedOn))
   .sort()[0];
-console.log(`\nChecks due (picks after ${GATE.factsMaxDays} days, prices and free plans after ${GATE.priceMaxDays})`);
+console.log(`\nChecks due (picks after ${GATE.factsMaxDays} days, prices, free plans and left-out reasons after ${GATE.priceMaxDays})`);
 if (firstDue) console.log(`oldest pick check: ${firstDue}, due ${new Date(Date.parse(firstDue) + (GATE.factsMaxDays + 1) * DAY).toISOString().slice(0, 10)}`);
 let warned = 0;
 for (const h of hubs) {
   const today = staleParts(h, allApps(), now);
   const soon = staleParts(h, allApps(), now + NOTICE_DAYS * DAY);
-  const line = (what, names) => {
+  const line = (what, names, overdue = false) => {
     if (!names.length) return;
     warned++;
+    if (overdue) process.exitCode = 1;
     console.log(`WARNING ${h.cat}: ${what}: ${names.join(', ')}`);
   };
   const added = (k) => soon[k].filter((n) => !today[k].includes(n));
-  line('picks to check again', today.picks);
+  line('picks to check again', today.picks, true);
   line(`picks due within ${NOTICE_DAYS} days`, added('picks'));
+  line('left-out reasons no longer shown', today.leftOut);
+  line(`left-out reasons dropping out within ${NOTICE_DAYS} days`, added('leftOut'));
   line('free plans no longer shown', today.freePlans);
   line(`free plans dropping out within ${NOTICE_DAYS} days`, added('freePlans'));
   line('prices too old for the rebuild section', today.prices);
