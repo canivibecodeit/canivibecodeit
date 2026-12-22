@@ -9,6 +9,7 @@ import { checkedRange } from '../lib/category-hub.js';
 import { webPageLd } from '../lib/freshness.js';
 import {
   PAGE_H1,
+  chatgptText,
   codeText,
   conditions,
   creditsText,
@@ -73,48 +74,8 @@ const jsonld = [
     </div>
 
     <p class="alt-intro">
-      We compared published limits and prices. We have not tested the tools side by side. The order is alphabetical, and nobody pays to be listed.
+      We compared published limits and prices. We have not tested the tools side by side. The order is alphabetical inside each group, and nobody pays to be listed.
     </p>
-
-    <table class="alt-table vt-table" role="table">
-      <thead role="rowgroup">
-        <tr role="row">
-          <th scope="col" role="columnheader">tool</th>
-          <th scope="col" role="columnheader">where it runs</th>
-          <th scope="col" role="columnheader">free</th>
-          <th scope="col" role="columnheader">first paid plan</th>
-          <th scope="col" role="columnheader">when credits run out</th>
-          <th scope="col" role="columnheader">keep the code</th>
-          <th scope="col" role="columnheader">checked</th>
-        </tr>
-      </thead>
-      {
-        groups.map((g) => (
-          <tbody role="rowgroup">
-            <tr class="vt-group" role="row">
-              <th scope="rowgroup" role="rowheader" colspan="7">{g.title}</th>
-            </tr>
-            {g.tools.map((t) => {
-              const paid = firstPaid(t);
-              return (
-                <tr role="row">
-                  <th scope="row" role="rowheader">
-                    <a href={`#${toolId(t)}`}>{t.name}</a>
-                    {t.was && <span class="vt-was">{t.was.short}</span>}
-                  </th>
-                  <td role="cell" data-label="runs">{runsText(t)}</td>
-                  <td role="cell" data-label="free">{freeText(t)}</td>
-                  <td role="cell" data-label="first paid">{paid ? `${paid.name}: ${planPrice(paid)}` : 'No paid plan'}</td>
-                  <td role="cell" data-label="credits out">{creditsText(t)}</td>
-                  <td role="cell" data-label="your code">{codeText(t)}</td>
-                  <td role="cell" data-label="checked">{checkedRange([t.checkedOn])}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        ))
-      }
-    </table>
 
     {
       fits.length > 0 && (
@@ -127,13 +88,61 @@ const jsonld = [
               <div class="vt-fit">
                 <h3>{c.who}</h3>
                 <p>{c.what}</p>
-                <p class="vt-names">{c.tools.map((t) => <a href={`#${toolId(t)}`}>{t.name}</a>)}</p>
+                {!c.warning && <p class="vt-names">{c.tools.map((t) => <a href={`#${toolId(t)}`}>{t.name}</a>)}</p>}
               </div>
             ))}
           </div>
         </section>
       )
     }
+
+    <section class="vt-sec seg">
+      <div class="list-head">
+        <h2>Side by side</h2>
+      </div>
+      <p class="vt-units">
+        Credits and tokens measure what you use: tokens count the text the AI reads and writes, and each vendor sets its own credits, so the numbers cannot be compared between tools.
+      </p>
+      <table class="alt-table vt-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">tool</th>
+            <th scope="col" role="columnheader">where it runs</th>
+            <th scope="col" role="columnheader">free</th>
+            <th scope="col" role="columnheader">first paid plan</th>
+            <th scope="col" role="columnheader">when credits run out</th>
+            <th scope="col" role="columnheader">keep the code</th>
+            <th scope="col" role="columnheader">checked</th>
+          </tr>
+        </thead>
+        {
+          groups.map((g) => (
+            <tbody role="rowgroup">
+              <tr class="vt-group" role="row">
+                <th scope="rowgroup" role="rowheader" colspan="7">{g.title}</th>
+              </tr>
+              {g.tools.map((t) => {
+                const paid = firstPaid(t);
+                return (
+                  <tr role="row">
+                    <th scope="row" role="rowheader">
+                      <a href={`#${toolId(t)}`}>{t.name}</a>
+                      {t.was && <span class="vt-was">{t.was.short}</span>}
+                    </th>
+                    <td role="cell" data-label="runs">{runsText(t)}</td>
+                    <td role="cell" data-label="free">{freeText(t)}</td>
+                    <td role="cell" data-label="first paid">{paid ? `${paid.name}: ${planPrice(paid)}` : 'No paid plan'}</td>
+                    <td role="cell" data-label="credits out">{creditsText(t)}</td>
+                    <td role="cell" data-label="your code">{codeText(t)}</td>
+                    <td role="cell" data-label="checked">{checkedRange([t.checkedOn])}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))
+        }
+      </table>
+    </section>
 
     <section class="vt-sec seg">
       <div class="list-head">
@@ -148,6 +157,8 @@ const jsonld = [
             ['unused credits', unusedText(t)],
             ['included', includesText(t)],
             ['models', modelsText(t)],
+            ['own keys', t.ownKeys],
+            ['ChatGPT plan', chatgptText(t)],
             ['limit', t.limit],
           ]
             .map(([k, v]) => [k, [v].flat().filter(Boolean)])
@@ -266,8 +277,16 @@ const jsonld = [
     flex-shrink: 0;
   }
 
+  .vt-units {
+    max-width: 68ch;
+    padding-top: 14px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
   .vt-table {
-    margin-top: 26px;
+    margin-top: 20px;
     table-layout: fixed;
   }
 

@@ -32,11 +32,10 @@ const sample = (over = {}) => ({
   code: { keep: null, text: null }, included: {}, ...over,
 });
 
-test('every tool in the file is fit to publish and agrees with its own page', () => {
+test('every tool in the file is fit to publish', () => {
   assert.ok(tools.length >= 8);
   for (const t of tools) {
     assert.deepEqual(toolProblems(t), [], t.name);
-    assert.deepEqual(entryConflicts(t), [], t.name);
     if (t.icon) assert.ok(existsSync(`public/icons/${t.icon}.png`), `${t.name}: icon`);
   }
   assert.equal(new Set(tools.map(toolId)).size, tools.length, 'one anchor per tool');
@@ -95,27 +94,34 @@ test('the answers name every tool once, on one side or the other', () => {
   for (const t of tools) if (t.free.has != null) assert.ok(a.includes(t.name), t.name);
 });
 
-/* Plans whose price is not in the app entry yet (or not under this name). The
-   page prints the file's price for them. Once the entry has the plan, give it a
-   `tier` in the file and take it off this list. */
-const NOT_IN_ENTRY = new Set([
-  'Grok Build: Plus', 'Grok Build: Premium', 'Grok Build: Super', 'Grok Build: Ultra',
-  'Factory: Teams', 'Softr: Pro',
-]);
-
-test('the prices here and in the app entries agree', () => {
+test('the page and the app entries agree, whatever the day either was read', () => {
   const file = JSON.parse(readFileSync('src/data/vibe-tools.json', 'utf8')).tools;
   for (const t of file) {
-    for (const p of t.slugs.length ? t.plans : []) {
-      const id = `${t.name}: ${p.name}`;
-      assert.equal(p.tier == null, NOT_IN_ENTRY.has(id), `${id}: a tier, or a place on the list`);
-      if (!p.tier) continue;
-      const tier = getApp(t.slugs[0]).pricing.tiers.find((x) => x.name === p.tier);
-      assert.ok(tier, `${id}: the entry has no plan ${p.tier}`);
-      if (tier.monthly != null) assert.equal(p.monthly, tier.monthly, id);
-      if (tier.annualPerMonth != null && !p.noYearly) assert.equal(p.yearly, tier.annualPerMonth, `${id}, yearly`);
-    }
+    for (const p of t.slugs.length ? t.plans : []) assert.ok(p.tier, `${t.name}: ${p.name} needs the name of the entry's plan`);
+    assert.deepEqual(entryConflicts(t), [], t.name);
   }
+  // both sides old, and still compared
+  const t = {
+    slugs: ['x'], checkedOn: '2026-12-22', free: { has: true, returns: false },
+    plans: [{ name: 'Pro', tier: 'Pro', monthly: 20, yearly: 18 }],
+  };
+  const app = (pricing, priceMonthly = 20) => () => ({ priceMonthly, pricing: { tiersCheckedOn: '2026-08-14', checkedOn: '2026-08-14', ...pricing } });
+  const zero = { name: 'Free', monthly: 0 };
+  const pro = { name: 'Pro', monthly: 20, annualPerMonth: 18 };
+  assert.deepEqual(entryConflicts(t, app({ tiers: [zero, pro], freeTierCaps: '$5 in one-time credits' })), []);
+  const bad = [
+    [app({ tiers: [zero, pro], freeTierCaps: '$5 usage credits/month' }), 'free credits every month'],
+    [app({ tiers: [pro], freeTierCaps: 'no free tier' }), 'no free plan'],
+    [app({ tiers: [zero, pro] }, 25), "the entry's price is 25"],
+    [app({ tiers: [zero, { ...pro, monthly: 25 }] }), 'Pro is 25'],
+    [app({ tiers: [zero, { ...pro, annualPerMonth: 15 }] }), 'Pro is 15'],
+    [app({ tiers: [zero] }), 'no plan Pro'],
+  ];
+  for (const [get, text] of bad) assert.ok(entryConflicts(t, get).some((x) => x.includes(text)), text);
+  assert.ok(entryConflicts({ ...t, free: { has: false } }, app({ tiers: [zero, pro] })).some((x) => x.includes('has a free plan')));
+});
+
+test('the prices printed are those of the app entries', () => {
   // the entry's price is the one printed
   const t = { slugs: ['x'], plans: [{ name: 'Pro', tier: 'Pro', monthly: 20, yearly: 18 }, { name: 'Team', monthly: 60, yearly: null }] };
   const entry = { pricing: { tiers: [{ name: 'Pro', monthly: 25, annualPerMonth: null }] } };
@@ -123,6 +129,29 @@ test('the prices here and in the app entries agree', () => {
   // two yearly prices from the vendor: none is printed
   const core = tools.find((x) => x.name === 'Replit').plans.find((p) => p.name === 'Core');
   assert.equal(planPrice(core), `$${core.monthly} a month`);
+});
+
+test('what fits whom: own keys, editors, phones and the bill', () => {
+  const fits = conditions(tools);
+  const names = (who) => fits.find((c) => c.who.includes(who)).tools.map((t) => t.name).sort();
+  assert.deepEqual(names('own AI account or keys'), ['Claude Code', 'Factory', 'GitHub Copilot', 'Google Antigravity', 'OpenAI Codex', 'aider']);
+  assert.deepEqual(names('a code editor'), ['Devin (with Devin Desktop)', 'GitHub Copilot', 'Google Antigravity', 'Grok Build']);
+  assert.deepEqual(names('on a phone'), ['Base44', 'Replit', 'v0']);
+  // the exception is named in the sentence, not offered as a fit
+  const bill = fits.find((c) => c.who.includes('no bill beyond'));
+  assert.equal(bill.warning, true);
+  assert.match(bill.what, /^Replit keeps charging unless you set a limit;/);
+  const plan = fits.find((c) => c.who.includes('already pay for ChatGPT')).what;
+  for (const text of ['ChatGPT Go covers Codex in the desktop app only', 'Google AI Plus gives no more Antigravity', 'v0 (still needs v0 credits), Devin (paid Devin plans only) and Factory']) assert.ok(plan.includes(text), text);
+  // no card fits nearly everything, which would help nobody choose
+  for (const c of fits) assert.ok(c.tools.length <= tools.length * 0.7, `${c.who}: ${c.tools.length}`);
+});
+
+test('the choice comes before the table, with the units explained', () => {
+  const at = (text) => { const i = page.indexOf(text); assert.ok(i > 0, text); return i; };
+  assert.ok(at('Which one fits you') < at('Credits and tokens measure'));
+  assert.ok(at('Credits and tokens measure') < at('<table class="alt-table vt-table"'));
+  assert.match(page, /alphabetical inside each group/);
 });
 
 test('tools sold only through sales are not on the page', () => {

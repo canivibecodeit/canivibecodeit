@@ -1,9 +1,11 @@
-/* Fixed 301s: paths that never were pages but are linked from outside, and
-   categories that were folded into a larger one.
+/* Fixed 301s: paths that never were pages but are linked from outside,
+   pages of tools that left the directory, and categories that were folded into
+   a larger one.
    The validator refuses an app slug that is on this list, so a redirect can
    never hide an app page. */
 export const PATH_REDIRECTS = {
   '/security': '/category/security',
+  '/alternative/huly': '/linear/alternatives',
   '/category/cron': '/category/monitoring',
   '/category/docs-databases': '/category/notes-knowledge',
   '/category/link-in-bio': '/category/website-builder',

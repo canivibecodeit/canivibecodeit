@@ -1,6 +1,6 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
-import { formatUsd } from './apps.js';
+import { hasLivePrice, isOnSale, priceLabel, priceRemark } from './apps.js';
 import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from './legacy-heads.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
@@ -14,8 +14,9 @@ export function altSearchName(app) {
 
 export const PAID_PICKS_MAX = 8;
 
-// Gone, or no longer sold to new customers (salesEndedOn): not a paid pick.
-const listed = (a) => a && typeof a.discontinued !== 'string' && typeof a.salesEndedOn !== 'string';
+// A paid pick has to be for sale: not gone, closed to new customers, closing or
+// replaced by a different product.
+const listed = (a) => a && isOnSale(a);
 
 /* Is a paid pick the same product as one of the free picks ("Kumospace" next
    to "Kumospace Free")? Decided from names and websites, two ways:
@@ -78,7 +79,7 @@ export function paidAlternatives(app, apps) {
 /* Price cell of a paid pick: the monthly price as the app page prints it,
    or "varies" for an app without a fixed monthly price. */
 export function paidPrice(a) {
-  return a.priceMonthly != null ? `$${formatUsd(a.priceMonthly)}/mo` : 'varies';
+  return priceLabel(a);
 }
 
 /* ItemList entry for a paid pick: a plain list item pointing at our page
@@ -128,10 +129,13 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
   const year = now.getUTCFullYear();
   const showYear = withYear && typeof checked === 'string' && checked.startsWith(`${year}-`);
   const total = free + paid;
-  const cost = app.priceMonthly != null ? `$${formatUsd(app.priceMonthly)}/mo` : null;
   // A free app with an optional paid extra (paidExtra): the price is the extra's.
   const price =
-    cost == null ? '' : app.paidExtra ? ` ${name} itself is free; ${app.paidExtra} costs ${cost}.` : ` ${name} itself costs ${cost}.`;
+    app.priceMonthly == null
+      ? ''
+      : app.paidExtra
+        ? ` ${name} itself is free; ${app.paidExtra} costs ${priceLabel(app)}.`
+        : ` ${name} itself ${hasLivePrice(app) ? 'costs ' : ''}${priceLabel(app)}${priceRemark(app)}.`;
   if (!headSaysOpenSource(app)) {
     const picks = count(free, 'free pick', 'free picks');
     return {

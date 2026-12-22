@@ -26,11 +26,15 @@
      included             { database, login, hosting, text }
      models, limit        text or null
      allThree             one plan has Claude, GPT and Gemini models
-     ownKeys, partOf      free with your own AI keys; part of this AI subscription
+     editor               a code editor, or made for the one you have
+     ownKeys              text: works on your own AI account or keys, without a plan
+     partOf, partNote     part of this AI subscription; what that leaves out
+     chatgptPlan          a ChatGPT plan can be connected: the limit, or ''
      checkedOn, sources   the oldest check behind the row; [{ label, url }]
    Yes/no fields are true, false or null (not known, or does not apply). */
 import { ALTERNATIVES_PAGE_MIN, alternativeProducts, formatUsd, getApp, productPageLink } from './apps.js';
 import { newestDay } from './freshness.js';
+import { freePlan, listNames } from './plan-facts.js';
 import FILE from '../data/vibe-tools.json' with { type: 'json' };
 
 export const TOOL_GROUPS = {
@@ -68,7 +72,6 @@ export const toolGroups = (tools = TOOLS) =>
 export const vibeTools = (tools = TOOLS) => toolGroups(tools).flatMap((g) => g.tools);
 
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-export const listNames = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 export const toolId = (t) => t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 /* ---------- table cells ---------- */
@@ -92,6 +95,7 @@ export const creditsText = (t) => t.credits.text ?? cap(UNKNOWN);
 // a tool without paid plans has no credits to lose
 export const unusedText = (t) => t.credits.unused ?? (paidPlans(t).length ? cap(UNKNOWN) : null);
 export const modelsText = (t) => t.models ?? cap(UNKNOWN);
+export const chatgptText = (t) => (t.chatgptPlan == null ? null : `Can be connected${t.chatgptPlan ? `: ${t.chatgptPlan}` : ''}`);
 export const codeText = (t) => t.code.text ?? cap(UNKNOWN);
 
 /* "Database and hosting included, login not." Unknown parts are not named. */
@@ -108,6 +112,23 @@ export function includesText(t) {
 /* ---------- what fits whom: conditions, each read from one or two fields ---------- */
 
 const builder = (t) => t.group === 'builder';
+const hasText = (v) => typeof v === 'string' && v.trim() !== '';
+const shortName = (t) => t.name.replace(/ \(.*\)$/, '');
+
+// The rule is the same for almost every tool, so the card names the exceptions.
+const automaticText = (found) =>
+  `${listNames(found.map(shortName))} ${found.length === 1 ? 'keeps' : 'keep'} charging unless you set a limit; with the other plans here, extra usage costs money only if you buy it or switch it on`;
+
+function subscriptionText(found, all) {
+  const link = all.filter((t) => t.chatgptPlan != null);
+  return [
+    'The coding agent is part of that subscription',
+    ...found.map((t) => t.partNote).filter(Boolean),
+    link.length && `A ChatGPT plan can also be connected to ${listNames(link.map((t) => shortName(t) + (t.chatgptPlan ? ` (${t.chatgptPlan})` : '')))}`,
+  ].filter(Boolean).join(' · ');
+}
+
+// [who, what, test, warning]: a warning names tools to look out for, not tools that fit.
 const CONDITIONS = [
   ['You have never written code', 'Runs in the browser, with database, login and hosting included',
     (t) => t.runs.includes('browser') && ['database', 'login', 'hosting'].every((k) => t.included[k] === true)],
@@ -115,15 +136,20 @@ const CONDITIONS = [
   ['You do not want to give a card', 'The vendor says the free plan needs none', (t) => t.free.has === true && t.free.card === false],
   ['You want to take your app with you', 'An app builder whose code you can download or sync to Git', (t) => builder(t) && t.code.keep === true],
   ['You do not build every month', 'Unused credits carry over on the first paid plan', (t) => t.credits.carriesOver === true],
-  ['You want no bill beyond the plan', 'Extra usage costs money only if you buy it or switch it on', (t) => t.credits.extra === 'optional'],
-  ['You work in the terminal', 'Has a terminal version', (t) => t.runs.includes('terminal')],
-  ['You already pay for ChatGPT, Claude or Google AI', 'The coding agent is part of that subscription', (t) => t.partOf != null],
-  ['You have your own AI account or keys', 'The tool itself costs nothing when you bring them', (t) => t.ownKeys === true],
+  ['You want no bill beyond the plan', automaticText, (t) => t.credits.extra === 'automatic', true],
+  ['You want to build on a phone', 'An app builder with a phone app', (t) => builder(t) && t.runs.includes('phone')],
+  ['You want a code editor', 'An editor with AI, or AI made for the editor you have', (t) => t.editor === true],
+  ['You work in the terminal', 'Runs in the window where you type commands', (t) => t.runs.includes('terminal')],
+  ['You already pay for ChatGPT, Claude or Google AI', subscriptionText, (t) => t.partOf != null],
+  ['You have your own AI account or keys', 'No plan needed: you pay the AI provider for what you use', (t) => hasText(t.ownKeys)],
   ['You want Claude, GPT and Gemini', 'Models of all three in one paid plan', (t) => t.allThree === true],
 ];
 
 export const conditions = (tools = vibeTools()) =>
-  CONDITIONS.map(([who, what, test]) => ({ who, what, tools: tools.filter(test) })).filter((c) => c.tools.length);
+  CONDITIONS.map(([who, what, test, warning = false]) => {
+    const found = tools.filter(test);
+    return { who, what: typeof what === 'function' ? what(found, tools) : what, tools: found, warning };
+  }).filter((c) => c.tools.length);
 
 /* Open-source tools our entries list as alternatives to several tools here. */
 export const leftOut = FILE.leftOut;
@@ -202,7 +228,6 @@ export const toolApps = (t) =>
 
 /* ---------- is the file fit to publish? ---------- */
 
-const hasText = (v) => typeof v === 'string' && v.trim() !== '';
 const CHECKER_WORDS = /unverified|could not (?:be )?(?:read|verified|confirm)|re-?check|\bTODO\b|—/i;
 
 /* Problems with one tool, as short texts. A single unknown is fine, but a tool
@@ -221,28 +246,35 @@ export function toolProblems(t, now) {
   if (newestDay([t.checkedOn], now) == null) bad.push('checkedOn is not a past day');
   const known = [t.free?.has != null, firstPaid(t) != null || (t.plans?.length === 0 && t.free?.has === true), hasText(t.credits?.text), t.code?.keep != null, hasText(t.limit)].filter(Boolean).length;
   if (known < 3) bad.push(`only ${known} of 5 answers known`);
-  for (const s of [t.what, t.was?.text, t.free?.text, t.free?.more, t.credits?.text, t.credits?.unused, t.code?.text, t.included?.text, t.models, t.limit]) {
+  for (const s of [t.what, t.was?.text, t.free?.text, t.free?.more, t.credits?.text, t.credits?.unused, t.code?.text, t.included?.text, t.models, t.limit, t.ownKeys, t.partNote, t.chatgptPlan]) {
     if (s && CHECKER_WORDS.test(s)) bad.push(`wording: ${s.slice(0, 50)}`);
   }
   return bad;
 }
 
-/* Where the file and the app's own entry disagree, for entries read on the same
-   day or later: two pages must not say different things. */
-export function entryConflicts(t) {
+/* Where the file and the app's own entry disagree, however old either check is:
+   two pages must not say different things. `get` is for the test. */
+export function entryConflicts(t, get = getApp) {
   return t.slugs.flatMap((slug) => {
-    const app = getApp(slug);
-    const p = app.pricing ?? {};
+    const app = get(slug);
+    const caps = app.pricing?.freeTierCaps ?? '';
+    const tiers = app.pricing?.tiers ?? [];
     const out = [];
-    const none = /^no (?:[a-z-]+ ){0,2}free (?:tier|plan)\b/i.test(p.freeTierCaps ?? '');
-    const zero = (p.tiers ?? []).some((x) => x.monthly === 0);
-    if (p.tiersCheckedOn >= t.checkedOn) {
-      if (t.free.has === true && none) out.push(`${slug}: the entry says there is no free plan`);
-      if (t.free.has === false && zero && !none) out.push(`${slug}: the entry has a free plan`);
+    const free = freePlan(app);
+    if (t.free.has === true && free !== 'yes') out.push(`${slug}: the entry says there is no free plan`);
+    if (t.free.has === false && free === 'yes') out.push(`${slug}: the entry has a free plan`);
+    if (t.free.has === true && t.free.returns === false && /credits?(?: ?\/ ?| a | per )month|monthly credits/i.test(caps)) {
+      out.push(`${slug}: the entry gives the free credits every month`);
     }
+    if (t.free.returns === true && /one-time/i.test(caps)) out.push(`${slug}: the entry gives the free credits once`);
     const price = app.priceMonthly;
-    if (p.checkedOn >= t.checkedOn && price > 0 && !t.plans.some((x) => x.monthly === price || x.yearly === price)) {
-      out.push(`${slug}: the entry's price is ${price}`);
+    if (price > 0 && !t.plans.some((x) => x.monthly === price || x.yearly === price)) out.push(`${slug}: the entry's price is ${price}`);
+    for (const p of t.plans) {
+      if (!p.tier) continue;
+      const tier = tiers.find((x) => x.name === p.tier);
+      if (!tier) out.push(`${slug}: the entry has no plan ${p.tier}`);
+      else if (tier.monthly != null && tier.monthly !== p.monthly) out.push(`${slug}: ${p.name} is ${tier.monthly} in the entry`);
+      else if (tier.annualPerMonth != null && !p.noYearly && tier.annualPerMonth !== p.yearly) out.push(`${slug}: ${p.name} is ${tier.annualPerMonth} a month, billed yearly, in the entry`);
     }
     return out;
   });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { allApps, appsByCategory, CATEGORIES, categoriesInUse, formatLicense, getApp, productSlug, runsText } from '../src/lib/apps.js';
+import { allApps, appsByCategory, CATEGORIES, categoriesInUse, formatLicense, getApp, isOnSale, productSlug, runsText } from '../src/lib/apps.js';
 import {
   allHubs, buildHub, categoryHub, checkedRange, factCount, freePlanText, FREE_PLANS_SINCE, GATE, hubProblems, hubSummary,
   hubText, hubTitle, isUnlistedCategory, LEFT_OUT_MAX, looseProducts, readerText, SMALL_CATEGORIES, staleParts,
@@ -59,7 +59,7 @@ test('every hub passes its rules, with nothing dropped, on the day of the newest
 test('counts in the title and the summary are the picks and apps shown', () => {
   for (const h of hubs) {
     const picks = h.sections.flatMap((g) => g.picks);
-    const sold = appsByCategory(h.cat).filter((a) => !a.discontinued && !a.salesEndedOn);
+    const sold = appsByCategory(h.cat).filter(isOnSale);
     assert.equal(h.title, hubTitle(HUB_GROUPS[h.cat].noun, picks.length));
     const s = hubSummary(h);
     assert.ok(s.picks.startsWith(`${picks.length} free picks, ${picks.filter((p) => p.openSource).length} of them marked open source`), h.cat);
@@ -147,6 +147,29 @@ test('"their cloud" says what it costs, and a free plan shows its limits', () =>
   assert.ok(withFacts({ hosted: 'maybe' }).some((p) => p.includes('hosted must be')));
   assert.ok(withFacts({ hosted: 'trial' }).some((p) => p.includes('freePlan needs hosted "free"')));
   assert.ok(withFacts({ runs: 'self-hosted' }).some((p) => p.includes('hosted needs runs')));
+});
+
+test('a tool in a guide says the same about its hosting on every page', () => {
+  const picked = new Map(hubs.flatMap((h) => h.picks.map((p) => [p.product, p])));
+  const cost = (text) => text.replace(/^your machine or /, '');
+  for (const app of allApps()) {
+    for (const alt of app.alternatives ?? []) {
+      const pick = picked.get(productSlug(alt.name, alt.url));
+      if (!pick || !alt.facts || !['cloud', 'both'].includes(alt.facts.runs)) continue;
+      assert.ok(alt.facts.hosted, `${alt.name} on ${app.slug} needs facts.hosted`);
+      assert.equal(cost(runsText(alt.facts)), cost(pick.runs), `${alt.name} on ${app.slug}`);
+    }
+  }
+  for (const file of ['src/components/AltCard.astro', 'src/pages/alternative/[slug].astro']) {
+    assert.match(readFileSync(file, 'utf8'), /\['runs', runsText\(f\)\]/, file);
+  }
+  assert.equal(hubs.flatMap((h) => h.picks).find((p) => p.name === 'Langflow').runs, 'your machine or your server');
+});
+
+test('no pick is compared with an app whose workflows have ended', () => {
+  for (const [cat, { groups }] of Object.entries(HUB_GROUPS)) {
+    for (const [, list] of groups) assert.ok(!list.some(([, vs]) => vs === 'pipedream'), cat);
+  }
 });
 
 test('a left-out tool is listed only with the day its reason was read', () => {
