@@ -3,6 +3,7 @@
    is 1 only when a hub fails a rule.
    Run: node scripts/category-hubs.mjs [YYYY-MM-DD] */
 import { allApps } from '../src/lib/apps.js';
+import { entryConflicts, oldestCheck, vibeTools } from '../src/lib/vibe-tools.js';
 import { allHubs, GATE, hubDifference, hubProblems, hubText, staleParts } from '../src/lib/category-hub.js';
 
 const DAY = 86_400_000;
@@ -53,5 +54,18 @@ for (const h of hubs) {
   line('free plans no longer shown', today.freePlans);
   line(`free plans dropping out within ${NOTICE_DAYS} days`, added('freePlans'));
   line('prices too old for the rebuild section', today.prices);
+}
+// The vibe coding tools page: prices go stale like the hubs' prices do.
+const oldest = oldestCheck();
+const toolsDue = Date.parse(oldest) + (GATE.priceMaxDays + 1) * DAY;
+if (now + NOTICE_DAYS * DAY >= toolsDue) {
+  warned++;
+  console.log(`WARNING best-vibe-coding-tools: oldest check ${oldest}, due ${new Date(toolsDue).toISOString().slice(0, 10)}`);
+}
+for (const t of vibeTools()) {
+  for (const c of entryConflicts(t)) {
+    warned++;
+    console.log(`WARNING best-vibe-coding-tools: ${t.name}: ${c}`);
+  }
 }
 if (!warned) console.log('nothing due');

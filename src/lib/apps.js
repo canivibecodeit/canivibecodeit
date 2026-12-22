@@ -324,11 +324,10 @@ export const ALTERNATIVES_PAGE_MIN = 3;
 export const COMMON_NOUN_SLUGS = new Set(['granola', 'timing', 'tower', 'factory']);
 
 // Dataset apps featured on /best-vibe-coding-tools; their pages link back to
-// the roundup (two-way). Keep in sync with that page's groups.
+// the page (two-way). Same slugs as src/data/vibe-tools.json (tested).
 export const VIBE_CODING_TOOL_SLUGS = new Set([
   'cursor', 'windsurf', 'lovable', 'bolt-new', 'v0', 'replit',
-  'github-copilot', 'sourcegraph-cody', 'tabnine', 'blackbox-ai',
-  'devin', 'factory',
+  'github-copilot', 'devin', 'factory',
 ]);
 
 export function appsWithAlternativesPage() {
