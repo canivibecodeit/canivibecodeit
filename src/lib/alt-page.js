@@ -1,7 +1,7 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
 import { formatUsd } from './apps.js';
-import { LEGACY_HEAD_SLUGS } from './legacy-heads.js';
+import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from './legacy-heads.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -110,6 +110,13 @@ export function legacyAltHead(name, seoName, free) {
   };
 }
 
+/* "Open-source" goes in the head only when one of the free picks is. The pages
+   in OPEN_SOURCE_HEAD_SLUGS were live with the word before this rule and keep
+   it for now. */
+export function headSaysOpenSource(app) {
+  return OPEN_SOURCE_HEAD_SLUGS.has(app.slug) || (app.alternatives ?? []).some((a) => a.type === 'open-source');
+}
+
 // "1 paid tool", "8 paid tools".
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -121,8 +128,22 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
   const year = now.getUTCFullYear();
   const showYear = withYear && typeof checked === 'string' && checked.startsWith(`${year}-`);
   const total = free + paid;
+  const cost = app.priceMonthly != null ? `$${formatUsd(app.priceMonthly)}/mo` : null;
+  // A free app with an optional paid extra (paidExtra): the price is the extra's.
+  const price =
+    cost == null ? '' : app.paidExtra ? ` ${name} itself is free; ${app.paidExtra} costs ${cost}.` : ` ${name} itself costs ${cost}.`;
+  if (!headSaysOpenSource(app)) {
+    const picks = count(free, 'free pick', 'free picks');
+    return {
+      title: `${total} ${seoName} alternatives${showYear ? ` (${year})` : ''}: ${paid > 0 ? 'free and paid' : 'all free'}`,
+      h1: `${name} alternatives: ${paid > 0 ? `${free} free, ${paid} paid` : picks}`,
+      description:
+        paid > 0
+          ? `${total} ${name} alternatives: ${picks} and ${count(paid, 'paid tool', 'paid tools')} from the directory, each with its pricing and our verdict.${price}`
+          : `${total} ${name} alternatives: ${picks}, each checked by hand.${price}`,
+    };
+  }
   const kinds = paid > 0 ? 'free, open-source and paid' : 'free and open-source';
-  const price = app.priceMonthly != null ? ` ${name} itself costs $${formatUsd(app.priceMonthly)}/mo.` : '';
   const freePicks = count(free, 'free and open-source pick', 'free and open-source picks');
   return {
     title: `${total} ${seoName} alternatives${showYear ? ` (${year})` : ''}: ${kinds}`,
