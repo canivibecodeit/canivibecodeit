@@ -14,3 +14,15 @@ export const LEGACY_HEAD_SLUGS = new Set([
   'supernormal', 'teachable', 'thunkable', 'tidal', 'tidio', 'tower', 'transifex', 'typedream',
   'whereby', 'wix', 'woorank', 'wrike', 'youform', 'zencoder', 'zoho-bookings', 'zoho-books',
 ]);
+
+/* Alternatives pages without an open-source pick that were already live with
+   "open-source" in the head. They keep it for now; a page added later gets the
+   head its picks allow (lib/alt-page.js headSaysOpenSource). */
+export const OPEN_SOURCE_HEAD_SLUGS = new Set([
+  'airmail', 'airtable', 'baserow-cloud', 'calendbook', 'calendly', 'canva', 'clean-email',
+  'deleteme', 'fotor', 'gather-town', 'going-premium', 'heyflow', 'incogni', 'involve-me', 'kit',
+  'kumospace', 'leave-me-alone', 'memtime', 'milanote', 'motion', 'optery', 'outgrow', 'picmonkey',
+  'piktochart', 'pixlr', 'rows', 'showtrust', 'simplybook-me', 'snappa', 'stencil',
+  'testimonial-to', 'thumblifyai', 'tidycal', 'time-doctor', 'timely', 'timing', 'visme',
+  'vistacreate', 'when-i-work', 'youcanbookme', 'zcal', 'zencal',
+]);
