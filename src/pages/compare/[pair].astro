@@ -8,6 +8,7 @@ import VerdictBadge from '../../components/VerdictBadge.astro';
 import { ALTERNATIVES_PAGE_MIN, FACT_RUNS_LABELS, formatLicense, getApp, isOpenSource, pickLicense, productPageLink, sortedAlternatives } from '../../lib/apps.js';
 import {
   answersLastChecked,
+  changedTables,
   conditions,
   differences,
   findPair,
@@ -57,6 +58,8 @@ const rebuild = rebuildLines(pair);
 const picks = freePicks(pair);
 
 const oldDay = oldTableDay(pair);
+// The page was live when a plan table changed: the text is from before that.
+const changed = changedTables(pair).map((slug) => (slug === pair.a ? A.name : B.name));
 
 const pickQ = `Which should I pick, ${A.name} or ${B.name}?`;
 const moveQ = `Can I move from ${A.name} to ${B.name}, or back?`;
@@ -107,6 +110,7 @@ const answersChecked = answersLastChecked(pair);
     <section class="cmp-sec">
       <h2>{pickQ}</h2>
       <p class="cmp-lead">{pick}</p>
+      {changed.length > 0 && <p class="cmp-note">Compared on {pair.reviewedOn}. The plans of {changed.join(' and ')} have changed since then, so an answer about them may be out of date.</p>}
       <div class="cmp-two">
         {sides.map((s) => (
           <div>
@@ -172,6 +176,7 @@ const answersChecked = answersLastChecked(pair);
                 ))}
               </tbody>
             </table>
+            {s.app.pricing.priceNote && <p class="cmp-note">{s.app.pricing.priceNote}</p>}
             <p class="cmp-note">
               {s.currency && `${s.name} sells in ${s.currency.name}; these are its own prices. `}checked {s.app.pricing.tiersCheckedOn} · {s.app.pricing.tiersSources?.[0] && <><a href={s.app.pricing.tiersSources[0]} rel="nofollow noopener" target="_blank">source ↗</a> · </>}<a href={`/${s.app.slug}`}>{s.moreTiers > 0 ? `${s.moreTiers} more plans and what they include` : 'what each plan includes'} →</a>
             </p>

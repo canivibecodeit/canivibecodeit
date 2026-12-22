@@ -6,11 +6,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, getApp } from '../src/lib/apps.js';
 import {
-  allPairs, comparisonLinks, conditions, confirmed, differences, findPair, freePicks, freePicksTitle, isAnswer, isLive, livePairs,
-  movingLines, oldTableDay, pairHead, pairLabel, pairLastChecked, pairNames, pairPath, pairSlug, pickSentence, planPrice, rebuildLines, wasRemoved,
+  allPairs, changedTables, comparisonLinks, conditions, confirmed, differences, findPair, freePicks, freePicksTitle, isAnswer, isLive, livePairs,
+  movingLines, oldTableDay, pairHead, pairLabel, pairLastChecked, pairNames, pairPath, pairSlug, pickSentence, planPrice, rebuildLines, tablePrint, wasRemoved,
 } from '../src/lib/compare.js';
 import { validateApp } from '../src/lib/validate-app.js';
-import { checkAgainstTables, pairWarnings, validatePair } from '../src/lib/validate-compare.js';
+import { checkAgainstTables, pairWarnings, reviewState, validatePair } from '../src/lib/validate-compare.js';
 
 const slugs = new Set(allApps().map((a) => a.slug));
 const files = readdirSync('data/compare').filter((f) => f.endsWith('.json'));
@@ -18,10 +18,14 @@ const read = (f) => JSON.parse(readFileSync(`data/compare/${f}`, 'utf8'));
 const check = (pair, file = `${pair.a}-vs-${pair.b}.json`) => validatePair(pair, { file, slugs });
 
 const ans = (value) => ({ value, url: 'https://example.com/help', checkedOn: '2026-12-20' });
+// The plan table `sold` gives an app, and its fingerprint.
+const TIERS = [{ name: 'Pro', monthly: 5 }];
+const PRINT = tablePrint({ tiers: TIERS });
 const make = (over = {}) => ({
   a: 'clickup',
   b: 'jira',
   reviewedOn: '2026-12-22',
+  reviewedTables: { a: PRINT, b: PRINT },
   questions: Array.from({ length: 7 }, (_, i) => ({ question: `Question ${i + 1}?`, a: ans(`yes ${i}`), b: ans(`no ${i}`) })),
   chooseA: [{ condition: 'you want one', questions: [1] }],
   chooseB: [{ condition: 'you want the other', questions: [2] }],
@@ -29,7 +33,7 @@ const make = (over = {}) => ({
   moving: { aToB: ans('Import from a CSV file'), bToA: null },
   ...over,
 });
-const sold = (slug, tiersCheckedOn = '2026-12-10', over = {}) => ({ slug, name: slug, pricing: { tiers: [{ name: 'Pro', monthly: 5 }], tiersCheckedOn }, ...over });
+const sold = (slug, tiersCheckedOn = '2026-12-10', over = {}) => ({ slug, name: slug, pricing: { tiers: TIERS, tiersCheckedOn }, ...over });
 
 test('every pair file is valid and each pair is there once', () => {
   assert.ok(files.length > 0);
@@ -61,6 +65,10 @@ test('validator: the made-up pair passes, planted mistakes do not', () => {
     'no conditions': { chooseB: [] },
     'empty limit': { limits: { a: [null], b: [] } },
     'review without a day': { reviewedOn: true },
+    'review without the tables': { reviewedTables: undefined },
+    'tables without a review': { reviewedOn: undefined, chooseA: [], chooseB: [] },
+    'a made-up fingerprint': { reviewedTables: { a: PRINT, b: 'x' } },
+    'live without a day': { liveSince: true },
     'removed without a day': { removedOn: 'yes' },
     'condition on an answer the vendor does not state': { questions: q({ b: { notStated: true, url: 'https://example.com', checkedOn: '2026-12-20' } }) },
     'condition on equal answers': { questions: q({ difference: false }) },
@@ -75,7 +83,7 @@ test('validator: the made-up pair passes, planted mistakes do not', () => {
   const silent = { notStated: true, url: 'https://example.com', checkedOn: '2026-12-20' };
   assert.deepEqual(check(make({ questions: q({ a: silent }), chooseA: [{ condition: 'you want one', questions: [2] }] })), []);
   // Only a pair that was not reviewed may lack conditions.
-  assert.deepEqual(check(make({ reviewedOn: undefined, chooseA: [] })), []);
+  assert.deepEqual(check(make({ reviewedOn: undefined, reviewedTables: undefined, chooseA: [] })), []);
   // "your data" is about the product, "our data" is about us.
   assert.deepEqual(check(make({ questions: q({ question: 'Can you export your data?' }) })), []);
   assert.ok(check(make({ questions: q({ a: ans('Not in our data') }) })).length > 0);
@@ -101,15 +109,61 @@ test('gate: reviewed, six differences, both plan tables recent, both apps sold',
   for (const p of allPairs()) {
     assert.equal(isLive({ ...p, reviewedOn: undefined }, { app: fresh }), false, pairSlug(p));
     // The day is set only on a pair that passes everything else.
-    if (p.reviewedOn && !p.removedOn) assert.equal(isLive(p, { app: fresh }), true, pairSlug(p));
+    if (p.reviewedOn && !p.removedOn) assert.equal(isLive({ ...p, liveSince: '2026-12-22' }, { app: fresh }), true, pairSlug(p));
   }
-  const tiers = [{ name: 'Pro', monthly: 5 }];
+  const tiers = TIERS;
   assert.equal(isLive(pair, { app: apps({}, { pricing: { tiers, tiersCheckedOn: '2026-11-30' } }) }), false);
   assert.equal(isLive(pair, { app: apps({}, { pricing: { tiers } }) }), false);
   assert.equal(isLive(pair, { app: apps({}, { pricing: { tiers: [], tiersCheckedOn: '2026-12-10' } }) }), false);
   assert.equal(isLive(pair, { app: () => undefined }), false);
   const closed = allApps().find((a) => a.discontinued);
   assert.equal(isLive(pair, { app: apps({ discontinued: closed.discontinued }) }), false);
+});
+
+test('fingerprint of a plan table: names, prices and units, in any order', () => {
+  const rows = [{ name: 'Core', monthly: 12, annualPerMonth: 9, per: 'user', limits: 'x', notes: null }, { name: 'Max', monthly: 120, annualPerMonth: 100, per: 'user' }];
+  const print = (tiers, over = {}) => tablePrint({ tiers, ...over });
+  const base = print(rows);
+  assert.match(base, /^[0-9a-f]{12}$/);
+  assert.equal(print([rows[1], { ...rows[0], limits: 'y', notes: 'z' }], { tiersCheckedOn: '2027-01-01' }), base);
+  for (const [name, tiers, over] of [
+    ['a new plan', [...rows, { name: 'Lite', monthly: 5 }]],
+    ['a plan less', [rows[0]]],
+    ['a new name', [{ ...rows[0], name: 'Unlimited' }, rows[1]]],
+    ['a new price', [{ ...rows[0], monthly: 13 }, rows[1]]],
+    ['a new yearly price', [{ ...rows[0], annualPerMonth: null }, rows[1]]],
+    ['a price paid once', [{ ...rows[0], once: 99 }, rows[1]]],
+    ['another unit', [{ ...rows[0], per: 'workspace' }, rows[1]]],
+    ['its own unit', [{ ...rows[0], unit: 'builder' }, rows[1]]],
+    ['the vendor\'s own price', [{ ...rows[0], vendorPrice: { monthly: 11 } }, rows[1]]],
+    ['another currency', rows, { convertedFrom: 'EUR' }],
+  ]) assert.notEqual(print(tiers, over), base, name);
+});
+
+test('a plan table that changed: a new page stays off, a live one stays up, and both ask for a new look', () => {
+  const now = new Date('2026-12-23T12:00:00Z');
+  const apps = (b) => (s) => (s === 'clickup' ? sold(s) : sold(s, '2026-12-20', b ? { pricing: { tiers: b, tiersCheckedOn: '2026-12-20' } } : {}));
+  const newPrice = apps([{ name: 'Pro', monthly: 6 }]);
+  const online = make({ liveSince: '2026-12-22' });
+  assert.deepEqual(changedTables(make(), apps()), []);
+  assert.deepEqual(changedTables(make(), newPrice), ['jira']);
+  assert.equal(isLive(make(), { app: newPrice }), false);
+  assert.equal(isLive(online, { app: newPrice }), true);
+  assert.equal(isLive({ ...online, removedOn: '2026-12-23' }, { app: newPrice }), false);
+  assert.deepEqual(reviewState(online, apps(), now).warnings, []);
+  assert.match(reviewState(make(), apps(), now).warnings.join(), /has no liveSince/);
+  assert.match(reviewState(make(), newPrice, now).warnings[0], /plan table of jira is not the one reviewed on 2026-12-22 \(the page is off\)/);
+  assert.match(reviewState(online, newPrice, now).warnings[0], /the page stays up/);
+  // The text names a price: wrong at the review it fails, after a change it only warns.
+  const priced = { ...online, questions: [{ ...online.questions[0], b: ans('Pro, $5 a month') }, ...online.questions.slice(1)] };
+  assert.deepEqual(reviewState(priced, apps(), now).problems, []);
+  const later = reviewState(priced, newPrice, now);
+  assert.deepEqual(later.problems, []);
+  assert.match(later.warnings[1], /names \$5/);
+  const wrong = { ...online, questions: [{ ...online.questions[0], b: ans('Pro, $7 a month') }, ...online.questions.slice(1)] };
+  assert.equal(reviewState(wrong, apps(), now).problems.length, 1);
+  // The page says when it was compared and whose plans changed.
+  assert.match(readFileSync('src/pages/compare/[pair].astro', 'utf8'), /Compared on \{pair\.reviewedOn\}\. The plans of \{changed/);
 });
 
 test('one address per pair: the other order is found as reversed, a pair off the gate not at all', () => {

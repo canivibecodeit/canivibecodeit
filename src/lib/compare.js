@@ -3,6 +3,7 @@
    its source and the day it was checked) and data/apps (plans, verdicts, free
    picks). Every sentence is a fixed pattern; nothing is written per page and
    no side is ever named the winner. */
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { altSearchName } from './alt-page.js';
@@ -40,10 +41,29 @@ export const differences = (pair) => confirmed(pair).filter((q) => q.difference 
 const onSale = (app) => app && !isGone(app) && !isClosedToNew(app) && !isRepurposed(app);
 const freshPlans = (app, since) => app.pricing?.tiers?.length > 0 && app.pricing.tiersCheckedOn >= since;
 
-/* The gate: somebody compared the pair's text with both current plan tables
-   and wrote the day down (`reviewedOn`), both apps are still sold, enough
-   questions are confirmed for both with different answers, each side has a
-   reason to pick it, and both plan tables are recent. No page switches itself
+/* A short fingerprint of what a reader sees of a plan table: the plans' names,
+   prices and units, in any order. Limits and notes do not count. */
+const prints = new WeakMap();
+export function tablePrint(pricing) {
+  if (!pricing) return null;
+  if (!prints.has(pricing)) {
+    const price = (v) => [v?.monthly ?? null, v?.annualPerMonth ?? null];
+    const rows = (pricing.tiers ?? []).map((t) => JSON.stringify([t.name, ...price(t), t.once ?? null, ...price(t.vendorPrice), t.per ?? null, t.unit ?? null])).sort();
+    prints.set(pricing, createHash('sha256').update(JSON.stringify([pricing.convertedFrom ?? 'USD', rows])).digest('hex').slice(0, 12));
+  }
+  return prints.get(pricing);
+}
+
+// The apps of a pair whose plan table is another one than at the review.
+export const changedTables = (pair, app = getApp) =>
+  ['a', 'b'].filter((s) => tablePrint(app(pair[s])?.pricing) !== pair.reviewedTables?.[s]).map((s) => pair[s]);
+
+/* The gate: somebody compared the pair's text with both plan tables and wrote
+   down the day (`reviewedOn`) and the tables (`reviewedTables`), both apps are
+   still sold, enough questions are confirmed for both with different answers,
+   each side has a reason to pick it, and both plan tables are recent. A new
+   page also needs today's tables to be the reviewed ones; one that was live
+   (`liveSince`) stays up when they change and says so. No page switches itself
    on by date. A pair that fails has no page, no link and no sitemap entry. */
 export function isLive(pair, { since = PLAN_TABLES_SINCE, app = getApp } = {}) {
   const both = [app(pair.a), app(pair.b)];
@@ -54,7 +74,8 @@ export function isLive(pair, { since = PLAN_TABLES_SINCE, app = getApp } = {}) {
     differences(pair).length >= MIN_DIFFERENCES &&
     pair.chooseA.length > 0 &&
     pair.chooseB.length > 0 &&
-    both.every((a) => freshPlans(a, since))
+    both.every((a) => freshPlans(a, since)) &&
+    (Boolean(pair.liveSince) || changedTables(pair, app).length === 0)
   );
 }
 

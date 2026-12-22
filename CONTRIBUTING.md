@@ -276,10 +276,16 @@ this from the pair file:
   `questions` it rests on (counted from 1), the one that concerns most buyers first.
   Each question must be confirmed for both apps, with different answers. Never a winner.
 - `limits` and `moving` — answers of the same shape.
-- `reviewedOn` — the day somebody compared the whole text with both current plan tables.
-  Set it by hand, only after that. Without it there is no page.
+- `reviewedOn` and `reviewedTables` — the day somebody compared the whole text with both
+  current plan tables, and the fingerprints of those tables (plan names, prices, units).
+  Read the pair first, then run `node scripts/compare-review.mjs sign <a>-vs-<b>`, which
+  writes both. Without them there is no page.
+- `liveSince` — the day the page went online. After a deploy, run
+  `node scripts/compare-review.mjs live` and commit it.
 - `removedOn` (optional) — the day a live page was taken off; its address then leads to
-  `/compare`.
+  `/compare`. Set it on every live page that goes off, also when that has another reason
+  (an app closes, an answer is withdrawn and fewer than 6 differences are left): without
+  it the address answers 404.
 - `names` (optional) — the short name, where the app's own is longer.
 - `outsideTable` (optional, on an answer) — prices or plan names in it that are no plan
   prices, such as a fee: `["$0.50"]`.
@@ -292,8 +298,11 @@ prices. A vendor that sells in another currency (`convertedFrom` in the app file
 those, and no condition names a price.
 
 A page exists only when `reviewedOn` is set, both apps are sold, at least 6 questions are
-confirmed for both with different answers, and both plan tables were checked since
-1 December 2026 (`src/lib/compare.js`).
+confirmed for both with different answers, both plan tables were checked since
+1 December 2026, and they are the ones in `reviewedTables` (`src/lib/compare.js`). When a
+plan table changes later, a page with `liveSince` stays up and says when it was compared
+and whose plans changed; `npm run validate` warns, and `node scripts/compare-review.mjs`
+lists the pairs that need a new look.
 
 ## House rules
 

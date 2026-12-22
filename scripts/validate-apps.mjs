@@ -5,8 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { validateApp, validateDirectory } from '../src/lib/validate-app.js';
-import { PLAN_TABLES_SINCE } from '../src/lib/compare.js';
-import { checkAgainstTables, pairWarnings, validatePair } from '../src/lib/validate-compare.js';
+import { reviewState, validatePair } from '../src/lib/validate-compare.js';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const dir = process.env.APPS_DIR || path.join(root, 'data/apps');
@@ -44,14 +43,10 @@ for (const file of pairFiles) {
   try {
     const pair = JSON.parse(readFileSync(path.join(compareDir, file), 'utf8'));
     const found = validatePair(pair, { file, slugs });
-    if (!found.length && pair.reviewedOn && !pair.removedOn) {
-      const pricing = [pair.a, pair.b].map((s) => apps.find((a) => a.slug === s).pricing ?? {});
-      const days = pricing.map((p) => p.tiersCheckedOn ?? '').sort();
-      // With an older table the page is off, and its text belongs to the next one.
-      if (days[0] >= PLAN_TABLES_SINCE) {
-        found.push(...checkAgainstTables(pair, { a: pricing[0], b: pricing[1] }));
-        pairWarnings(pair, days[0]).forEach((w) => warnings.push(`compare/${file}: ${w}`));
-      } else warnings.push(`compare/${file}: reviewed, but the page is off until both plan tables are checked again`);
+    if (!found.length) {
+      const state = reviewState(pair, (slug) => apps.find((a) => a.slug === slug));
+      found.push(...state.problems);
+      state.warnings.forEach((w) => warnings.push(`compare/${file}: ${w}`));
     }
     found.forEach((p) => problems.push(`compare/${file}: ${p}`));
   } catch (err) {

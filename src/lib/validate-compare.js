@@ -1,7 +1,7 @@
 /* Shape rules for data/compare/<a>-vs-<b>.json (CONTRIBUTING.md, "Comparison
    pages"). Unknown keys are refused, so research notes and vendor quotes never
    end up in a public file. */
-import { daysSince, isAnswer, WARN_TABLE_DAYS } from './compare.js';
+import { changedTables, daysSince, isAnswer, isLive, WARN_TABLE_DAYS } from './compare.js';
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.trim() === v && v.length > 0;
@@ -13,7 +13,7 @@ const CHECKER_WORDS = /could not be read|not readable|pages? read\b|read today|r
 // A page that does not mention something has not said "no".
 const NOT_LISTED = /\b(?:no|not) [\w -]{0,30}\b(?:listed|stated|shown|printed|given|named)\b/i;
 
-const TOP = ['a', 'b', 'names', 'reviewedOn', 'removedOn', 'questions', 'chooseA', 'chooseB', 'limits', 'moving'];
+const TOP = ['a', 'b', 'names', 'reviewedOn', 'reviewedTables', 'liveSince', 'removedOn', 'questions', 'chooseA', 'chooseB', 'limits', 'moving'];
 
 export function validatePair(pair, { file, slugs }) {
   const problems = [];
@@ -53,7 +53,10 @@ export function validatePair(pair, { file, slugs }) {
       Object.entries(pair.names).forEach(([k, v]) => text(v, `names.${k}`));
     }
   }
-  for (const k of ['reviewedOn', 'removedOn']) if (pair[k] !== undefined && !isDay(pair[k])) bad(`${k} must be "YYYY-MM-DD"`);
+  for (const k of ['reviewedOn', 'liveSince', 'removedOn']) if (pair[k] !== undefined && !isDay(pair[k])) bad(`${k} must be "YYYY-MM-DD"`);
+  const prints = pair.reviewedTables;
+  if ((pair.reviewedOn === undefined) !== (prints === undefined)) bad('reviewedOn and reviewedTables go together: node scripts/compare-review.mjs sign <pair>');
+  if (prints !== undefined && !(isObj(prints) && Object.keys(prints).join() === 'a,b' && Object.values(prints).every((v) => /^[0-9a-f]{12}$/.test(v)))) bad('reviewedTables holds the two fingerprints a and b, as the script writes them');
 
   if (!Array.isArray(pair.questions) || !pair.questions.length) return [...problems, 'questions must be a non-empty array'];
   pair.questions.forEach((q, i) => {
@@ -179,4 +182,25 @@ export function pairWarnings(pair, day, now = new Date()) {
   if (!day) return ['has no check date on a plan table, so the page is off'];
   const age = daysSince(day, now);
   return age > WARN_TABLE_DAYS ? [`its older plan table was checked ${age} days ago (${day})`] : [];
+}
+
+/* A reviewed pair against the two apps as they are now. Problems fail the
+   check. When a plan table is another one than at the review, the pair needs a
+   new look: that is a warning, with what no longer fits the text, so that a
+   price update never waits for a comparison page. `app` finds an app by slug. */
+export function reviewState(pair, app, now = new Date()) {
+  if (!pair.reviewedOn || pair.removedOn) return { problems: [], warnings: [] };
+  const pricing = { a: app(pair.a)?.pricing ?? {}, b: app(pair.b)?.pricing ?? {} };
+  const day = [pricing.a, pricing.b].map((p) => p.tiersCheckedOn ?? '').sort()[0];
+  const live = isLive(pair, { app });
+  const changed = changedTables(pair, app);
+  const mismatches = checkAgainstTables(pair, pricing);
+  if (changed.length) {
+    const what = `needs a new look: the plan table of ${changed.join(' and ')} is not the one reviewed on ${pair.reviewedOn}`;
+    return { problems: [], warnings: [`${what} (${live ? 'the page stays up and says so' : 'the page is off'})`, ...mismatches], changed, live };
+  }
+  const warnings = pairWarnings(pair, day, now);
+  if (!live) warnings.push('is reviewed, but the page is off (an app is no longer sold, or a plan table is too old)');
+  else if (!pair.liveSince) warnings.push('has no liveSince: once it is online, run node scripts/compare-review.mjs live');
+  return { problems: mismatches, warnings, changed, live };
 }
