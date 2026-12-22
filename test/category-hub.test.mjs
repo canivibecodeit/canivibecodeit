@@ -1,15 +1,17 @@
 /* Category pages that lead with free picks (lib/category-hub.js), the folded
    and the unlisted categories. Run: npm test */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { allApps, appsByCategory, CATEGORIES, categoriesInUse, getApp, productSlug } from '../src/lib/apps.js';
+import { allApps, appsByCategory, CATEGORIES, categoriesInUse, formatLicense, getApp, productSlug, runsText } from '../src/lib/apps.js';
 import {
   allHubs, buildHub, categoryHub, checkedRange, factCount, freePlanText, FREE_PLANS_SINCE, GATE, hubProblems, hubSummary,
   hubText, hubTitle, isUnlistedCategory, LEFT_OUT_MAX, looseProducts, readerText, SMALL_CATEGORIES, staleParts,
 } from '../src/lib/category-hub.js';
 import { HUB_GROUPS } from '../src/lib/category-hub-groups.js';
 import { PATH_REDIRECTS } from '../src/lib/path-redirects.js';
+import { validateApp } from '../src/lib/validate-app.js';
 
 const DAY = 86_400_000;
 // The newest check in the data: the rules are tested as of that day, so the
@@ -63,7 +65,7 @@ test('counts in the title and the summary are the picks and apps shown', () => {
     assert.ok(s.picks.startsWith(`${picks.length} free picks, ${picks.filter((p) => p.openSource).length} of them marked open source`), h.cat);
     assert.equal(s.paid, `all ${sold.length} paid apps`);
     const yes = sold.filter((a) => a.verdict === 'yes').length;
-    assert.ok(s.rebuild.includes(yes ? `, ${yes} with a YES verdict` : ', none of them with a YES verdict'), h.cat);
+    assert.ok(s.rebuild.includes(yes ? `. ${yes} of them ${yes === 1 ? 'is' : 'are'} a YES on this site: ` : '. None of them is a YES'), h.cat);
     assert.equal(h.rebuild.length, yes);
   }
 });
@@ -87,18 +89,71 @@ test('time alone never changes a title, an H1 or the picks', () => {
     assert.deepEqual(hubSummary(later), hubSummary(h));
     assert.deepEqual(later.sections, h.sections, h.cat);
     assert.deepEqual(hubProblems(later, allHubs({ now: now + 1000 * DAY })), [], h.cat);
-    // free plans and prices do go with age
+    // left-out reasons, free plans and prices do go with age
+    assert.deepEqual(later.leftOut, []);
     assert.deepEqual(later.freePlans, []);
     assert.ok(later.rebuild.every((r) => !r.price || r.price === 'varies'), h.cat);
   }
 });
 
 test('what is due for a new check is listed', () => {
-  for (const h of hubs) assert.deepEqual(staleParts(h, undefined, now).picks, [], `${h.cat}: picks are fresh when they are listed`);
+  // a fixed day: with the newest check as "today" this would start failing once
+  // one pick is read again more than factsMaxDays after another
+  const day = Date.parse('2026-12-22T12:00:00Z');
+  for (const h of allHubs({ now: day })) assert.deepEqual(staleParts(h, undefined, day).picks, [], h.cat);
   const a = hubs.find((h) => h.cat === 'analytics');
   const late = staleParts(a, undefined, now + 1000 * DAY);
   assert.equal(late.picks.length, a.picks.length);
   assert.deepEqual(late.freePlans.sort(), a.freePlans.map((r) => r.name).sort());
+  const f = hubs.find((h) => h.cat === 'forms');
+  const old = buildHub('forms', { now: now + 1000 * DAY });
+  assert.deepEqual(staleParts(old, undefined, now + 1000 * DAY).leftOut, f.leftOut.map((r) => r.name));
+});
+
+test('the check script fails once a pick is overdue, not before', () => {
+  const run = (day) => spawnSync(process.execPath, ['scripts/category-hubs.mjs', day], { encoding: 'utf8' });
+  const oldest = hubs.flatMap((h) => h.picks.map((p) => p.checkedOn)).sort()[0];
+  const plus = (n) => new Date(Date.parse(oldest) + n * DAY).toISOString().slice(0, 10);
+  const due = run(plus(GATE.factsMaxDays + 1));
+  assert.equal(due.status, 1);
+  assert.match(due.stdout, /WARNING .*picks to check again/);
+  if (plus(GATE.factsMaxDays) >= newest) assert.equal(run(plus(GATE.factsMaxDays)).status, 0);
+});
+
+test('"their cloud" says what it costs, and a free plan shows its limits', () => {
+  assert.equal(runsText({ runs: 'both', hosted: 'free' }), 'your machine or their cloud');
+  assert.equal(runsText({ runs: 'both', hosted: 'paid' }), 'your machine or their cloud (paid)');
+  assert.equal(runsText({ runs: 'both', hosted: 'trial' }), 'your machine or their cloud (trial only)');
+  assert.equal(runsText({ runs: 'both', hosted: 'none' }), 'your machine or your server');
+  assert.equal(runsText({ runs: 'self-hosted' }), 'your server');
+  const picks = hubs.flatMap((h) => h.picks);
+  const pick = (name) => picks.find((p) => p.name === name);
+  assert.equal(pick('Rybbit').runs, 'your machine or their cloud (trial only)');
+  assert.equal(pick('Keila').runs, 'your machine or their cloud (paid)');
+  assert.match(pick('Umami').freePlan, /100,000 events a month/);
+  assert.equal(pick('YouCanBookMe Free').ownFreePlan, true);
+  assert.equal(pick('Umami').ownFreePlan, false);
+  for (const p of picks) assert.ok(!p.freePlan || /their cloud$/.test(p.runs), p.name);
+
+  // an entry that runs in their cloud without a known price is not a pick
+  const apps = allApps().map((a) => (a.slug !== 'plausible' ? a : {
+    ...a, alternatives: a.alternatives.map(({ facts, ...x }) => (x.name === 'Umami' ? { ...x, facts: { ...facts, hosted: undefined } } : { ...x, ...(facts && { facts }) })),
+  }));
+  assert.ok(!buildHub('analytics', { now, apps }).picks.some((p) => p.name === 'Umami'));
+
+  const app = getApp('plausible');
+  const withFacts = (extra) => validateApp({ ...app, alternatives: app.alternatives.map((a) => (a.name === 'Umami' ? { ...a, facts: { ...a.facts, ...extra } } : a)) });
+  assert.deepEqual(withFacts({}), validateApp(app));
+  assert.ok(withFacts({ hosted: 'maybe' }).some((p) => p.includes('hosted must be')));
+  assert.ok(withFacts({ hosted: 'trial' }).some((p) => p.includes('freePlan needs hosted "free"')));
+  assert.ok(withFacts({ runs: 'self-hosted' }).some((p) => p.includes('hosted needs runs')));
+});
+
+test('a left-out tool is listed only with the day its reason was read', () => {
+  const apps = allApps().map((a) => (a.slug !== 'typeform' ? a : { ...a, rejectedAlternatives: a.rejectedAlternatives.map(({ checkedOn, ...r }) => r) }));
+  assert.ok(hubs.find((h) => h.cat === 'forms').leftOut.some((r) => r.name === 'OhMyForm'));
+  assert.ok(!buildHub('forms', { now, apps }).leftOut.some((r) => r.name === 'OhMyForm'));
+  for (const h of hubs) assert.equal(h.leftOut.length > 0, h.leftOutChecked !== null, h.cat);
 });
 
 test('a pick without a real check date is left out, and a hub without enough picks fails', () => {
@@ -173,4 +228,10 @@ test('free tools without a link from an alternatives page are linked from their 
   assert.equal(new Set(loose).size, loose.length);
   for (const s of ['moodiary', 'matomo', 'inkscape', 'peergos', 'presenton', 'f5bot']) assert.ok(loose.includes(s), s);
   assert.ok(!loose.includes('umami'));
+});
+
+test('a licence in several parts reads clean', () => {
+  assert.equal(formatLicense('AGPL-3.0-or-later OR GPL-3.0-or-later'), 'AGPL-3.0+ OR GPL-3.0+');
+  assert.equal(formatLicense('AGPL-3.0-or-later; Joplin Server for personal use only'), 'AGPL-3.0+; Joplin Server for personal use only');
+  assert.equal(formatLicense('AGPL-3.0-only'), 'AGPL-3.0');
 });

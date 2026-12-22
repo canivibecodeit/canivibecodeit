@@ -460,6 +460,13 @@ export const FACT_RUNS_LABELS = {
   both: 'your machine or their cloud',
   'self-hosted': 'your server',
 };
+// The same, with what the vendor's own hosting costs (facts.hosted): "their
+// cloud" alone means the hosted plan is free.
+const HOSTED_NOTES = { paid: ' (paid)', trial: ' (trial only)' };
+export function runsText({ runs, hosted }) {
+  if (runs === 'both' && hosted === 'none') return 'your machine or your server';
+  return FACT_RUNS_LABELS[runs] + (HOSTED_NOTES[hosted] ?? '');
+}
 
 // SPDX ids stay as-is; the LicenseRef- and -only/-or-later plumbing is noise
 // to a reader deciding whether the thing is actually open.
@@ -468,8 +475,8 @@ export function formatLicense(license) {
   if (license === 'proprietary-free') return 'proprietary, free';
   return license
     .replace(/^LicenseRef-/, '')
-    .replace(/-only$/, '')
-    .replace(/-or-later$/, '+')
+    .replace(/-only\b/g, '')
+    .replace(/-or-later\b/g, '+')
     .replace(/(?<=[a-zA-Z])-(?=[A-Za-z][a-z])/g, ' ');
 }
 

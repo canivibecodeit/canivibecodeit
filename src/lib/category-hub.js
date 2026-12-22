@@ -3,19 +3,19 @@
    pattern filled from fields. A hub is shown only while it passes hubProblems()
    below; otherwise the category keeps its plain list of paid apps.
    Time alone never changes a hub's title, H1 or picks: picks keep showing the
-   day they were checked, however long ago. What does go with age is the free
-   plans section and the prices, which are wrong sooner. staleParts() lists what
+   day they were checked, however long ago. What does go with age is the left-out
+   section, the free plans section and the prices, which are wrong sooner. staleParts() lists what
    is due for a new check (scripts/category-hubs.mjs prints it). */
 import {
   allApps,
   ALTERNATIVES_PAGE_MIN,
   CATEGORIES,
-  FACT_RUNS_LABELS,
   formatLicense,
   formatUsd,
   productPageLink,
   productSlug,
   productsWithPage,
+  runsText,
 } from './apps.js';
 import { HUB_GROUPS } from './category-hub-groups.js';
 import { newestDay } from './freshness.js';
@@ -25,7 +25,7 @@ export const GATE = {
   minPicks: 5,
   minFacts: 5,
   factsMaxDays: 180, // licences and set-up facts: older ones are due for a check
-  priceMaxDays: 120, // prices and free plans: older ones are not shown
+  priceMaxDays: 120, // prices, free plans and left-out reasons: older ones are not shown
   minOwnWords: 150, // six-word runs no other hub has
   maxSimilarity: 0.6, // shared part of the runs of two hubs
   minLinkingPages: 3,
@@ -94,6 +94,8 @@ function makePick([name, vs], cat, bySlug, altPages, now) {
   if (!['license', 'runs', 'install', 'gapVsPaid'].every((k) => f[k] != null)) return null;
   if (factCount(f) < GATE.minFacts || !(f.sources ?? []).length) return null;
   if (daysOld(f.checkedOn, now) === Infinity) return null; // no real check date
+  // "their cloud" is only printed when it is known what the hosted plan costs
+  if (['cloud', 'both'].includes(f.runs) && !f.hosted) return null;
   if (![f.install, f.gapVsPaid].every(readerText)) return null;
   const page = productPageLink(alt.name, alt.url);
   return {
@@ -105,8 +107,10 @@ function makePick([name, vs], cat, bySlug, altPages, now) {
     source: alt.repo ?? f.sources.find((u) => u !== alt.url) ?? alt.url,
     isRepo: alt.repo != null,
     openSource: alt.type === 'open-source',
+    ownFreePlan: f.ownFreePlan === true,
     license: formatLicense(f.license),
-    runs: FACT_RUNS_LABELS[f.runs],
+    runs: runsText(f),
+    freePlan: f.freePlan ?? null,
     install: f.install,
     gap: f.gapVsPaid,
     vs: paidLink(app, altPages),
@@ -116,15 +120,15 @@ function makePick([name, vs], cat, bySlug, altPages, now) {
 
 /* ---------- the other sections ---------- */
 
-/* Free tools an entry looked at and turned down, with its reason. A tool the
-   page picks is not listed. The reasons have no check date of their own, so the
-   section shows none. */
-function leftOutRow([name, vs], cat, bySlug, altPages, picked) {
+/* Free tools an entry looked at and turned down, with its reason. Listed only
+   while the reason itself was read recently (its own `checkedOn`), and never
+   next to a pick of the same tool. */
+function leftOutRow([name, vs], cat, bySlug, altPages, picked, now) {
   const app = bySlug.get(vs);
   const r = (app?.rejectedAlternatives ?? []).find((x) => x.name === name);
   if (!r || app.category !== cat || !onSale(app) || !readerText(r.desc)) return null;
-  if (picked.has(productSlug(r.name, r.url))) return null;
-  return { name: r.name, reason: r.desc, vs: paidLink(app, altPages) };
+  if (picked.has(productSlug(r.name, r.url)) || daysOld(r.checkedOn, now) === Infinity) return null;
+  return { name: r.name, reason: r.desc, vs: paidLink(app, altPages), checkedOn: r.checkedOn };
 }
 
 const NO_FREE_PLAN = /^no\b|\bno (?:[a-z-]+ ){0,2}free (?:tier|plan)\b|^\$0(?!;)|\$0 base plan|\btakes \d/i;
@@ -190,14 +194,15 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     .filter((g) => g.picks.length);
   const picks = sections.flatMap((g) => g.picks);
 
-  const leftOut = (def.leftOut ?? [])
+  const allLeftOut = (def.leftOut ?? [])
     .map((ref) => {
-      const row = leftOutRow(ref, cat, bySlug, altPages, seen);
+      const row = leftOutRow(ref, cat, bySlug, altPages, seen, now);
       if (!row) missing.push(ref);
       return row;
     })
     .filter(Boolean)
     .slice(0, LEFT_OUT_MAX);
+  const leftOut = allLeftOut.filter((r) => daysOld(r.checkedOn, now) <= GATE.priceMaxDays);
   const freePlans = paid
     .map((a) => ({ slug: a.slug, name: shortName(a), text: freePlanText(a, now), checkedOn: a.pricing?.tiersCheckedOn }))
     .filter((r) => r.text)
@@ -214,6 +219,8 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     sections,
     picks,
     leftOut,
+    leftOutChecked: checkedRange(leftOut.map((r) => r.checkedOn)),
+    leftOutOld: allLeftOut.filter((r) => !leftOut.includes(r)).map((r) => r.name),
     freePlans,
     freePlansChecked: checkedRange(freePlans.map((r) => r.checkedOn)),
     rebuild,
@@ -235,6 +242,7 @@ export function staleParts(hub, apps = allApps(), now = Date.now()) {
   const oldPrices = paid.filter((a) => a.verdict === 'yes' && a.priceMonthly != null && daysOld(a.pricing?.checkedOn, now) > GATE.priceMaxDays);
   return {
     picks: hub.picks.filter((p) => daysOld(p.checkedOn, now) > GATE.factsMaxDays).map((p) => p.name),
+    leftOut: hub.leftOutOld,
     freePlans: oldPlans.map(shortName),
     prices: oldPrices.map(shortName),
   };
@@ -246,8 +254,8 @@ export function hubSummary({ counts: c }) {
     picks: `${plural(c.picks, 'free pick', 'free picks')}, ${c.open} of them marked open source, each compared with a paid app, and`,
     paid: `all ${c.paid} paid apps`,
     rebuild: c.yes
-      ? `in the category, ${c.yes} with a YES verdict: an AI agent can set up a personal replacement from one prompt.`
-      : 'in the category, none of them with a YES verdict.',
+      ? `in the category. ${c.yes} of them ${c.yes === 1 ? 'is' : 'are'} a YES on this site: an AI agent can build you a personal replacement.`
+      : 'in the category. None of them is a YES on this site.',
   };
 }
 
@@ -261,7 +269,7 @@ export function hubText(hub) {
     s.picks,
     s.paid,
     s.rebuild,
-    ...hub.sections.flatMap((g) => [g.title, ...g.picks.flatMap((p) => [p.name, p.license, p.runs, p.install, p.vs.name, p.gap])]),
+    ...hub.sections.flatMap((g) => [g.title, ...g.picks.flatMap((p) => [p.name, p.license, p.runs, p.freePlan ?? '', p.install, p.vs.name, p.gap])]),
     ...hub.leftOut.flatMap((r) => [r.name, r.vs.name, r.reason]),
     ...hub.freePlans.flatMap((r) => [r.name, r.text]),
     ...hub.rebuild.map((r) => r.name),
