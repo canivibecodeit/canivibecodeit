@@ -10,6 +10,7 @@ const ALT_TYPES = ['open-source', 'free'];
 const ALT_PLATFORMS = ['web', 'macos', 'windows', 'linux', 'ios', 'android', 'self-hosted', 'cli', 'browser-extension'];
 const ALT_SELF_HOST = ['hosted', 'one-click', 'docker', 'ops'];
 const FACT_RUNS = ['local', 'cloud', 'both', 'self-hosted'];
+const FACT_HOSTED = ['free', 'paid', 'trial', 'none'];
 const TIER_PER = ['user', 'workspace', 'flat'];
 const CONVERTED_CURRENCIES = ['EUR', 'GBP', 'AUD', 'SGD', 'IDR', 'RON'];
 
@@ -330,6 +331,13 @@ export function validateApp(app) {
           for (const k of ['install', 'engines', 'dataFormat', 'gapVsPaid', 'setupBlocker']) {
             if (!strOrNull(f[k])) bad(`${fw}.${k} must be a string or null`);
           }
+          // The vendor's own hosting: what it costs, and the limits of the
+          // free plan. `ownFreePlan` marks the free plan of a paid product.
+          if (f.hosted !== undefined && !FACT_HOSTED.includes(f.hosted)) bad(`${fw}.hosted must be ${FACT_HOSTED.join(' | ')}`);
+          if (f.hosted !== undefined && !['cloud', 'both'].includes(f.runs)) bad(`${fw}.hosted needs runs cloud | both`);
+          if (f.freePlan !== undefined && !strOrNull(f.freePlan)) bad(`${fw}.freePlan must be a string or null`);
+          if (f.freePlan != null && f.hosted !== 'free') bad(`${fw}.freePlan needs hosted "free"`);
+          if (f.ownFreePlan !== undefined && f.ownFreePlan !== true) bad(`${fw}.ownFreePlan must be true or left off`);
           if (!Array.isArray(f.sources) || f.sources.length < 1 || !f.sources.every((s) => isStr(s) && /^https?:\/\//.test(s))) {
             bad(`${fw}.sources must be a non-empty array of URLs`);
           }
@@ -350,6 +358,9 @@ export function validateApp(app) {
         bad(`rejectedAlternatives[${i}] needs a name and a desc (the reason it fails)`);
       } else if (r.url !== null && !(isStr(r.url) && /^https?:\/\//.test(r.url))) {
         bad(`rejectedAlternatives[${i}].url must be an http(s) URL or null`);
+      }
+      if (r?.checkedOn !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(r.checkedOn)) {
+        bad(`rejectedAlternatives[${i}].checkedOn must be "YYYY-MM-DD"`);
       }
     });
   }

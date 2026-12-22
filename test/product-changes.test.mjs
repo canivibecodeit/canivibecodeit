@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { getApp, isClosedToNew, isGone, priceLabel, sortedAlternatives } from '../src/lib/apps.js';
+import { allApps, getApp, isClosedToNew, isGone, priceLabel, sortedAlternatives, yearlySaving } from '../src/lib/apps.js';
 import { altSearchName, keepsLegacyHead, legacyAltHead } from '../src/lib/alt-page.js';
 
 test('closed products: past price, and the check date of that price stays', () => {
@@ -105,9 +105,21 @@ test('second part of the check: closed, closing, renamed, replaced', () => {
     assert.equal(getApp(slug).name, name);
     assert.ok(getApp(slug).statusNote.text.includes(name.split(' / ')[1]), slug);
   }
-  for (const [slug, price] of [['rytr', 9], ['adal', 20], ['letterdrop', null]]) {
+  for (const [slug, price] of [['rytr', 9], ['adal', 20], ['letterdrop', null], ['writesonic', 20]]) {
     assert.equal(getApp(slug).priceMonthly, price, slug); // the product reviewed, never the new one
     assert.equal(typeof getApp(slug).productChangedOn, 'string', slug);
+  }
+});
+
+test('Pipedream: the last price of Workflows, not the price of Connect', () => {
+  const p = getApp('pipedream');
+  assert.deepEqual([p.priceMonthly, p.pricing.checkedOn, p.productChangedOn], [29, '2026-07-31', '2026-12-17']);
+  // no customer is left who pays it: every subscription is refunded
+  assert.equal(priceLabel(p), 'was $29/mo');
+  assert.ok(!p.pricing.tiers.some((t) => /connect|startup/i.test(t.name)));
+  for (const slug of ['pipedream', 'writesonic']) {
+    assert.ok(!allApps().some((a) => [...(a.competitorSlugs ?? []), ...(a.relatedSlugs ?? [])].includes(slug)), slug);
+    assert.equal(yearlySaving(getApp(slug)), null, slug);
   }
 });
 
