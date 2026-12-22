@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { altSearchName } from './alt-page.js';
 import { verdictSentence } from './app-faq.js';
-import { getApp, isClosedToNew, isGone, isRepurposed, productSlug, sortedAlternatives } from './apps.js';
+import { formatUsd, getApp, isClosedToNew, isGone, isRepurposed, productSlug, sortedAlternatives } from './apps.js';
 import { newestDay } from './freshness.js';
 
 const DATA_DIR = process.env.COMPARE_DIR || path.resolve('data/compare');
@@ -29,23 +29,46 @@ export const MIN_DIFFERENCES = 6;
 // Plan tables checked before this day are too old to put side by side.
 export const PLAN_TABLES_SINCE = '2026-12-01';
 
+// An answer read on the vendor's page. Null is "not confirmed"; `notStated` is
+// a page that was read and does not say it, which is no "no" either.
+export const isAnswer = (x) => Boolean(x) && x.notStated !== true;
+
 // Questions answered for both apps, and those of them whose answers differ.
-export const confirmed = (pair) => pair.questions.filter((q) => q.a && q.b);
+export const confirmed = (pair) => pair.questions.filter((q) => isAnswer(q.a) && isAnswer(q.b));
 export const differences = (pair) => confirmed(pair).filter((q) => q.difference !== false);
 
 const onSale = (app) => app && !isGone(app) && !isClosedToNew(app) && !isRepurposed(app);
 const freshPlans = (app, since) => app.pricing?.tiers?.length > 0 && app.pricing.tiersCheckedOn >= since;
 
-/* The gate: both apps are still sold, enough questions are confirmed for both
-   with different answers, and both plan tables are recent. A pair that fails
-   has no page, no link and no sitemap entry; it switches on when the data is
-   there. */
+/* The gate: somebody compared the pair's text with both current plan tables
+   and wrote the day down (`reviewedOn`), both apps are still sold, enough
+   questions are confirmed for both with different answers, each side has a
+   reason to pick it, and both plan tables are recent. No page switches itself
+   on by date. A pair that fails has no page, no link and no sitemap entry. */
 export function isLive(pair, { since = PLAN_TABLES_SINCE, app = getApp } = {}) {
   const both = [app(pair.a), app(pair.b)];
-  return both.every(onSale) && differences(pair).length >= MIN_DIFFERENCES && both.every((a) => freshPlans(a, since));
+  return (
+    Boolean(pair.reviewedOn) &&
+    !pair.removedOn &&
+    both.every(onSale) &&
+    differences(pair).length >= MIN_DIFFERENCES &&
+    pair.chooseA.length > 0 &&
+    pair.chooseB.length > 0 &&
+    both.every((a) => freshPlans(a, since))
+  );
 }
 
 export const livePairs = () => allPairs().filter((p) => isLive(p));
+
+/* A live page stays when its plan tables age. From this many days on it says
+   so above the prices; the validator warns before that. */
+export const OLD_TABLE_DAYS = 120;
+export const WARN_TABLE_DAYS = 90;
+export const daysSince = (day, now = new Date()) => Math.floor((now - new Date(`${day}T00:00:00Z`)) / 86400000);
+export function oldTableDay(pair, now = new Date()) {
+  const day = [pair.a, pair.b].map((s) => getApp(s).pricing.tiersCheckedOn).sort()[0];
+  return daysSince(day, now) >= OLD_TABLE_DAYS ? day : null;
+}
 
 /* ---------- addresses and names ---------- */
 
@@ -60,6 +83,10 @@ export function findPair(param, pairs = livePairs()) {
   const other = pairs.find((p) => `${p.b}-vs-${p.a}` === param);
   return other ? { pair: other, reversed: true } : null;
 }
+
+// A page that was taken off on purpose: its address leads to the list.
+export const wasRemoved = (param, pairs = allPairs()) =>
+  pairs.some((p) => p.removedOn && (pairSlug(p) === param || `${p.b}-vs-${p.a}` === param));
 
 // The short name each app is known by.
 export function pairNames(pair) {
@@ -89,28 +116,14 @@ export function pairHead(pair) {
 
 /* ---------- which should I pick ---------- */
 
-/* The conditions for one side. `open` marks a condition whose answer is not
-   confirmed for the other app: the page then says so, and never that the
-   other app lacks it. */
-export function conditions(pair, side) {
-  const other = side === 'a' ? 'b' : 'a';
-  return (side === 'a' ? pair.chooseA : pair.chooseB).map((c) => ({
-    text: c.condition,
-    open: c.questions.some((n) => !pair.questions[n - 1][other]),
-  }));
-}
-export const openRemark = (otherName) => `(not confirmed for ${otherName})`;
+/* The conditions for one side, the one that concerns most buyers first. Each
+   rests on questions confirmed for both apps (validate-compare.js). */
+export const conditions = (pair, side) => (side === 'a' ? pair.chooseA : pair.chooseB).map((c) => c.condition);
 
-/* One sentence with the first condition of each side, one that is confirmed
-   for both apps where there is one. */
+// One sentence with the first condition of each side.
 export function pickSentence(pair) {
   const names = pairNames(pair);
-  const part = (side, other) => {
-    const list = conditions(pair, side);
-    const c = list.find((x) => !x.open) ?? list[0];
-    return `${names[side]} if ${c.text}${c.open ? ` ${openRemark(names[other])}` : ''}`;
-  };
-  return `Pick ${part('a', 'b')}; pick ${part('b', 'a')}.`;
+  return `Pick ${names.a} if ${conditions(pair, 'a')[0]}; pick ${names.b} if ${conditions(pair, 'b')[0]}.`;
 }
 
 /* ---------- moving, rebuilding ---------- */
@@ -138,6 +151,32 @@ export function rebuildLines(pair) {
 
 export const PLAN_ROWS_MAX = 8;
 
+const CURRENCY_SIGN = { EUR: '€', GBP: '£' };
+const CURRENCY_NAME = { EUR: 'euros', GBP: 'British pounds' };
+
+/* A vendor that bills in another currency: the page prints the vendor's own
+   amounts (`vendorPrice` on each row of the table), never our conversion next
+   to a dollar price. Null for a vendor that sells in dollars. */
+export function ownCurrency(app) {
+  const code = app.pricing?.convertedFrom;
+  if (!code) return null;
+  return { code, sign: CURRENCY_SIGN[code] ?? `${code} `, name: CURRENCY_NAME[code] ?? code };
+}
+
+/* One cell of the plan table, in words a visitor understands. `field` is
+   'monthly' or 'annualPerMonth'. */
+export function planPrice(app, t, field) {
+  if (t.once > 0) return field === 'monthly' ? `$${formatUsd(t.once, { grouped: true })} once` : 'one payment';
+  if (t.kind === 'usage') return 'billed by use';
+  if (t[field] === 0 || (t.monthly === 0 && t[field] == null)) return 'free';
+  if (t.monthly == null && t.annualPerMonth == null) return 'price on request';
+  if (t[field] == null) return field === 'monthly' ? 'yearly only' : 'no yearly price';
+  const own = ownCurrency(app);
+  const n = own ? t.vendorPrice?.[field] : t[field];
+  if (n == null) return `in ${own.name}`;
+  return `${own?.sign ?? '$'}${formatUsd(n, { grouped: true })}${t.per === 'user' ? ' per user' : ''}`;
+}
+
 /* ---------- free picks ---------- */
 
 const PICKS_MAX = 6;
@@ -163,6 +202,14 @@ export function freePicks(pair) {
   return [...shared.map((pick) => ({ pick, standsIn: 'both' })), ...rest]
     .filter(({ pick }) => !seen.has(key(pick)) && seen.add(key(pick)))
     .slice(0, PICKS_MAX);
+}
+
+// The heading says what the list holds.
+export function freePicksTitle(pair, picks = freePicks(pair)) {
+  const names = pairNames(pair);
+  const kinds = new Set(picks.map((x) => x.standsIn));
+  if (kinds.size === 1) return kinds.has('both') ? `Free picks that can replace ${names.a} and ${names.b}` : `Free picks for ${[...kinds][0]}`;
+  return `Free picks for ${names.a} or ${names.b}`;
 }
 
 /* ---------- check dates ---------- */

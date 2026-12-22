@@ -5,25 +5,30 @@
 import Base from '../../layouts/Base.astro';
 import DigestCard from '../../components/DigestCard.astro';
 import VerdictBadge from '../../components/VerdictBadge.astro';
-import { ALTERNATIVES_PAGE_MIN, FACT_RUNS_LABELS, formatLicense, formatUsd, getApp, productPageLink, sortedAlternatives } from '../../lib/apps.js';
+import { ALTERNATIVES_PAGE_MIN, FACT_RUNS_LABELS, formatLicense, getApp, isOpenSource, pickLicense, productPageLink, sortedAlternatives } from '../../lib/apps.js';
 import {
   answersLastChecked,
   conditions,
   differences,
   findPair,
   freePicks,
+  freePicksTitle,
+  isAnswer,
   movingLines,
-  openRemark,
+  oldTableDay,
+  ownCurrency,
   pairHead,
   pairNames,
   pairPath,
   pickSentence,
   PLAN_ROWS_MAX,
+  planPrice,
   rebuildLines,
+  wasRemoved,
 } from '../../lib/compare.js';
 
 const found = findPair(Astro.params.pair);
-if (!found) return new Response(null, { status: 404 });
+if (!found) return wasRemoved(Astro.params.pair) ? Astro.redirect('/compare', 301) : new Response(null, { status: 404 });
 const { pair } = found;
 if (found.reversed) return Astro.redirect(pairPath(pair), 301);
 
@@ -31,18 +36,15 @@ const names = pairNames(pair);
 const { title, h1, description } = pairHead(pair);
 const sides = ['a', 'b'].map((side) => {
   const app = getApp(pair[side]);
-  const other = side === 'a' ? 'b' : 'a';
   return {
     side,
     app,
     name: names[side],
-    otherName: names[other],
     conditions: conditions(pair, side),
     limits: pair.limits[side],
     tiers: app.pricing.tiers.slice(0, PLAN_ROWS_MAX),
     moreTiers: Math.max(0, app.pricing.tiers.length - PLAN_ROWS_MAX),
-    // Our dollar figures for a vendor that sells in euros only are conversions.
-    euros: (pair.pricedInEuros ?? []).includes(side),
+    currency: ownCurrency(app),
     picks: sortedAlternatives(app).length,
     hasAltPage: app.alternatives.length >= ALTERNATIVES_PAGE_MIN,
   };
@@ -54,12 +56,7 @@ const moving = movingLines(pair);
 const rebuild = rebuildLines(pair);
 const picks = freePicks(pair);
 
-const PER = { user: ' per user', workspace: '' };
-const price = (t, field, euros) => {
-  if (t[field] == null) return t.monthly == null && t.annualPerMonth == null ? 'custom' : '—';
-  if (t[field] === 0) return 'free';
-  return euros ? 'in euros' : `$${formatUsd(t[field], { grouped: true })}${PER[t.per] ?? ''}`;
-};
+const oldDay = oldTableDay(pair);
 
 const pickQ = `Which should I pick, ${A.name} or ${B.name}?`;
 const moveQ = `Can I move from ${A.name} to ${B.name}, or back?`;
@@ -116,7 +113,7 @@ const answersChecked = answersLastChecked(pair);
             <h3>Pick {s.name} if</h3>
             <ul>
               {s.conditions.map((c) => (
-                <li>{c.text}{c.open && <span class="cmp-open"> {openRemark(s.otherName)}</span>}</li>
+                <li>{c}</li>
               ))}
             </ul>
           </div>
@@ -126,7 +123,7 @@ const answersChecked = answersLastChecked(pair);
 
     <section class="cmp-sec">
       <h2>{n} differences between {A.name} and {B.name}</h2>
-      <p class="cmp-note">Every answer links to the page it was read on. An answer we could not confirm says so. Questions with such an answer, or with the same answer for both, are not counted.</p>
+      <p class="cmp-note">Every answer links to the page it was read on. Where we could not confirm an answer, or the vendor does not state it, the table says so. Those questions, and questions with the same answer for both, are not counted.</p>
       <div class="cmp-scroll">
         <table class="alt-table cmp-table">
           <thead>
@@ -138,8 +135,10 @@ const answersChecked = answersLastChecked(pair);
                 <th scope="row">{q.question}</th>
                 {[[A, q.a], [B, q.b]].map(([s, x]) => (
                   <td data-app={s.name}>
-                    {x ? (
+                    {isAnswer(x) ? (
                       <>{x.value} <a class="cmp-src" href={x.url} rel="nofollow noopener" target="_blank" aria-label={`source for ${s.name}`}>source ↗</a></>
+                    ) : x ? (
+                      <><span class="cmp-open">not stated by the vendor</span> <a class="cmp-src" href={x.url} rel="nofollow noopener" target="_blank" aria-label={`page read for ${s.name}`}>page ↗</a></>
                     ) : (
                       <span class="cmp-open">not confirmed</span>
                     )}
@@ -154,6 +153,7 @@ const answersChecked = answersLastChecked(pair);
 
     <section class="cmp-sec">
       <h2>What {A.name} and {B.name} cost</h2>
+      {oldDay && <p class="cmp-note">Prices last checked on {oldDay}. They may have changed since.</p>}
       <div class="cmp-two">
         {sides.map((s) => (
           <div>
@@ -166,14 +166,14 @@ const answersChecked = answersLastChecked(pair);
                 {s.tiers.map((t) => (
                   <tr>
                     <td class="cmp-plan">{t.name}</td>
-                    <td>{price(t, 'monthly', s.euros)}</td>
-                    <td>{price(t, 'annualPerMonth', s.euros)}</td>
+                    <td>{planPrice(s.app, t, 'monthly')}</td>
+                    <td>{planPrice(s.app, t, 'annualPerMonth')}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <p class="cmp-note">
-              {s.euros && `${s.name} publishes its prices in euros only. `}checked {s.app.pricing.tiersCheckedOn} · {s.app.pricing.tiersSources?.[0] && <><a href={s.app.pricing.tiersSources[0]} rel="nofollow noopener" target="_blank">source ↗</a> · </>}<a href={`/${s.app.slug}`}>{s.moreTiers > 0 ? `${s.moreTiers} more plans and what they include` : 'what each plan includes'} →</a>
+              {s.currency && `${s.name} sells in ${s.currency.name}; these are its own prices. `}checked {s.app.pricing.tiersCheckedOn} · {s.app.pricing.tiersSources?.[0] && <><a href={s.app.pricing.tiersSources[0]} rel="nofollow noopener" target="_blank">source ↗</a> · </>}<a href={`/${s.app.slug}`}>{s.moreTiers > 0 ? `${s.moreTiers} more plans and what they include` : 'what each plan includes'} →</a>
             </p>
           </div>
         ))}
@@ -219,7 +219,7 @@ const answersChecked = answersLastChecked(pair);
 
     {picks.length > 0 && (
       <section class="cmp-sec">
-        <h2>Free picks that can stand in for either</h2>
+        <h2>{freePicksTitle(pair, picks)}</h2>
         <div class="cmp-scroll">
           <table class="alt-table">
             <thead>
@@ -231,9 +231,9 @@ const answersChecked = answersLastChecked(pair);
                 return (
                   <tr>
                     <td>{page ? <a href={`/alternative/${page.slug}`}>{p.name}</a> : <a href={p.url} rel="noopener" target="_blank">{p.name}</a>}</td>
-                    <td>{standsIn}</td>
-                    <td>{p.facts?.license ? formatLicense(p.facts.license) : p.type === 'open-source' ? 'open source' : 'free'}</td>
-                    <td>{FACT_RUNS_LABELS[p.facts?.runs] ?? '—'}</td>
+                    <td>{standsIn === 'both' ? `${A.name} and ${B.name}` : standsIn}</td>
+                    <td>{pickLicense(p) ? formatLicense(pickLicense(p)) : isOpenSource(p) ? 'open source' : 'free'}</td>
+                    <td>{FACT_RUNS_LABELS[p.facts?.runs] ?? 'not checked'}</td>
                   </tr>
                 );
               })}

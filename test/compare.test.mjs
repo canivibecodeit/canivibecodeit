@@ -6,10 +6,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, getApp } from '../src/lib/apps.js';
 import {
-  allPairs, comparisonLinks, conditions, confirmed, differences, findPair, freePicks, isLive, livePairs,
-  movingLines, pairHead, pairLabel, pairLastChecked, pairNames, pairPath, pairSlug, pickSentence, rebuildLines,
+  allPairs, comparisonLinks, conditions, confirmed, differences, findPair, freePicks, freePicksTitle, isAnswer, isLive, livePairs,
+  movingLines, oldTableDay, pairHead, pairLabel, pairLastChecked, pairNames, pairPath, pairSlug, pickSentence, planPrice, rebuildLines, wasRemoved,
 } from '../src/lib/compare.js';
-import { validatePair } from '../src/lib/validate-compare.js';
+import { validateApp } from '../src/lib/validate-app.js';
+import { checkAgainstTables, pairWarnings, validatePair } from '../src/lib/validate-compare.js';
 
 const slugs = new Set(allApps().map((a) => a.slug));
 const files = readdirSync('data/compare').filter((f) => f.endsWith('.json'));
@@ -20,6 +21,7 @@ const ans = (value) => ({ value, url: 'https://example.com/help', checkedOn: '20
 const make = (over = {}) => ({
   a: 'clickup',
   b: 'jira',
+  reviewedOn: '2026-12-22',
   questions: Array.from({ length: 7 }, (_, i) => ({ question: `Question ${i + 1}?`, a: ans(`yes ${i}`), b: ans(`no ${i}`) })),
   chooseA: [{ condition: 'you want one', questions: [1] }],
   chooseB: [{ condition: 'you want the other', questions: [2] }],
@@ -58,16 +60,28 @@ test('validator: the made-up pair passes, planted mistakes do not', () => {
     'condition as a sentence': { chooseA: [{ condition: 'You want one.', questions: [1] }] },
     'no conditions': { chooseB: [] },
     'empty limit': { limits: { a: [null], b: [] } },
-    'euro side': { pricedInEuros: ['c'] },
+    'review without a day': { reviewedOn: true },
+    'removed without a day': { removedOn: 'yes' },
+    'condition on an answer the vendor does not state': { questions: q({ b: { notStated: true, url: 'https://example.com', checkedOn: '2026-12-20' } }) },
+    'condition on equal answers': { questions: q({ difference: false }) },
+    'not stated, with a value': { questions: q({ a: { ...ans('x'), notStated: true } }), chooseA: [{ condition: 'you want one', questions: [2] }] },
+    'not listed as a no': { questions: q({ a: ans('No free plan is listed') }) },
+    'a price outside the table that the answer does not name': { questions: q({ a: { ...ans('x'), outsideTable: ['$5'] } }) },
+    'our search in place of an answer': { moving: { aToB: ans('No importer found'), bToA: null } },
   };
   for (const [name, over] of Object.entries(planted)) assert.ok(check(make(over)).length > 0, name);
   assert.ok(check(make(), 'jira-vs-clickup.json').length > 0);
+  // Read, but the vendor does not state it: fine where no condition rests on it.
+  const silent = { notStated: true, url: 'https://example.com', checkedOn: '2026-12-20' };
+  assert.deepEqual(check(make({ questions: q({ a: silent }), chooseA: [{ condition: 'you want one', questions: [2] }] })), []);
+  // Only a pair that was not reviewed may lack conditions.
+  assert.deepEqual(check(make({ reviewedOn: undefined, chooseA: [] })), []);
   // "your data" is about the product, "our data" is about us.
   assert.deepEqual(check(make({ questions: q({ question: 'Can you export your data?' }) })), []);
   assert.ok(check(make({ questions: q({ a: ans('Not in our data') }) })).length > 0);
 });
 
-test('gate: six differences, both plan tables recent, both apps sold', () => {
+test('gate: reviewed, six differences, both plan tables recent, both apps sold', () => {
   const apps = (a = {}, b = {}) => (s) => (s === 'clickup' ? sold(s, '2026-12-10', a) : sold(s, '2026-12-01', b));
   const pair = make();
   assert.equal(isLive(pair, { app: apps() }), true);
@@ -78,10 +92,17 @@ test('gate: six differences, both plan tables recent, both apps sold', () => {
   const same = (n) => make({ questions: pair.questions.map((q, i) => (i < n ? { ...q, difference: false } : q)) });
   assert.equal(isLive(same(1), { app: apps() }), true);
   assert.equal(isLive(same(2), { app: apps() }), false);
-  // However recent the plan tables are, these two pairs have too few.
+  // No page switches itself on: without the review day a pair stays off,
+  // however recent its plan tables are.
+  assert.equal(isLive(make({ reviewedOn: undefined }), { app: apps() }), false);
+  assert.equal(isLive(make({ removedOn: '2027-02-01' }), { app: apps() }), false);
+  assert.equal(isLive(make({ chooseB: [] }), { app: apps() }), false);
   const fresh = (s) => ({ ...getApp(s), pricing: { ...getApp(s).pricing, tiersCheckedOn: '2027-01-01' } });
-  const off = allPairs().filter((p) => !isLive(p, { app: fresh })).map(pairSlug);
-  assert.deepEqual(off, ['microsoft-teams-essentials-vs-zoom-pro', 'semrush-vs-spyfu']);
+  for (const p of allPairs()) {
+    assert.equal(isLive({ ...p, reviewedOn: undefined }, { app: fresh }), false, pairSlug(p));
+    // The day is set only on a pair that passes everything else.
+    if (p.reviewedOn && !p.removedOn) assert.equal(isLive(p, { app: fresh }), true, pairSlug(p));
+  }
   const tiers = [{ name: 'Pro', monthly: 5 }];
   assert.equal(isLive(pair, { app: apps({}, { pricing: { tiers, tiersCheckedOn: '2026-11-30' } }) }), false);
   assert.equal(isLive(pair, { app: apps({}, { pricing: { tiers } }) }), false);
@@ -123,22 +144,102 @@ test('an answer that is not confirmed is never counted, nor one marked the same'
   pair.questions[1].difference = false;
   assert.equal(confirmed(pair).length, 6);
   assert.equal(differences(pair).length, 5);
-  for (const p of allPairs()) assert.ok(differences(p).every((q) => q.a && q.b));
+  // Nor one the vendor's page does not state.
+  pair.questions[2].a = { notStated: true, url: 'https://example.com', checkedOn: '2026-12-20' };
+  assert.equal(differences(pair).length, 4);
+  for (const p of allPairs()) assert.ok(differences(p).every((q) => isAnswer(q.a) && isAnswer(q.b)));
 });
 
-test('a condition says so when the other app is not confirmed', () => {
-  const pair = make();
-  pair.questions[0].b = null;
-  assert.deepEqual(conditions(pair, 'a'), [{ text: 'you want one', open: true }]);
-  assert.equal(pickSentence(pair), 'Pick ClickUp if you want one (not confirmed for Jira); pick Jira if you want the other.');
-  // A condition confirmed for both comes first.
-  pair.chooseA.push({ condition: 'you want a third', questions: [3] });
-  assert.equal(pickSentence(pair), 'Pick ClickUp if you want a third; pick Jira if you want the other.');
+test('conditions: confirmed for both apps, printed without a remark', () => {
+  assert.deepEqual(conditions(make(), 'a'), ['you want one']);
+  assert.equal(pickSentence(make()), 'Pick ClickUp if you want one; pick Jira if you want the other.');
   for (const p of allPairs()) {
+    for (const c of [...p.chooseA, ...p.chooseB]) {
+      for (const n of c.questions) assert.ok(differences(p).includes(p.questions[n - 1]), `${pairSlug(p)}: ${c.condition}`);
+      assert.doesNotMatch(c.condition, /not confirmed/);
+    }
+    if (!p.chooseA.length || !p.chooseB.length) continue;
     const n = pairNames(p);
     const s = pickSentence(p);
     assert.ok(s.startsWith(`Pick ${n.a} if `) && s.includes(`; pick ${n.b} if `) && s.endsWith('.'), s);
   }
+});
+
+test('plan table: words a visitor understands, and the vendor\'s own currency', () => {
+  const app = { pricing: {} };
+  const row = (over) => ({ name: 'Pro', monthly: null, annualPerMonth: null, per: 'user', ...over });
+  const both = (t, a = app) => [planPrice(a, t, 'monthly'), planPrice(a, t, 'annualPerMonth')];
+  assert.deepEqual(both(row({ monthly: 12, annualPerMonth: 9.5 })), ['$12 per user', '$9.50 per user']);
+  assert.deepEqual(both(row({ monthly: 20, per: 'workspace' })), ['$20', 'no yearly price']);
+  assert.deepEqual(both(row({ annualPerMonth: 4 })), ['yearly only', '$4 per user']);
+  assert.deepEqual(both(row({})), ['price on request', 'price on request']);
+  assert.deepEqual(both(row({ monthly: 0 })), ['free', 'free']);
+  assert.deepEqual(both(row({ monthly: 0, kind: 'usage' })), ['billed by use', 'billed by use']);
+  assert.deepEqual(both(row({ once: 249.99 })), ['$249.99 once', 'one payment']);
+  const euro = { pricing: { convertedFrom: 'EUR' } };
+  assert.deepEqual(both(row({ monthly: 27.73, annualPerMonth: 23.11, per: 'workspace', vendorPrice: { monthly: 24, annualPerMonth: 20 } }), euro), ['€24', '€20']);
+  // The rows these words exist for.
+  const tier = (slug, name) => [getApp(slug), getApp(slug).pricing.tiers.find((t) => t.name === name)];
+  assert.equal(planPrice(...tier('firebase-blaze', 'Blaze'), 'monthly'), 'billed by use');
+  assert.equal(planPrice(...tier('superwhisper', 'Pro Lifetime'), 'monthly'), '$249.99 once');
+  assert.equal(planPrice(...tier('n8n-cloud', 'Starter (Cloud)'), 'monthly'), '€24');
+  assert.equal(planPrice(...tier('waalaxy', 'Pro'), 'annualPerMonth'), '€19 per user');
+});
+
+test('vendorPrice needs the currency it is in', () => {
+  const app = structuredClone(getApp('waalaxy'));
+  const problems = () => validateApp(app).filter((p) => p.includes('vendorPrice'));
+  assert.deepEqual(problems(), []);
+  delete app.pricing.convertedFrom;
+  assert.equal(problems().length, 3);
+  app.pricing.convertedFrom = 'EUR';
+  app.pricing.tiers[0].vendorPrice = { monthly: '39' };
+  assert.equal(problems().length, 1);
+});
+
+test('text against the plan tables: a price or plan that is not there is refused', () => {
+  const pricing = (over = {}) => ({
+    a: { tiers: [{ name: 'Free', monthly: 0 }, { name: 'Core', monthly: 12, annualPerMonth: 9 }, { name: 'Enterprise', monthly: null, annualPerMonth: null }] },
+    b: { tiers: [{ name: 'Standard', monthly: 9.7, annualPerMonth: 7.92 }, { name: 'Premium', monthly: 19.6, annualPerMonth: 16.25 }], ...over },
+  });
+  const found = (over, p) => checkAgainstTables(make(over), pricing(p)).length;
+  const say = (a, b = 'x') => ({ questions: [{ question: 'Question 1?', a: typeof a === 'string' ? ans(a) : a, b: ans(b) }, ...make().questions.slice(1)] });
+  assert.equal(found(), 0);
+  assert.equal(found(say('From Core, $12 a month or $108 a year', 'Standard ($9.70 a month)')), 0);
+  assert.equal(found(say('From Core, $13 a month')), 1);
+  assert.equal(found(say('From Business')), 1);
+  assert.equal(found(say('x', 'From Core')), 1);
+  // A fee is declared; the start of a sentence is no plan name.
+  assert.equal(found(say({ ...ans('Core, then $0.50 each'), outsideTable: ['$0.50'] })), 0);
+  assert.equal(found(say('Standard export is on every plan')), 0);
+  // A condition may name either app's plans.
+  assert.equal(found({ chooseB: [{ condition: 'you do not want to pay for Core', questions: [2] }] }), 0);
+  assert.equal(found({ chooseB: [{ condition: 'you want it under $30', questions: [2] }] }), 1);
+  // Euros: the vendor's own price on each priced row, and no price in a condition.
+  const euro = { convertedFrom: 'EUR', tiers: [{ name: 'Standard', monthly: 11, annualPerMonth: 9, vendorPrice: { monthly: 10, annualPerMonth: 8 } }] };
+  assert.equal(found(say('x', 'Standard, €10 a month or €96 a year'), euro), 0);
+  assert.equal(found(say('x', 'Standard, $10 a month'), euro), 1);
+  assert.equal(found({}, { ...euro, tiers: [{ name: 'Standard', monthly: 11 }] }), 1);
+  assert.equal(found({ chooseA: [{ condition: 'you want it under $12', questions: [1] }] }, euro), 1);
+});
+
+test('plan tables that age: a warning after 90 days, a note on the page from 120', () => {
+  const now = new Date('2027-04-21T12:00:00Z');
+  assert.deepEqual(pairWarnings(make(), '2027-01-21', now), []);
+  assert.equal(pairWarnings(make(), '2027-01-20', now).length, 1);
+  assert.deepEqual(pairWarnings(make({ reviewedOn: undefined }), '2026-01-20', now), []);
+  const pair = make();
+  const day = [pair.a, pair.b].map((s) => getApp(s).pricing.tiersCheckedOn).sort()[0];
+  const later = (n) => new Date(Date.parse(`${day}T06:00:00Z`) + n * 86400000);
+  assert.equal(oldTableDay(pair, later(119)), null);
+  assert.equal(oldTableDay(pair, later(120)), day);
+});
+
+test('a removed pair leads to the list, in either order; one that was never live does not', () => {
+  const pairs = [make({ removedOn: '2027-02-01' }), make({ b: 'linear', reviewedOn: undefined })];
+  assert.equal(wasRemoved('clickup-vs-jira', pairs), true);
+  assert.equal(wasRemoved('jira-vs-clickup', pairs), true);
+  assert.equal(wasRemoved('clickup-vs-linear', pairs), false);
 });
 
 test('moving and rebuilding: both directions, the verdict points to the app page', () => {
@@ -161,6 +262,11 @@ test('free picks: from the two lists, each once, never an edition of the two app
       assert.ok(![n.a, n.b].includes(pick.name) && !pick.name.startsWith(`${n.a} `) && !pick.name.startsWith(`${n.b} `), pick.name);
       assert.ok(standsIn === n.b ? inB.has(pick.name) : inA.has(pick.name), `${pairSlug(p)}: ${pick.name}`);
     }
+    // The heading says what the list holds.
+    const kinds = new Set(picks.map((x) => x.standsIn));
+    const title = freePicksTitle(p, picks);
+    if (kinds.size === 1) assert.equal(title, kinds.has('both') ? `Free picks that can replace ${n.a} and ${n.b}` : `Free picks for ${[...kinds][0]}`);
+    else assert.equal(title, `Free picks for ${n.a} or ${n.b}`);
   }
 });
 

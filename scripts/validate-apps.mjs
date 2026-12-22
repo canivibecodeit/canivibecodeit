@@ -5,10 +5,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { validateApp, validateDirectory } from '../src/lib/validate-app.js';
-import { validatePair } from '../src/lib/validate-compare.js';
+import { PLAN_TABLES_SINCE } from '../src/lib/compare.js';
+import { checkAgainstTables, pairWarnings, validatePair } from '../src/lib/validate-compare.js';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const dir = path.join(root, 'data/apps');
+const dir = process.env.APPS_DIR || path.join(root, 'data/apps');
 
 const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
 const problems = [];
@@ -35,15 +36,32 @@ for (const file of files) {
 validateDirectory(apps).forEach((p) => problems.push(p));
 
 // Comparison pages: data/compare/<a>-vs-<b>.json.
-const compareDir = path.join(root, 'data/compare');
+const compareDir = process.env.COMPARE_DIR || path.join(root, 'data/compare');
 const slugs = new Set(apps.map((a) => a?.slug));
+const warnings = [];
 const pairFiles = existsSync(compareDir) ? readdirSync(compareDir).filter((f) => f.endsWith('.json')) : [];
 for (const file of pairFiles) {
   try {
-    validatePair(JSON.parse(readFileSync(path.join(compareDir, file), 'utf8')), { file, slugs }).forEach((p) => problems.push(`compare/${file}: ${p}`));
+    const pair = JSON.parse(readFileSync(path.join(compareDir, file), 'utf8'));
+    const found = validatePair(pair, { file, slugs });
+    if (!found.length && pair.reviewedOn && !pair.removedOn) {
+      const pricing = [pair.a, pair.b].map((s) => apps.find((a) => a.slug === s).pricing ?? {});
+      const days = pricing.map((p) => p.tiersCheckedOn ?? '').sort();
+      // With an older table the page is off, and its text belongs to the next one.
+      if (days[0] >= PLAN_TABLES_SINCE) {
+        found.push(...checkAgainstTables(pair, { a: pricing[0], b: pricing[1] }));
+        pairWarnings(pair, days[0]).forEach((w) => warnings.push(`compare/${file}: ${w}`));
+      } else warnings.push(`compare/${file}: reviewed, but the page is off until both plan tables are checked again`);
+    }
+    found.forEach((p) => problems.push(`compare/${file}: ${p}`));
   } catch (err) {
     problems.push(`compare/${file}: invalid JSON — ${err.message}`);
   }
+}
+
+if (warnings.length) {
+  console.warn(`! ${warnings.length} warning(s):\n`);
+  warnings.forEach((w) => console.warn(`  ${w}`));
 }
 
 if (problems.length) {

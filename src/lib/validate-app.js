@@ -191,6 +191,12 @@ export function validateApp(app) {
         }
         if (t.unit !== undefined && t.unit !== null && !(isStr(t.unit) && t.unit.length <= 30)) bad(`${w}.unit must be a short string ("LinkedIn account") or null for a flat price`);
         if (t.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(t.convertedFrom)) bad(`${w}.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
+        if (t.vendorPrice !== undefined) {
+          const v = t.vendorPrice;
+          const amount = (n) => n === null || (typeof n === 'number' && Number.isFinite(n) && n >= 0);
+          if (!v || typeof v !== 'object' || Object.keys(v).sort().join() !== 'annualPerMonth,monthly' || !amount(v.monthly) || !amount(v.annualPerMonth)) bad(`${w}.vendorPrice must be { monthly, annualPerMonth } in the vendor's currency`);
+          if (!(t.convertedFrom ?? p.convertedFrom)) bad(`${w}.vendorPrice needs convertedFrom, the currency it is in`);
+        }
       });
       if (!isStr(p.freeTierCaps)) bad('pricing.freeTierCaps is required alongside pricing.tiers');
       if (!isStr(p.billingTerms)) bad('pricing.billingTerms is required alongside pricing.tiers');

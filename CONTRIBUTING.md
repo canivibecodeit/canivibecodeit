@@ -268,20 +268,32 @@ this from the pair file:
 
 - `questions` — what decides between the two. `a` and `b` each hold `value` (a short
   answer in our own words), `url` (the page it was read on) and `checkedOn`. An answer
-  you could not confirm is `null`: the page then prints "not confirmed" and does not
-  count it. Set `"difference": false` when both answers say the same.
+  you could not confirm is `null`: the page then prints "not confirmed". When you read
+  the page and it does not say, use `{ "notStated": true, "url", "checkedOn" }`; a page
+  that lists no such thing is no "no". Neither is counted. Set `"difference": false` when
+  both answers mean the same.
 - `chooseA` / `chooseB` — conditions that follow "Pick X if", each naming the
-  `questions` it rests on (counted from 1). Never a winner.
+  `questions` it rests on (counted from 1), the one that concerns most buyers first.
+  Each question must be confirmed for both apps, with different answers. Never a winner.
 - `limits` and `moving` — answers of the same shape.
+- `reviewedOn` — the day somebody compared the whole text with both current plan tables.
+  Set it by hand, only after that. Without it there is no page.
+- `removedOn` (optional) — the day a live page was taken off; its address then leads to
+  `/compare`.
 - `names` (optional) — the short name, where the app's own is longer.
-- `pricedInEuros` (optional) — `["a"]`, `["b"]` or both, for a vendor that publishes
-  euro prices only: the page then shows no dollar figures for it.
+- `outsideTable` (optional, on an answer) — prices or plan names in it that are no plan
+  prices, such as a fee: `["$0.50"]`.
 
-No quotes and no notes: the validator refuses unknown keys. Plan prices belong in the
-app file; where an answer names one, it must agree with the plan table.
-A page exists only while both apps are sold, at least 6 questions are confirmed for both
-with different answers, and both plan tables were checked since 1 December 2026
-(`src/lib/compare.js`).
+No quotes and no notes: the validator refuses unknown keys. On a reviewed pair it also
+refuses a price or plan name that is not in the app's current plan table, and warns when
+a table was checked more than 90 days ago. From 120 days on, the page says so above the
+prices. A vendor that sells in another currency (`convertedFrom` in the app file) needs
+`"vendorPrice": { "monthly", "annualPerMonth" }` on each priced row; the page prints
+those, and no condition names a price.
+
+A page exists only when `reviewedOn` is set, both apps are sold, at least 6 questions are
+confirmed for both with different answers, and both plan tables were checked since
+1 December 2026 (`src/lib/compare.js`).
 
 ## House rules
 
