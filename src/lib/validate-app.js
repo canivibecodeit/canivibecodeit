@@ -251,6 +251,11 @@ export function validateApp(app) {
   if (app.searchName !== undefined && (!isStr(app.searchName) || app.searchName.length > 40 || app.searchName.trim() !== app.searchName)) {
     bad('searchName must be a trimmed non-empty string of at most 40 characters');
   }
+  // Optional: what the listed price buys when the app itself is free
+  // ("Snapchat+" for Snapchat). The alternatives page names it with the price.
+  if (app.paidExtra !== undefined && (!isStr(app.paidExtra) || app.paidExtra.length > 40 || app.paidExtra.trim() !== app.paidExtra)) {
+    bad('paidExtra must be a trimmed non-empty string of at most 40 characters');
+  }
   // "5 Umami alternatives" must not list Umami: on an app with an
   // alternatives page the short name may not be the name of one of its picks.
   if (isStr(app.searchName) && Array.isArray(app.alternatives) && app.alternatives.length >= ALTERNATIVES_PAGE_MIN) {
