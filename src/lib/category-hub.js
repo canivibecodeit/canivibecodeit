@@ -12,6 +12,7 @@ import {
   CATEGORIES,
   formatLicense,
   formatUsd,
+  isOnSale,
   productPageLink,
   productSlug,
   productsWithPage,
@@ -69,7 +70,6 @@ export function checkedRange(days) {
 
 const shortName = (app) => app.name.split(' / ')[0];
 const altPageSlugs = (apps) => new Set(apps.filter((a) => (a.alternatives ?? []).length >= ALTERNATIVES_PAGE_MIN).map((a) => a.slug));
-const onSale = (a) => typeof a.discontinued !== 'string' && typeof a.salesEndedOn !== 'string';
 
 // A paid app named on the page links to its alternatives page when it has one.
 const paidLink = (app, altPages) => ({
@@ -90,7 +90,7 @@ function makePick([name, vs], cat, bySlug, altPages, now) {
   const app = bySlug.get(vs);
   const alt = (app?.alternatives ?? []).find((a) => a.name === name);
   const f = alt?.facts;
-  if (!alt || !f || app.category !== cat || !onSale(app)) return null;
+  if (!alt || !f || app.category !== cat || !isOnSale(app)) return null;
   if (!['license', 'runs', 'install', 'gapVsPaid'].every((k) => f[k] != null)) return null;
   if (factCount(f) < GATE.minFacts || !(f.sources ?? []).length) return null;
   if (daysOld(f.checkedOn, now) === Infinity) return null; // no real check date
@@ -126,7 +126,7 @@ function makePick([name, vs], cat, bySlug, altPages, now) {
 function leftOutRow([name, vs], cat, bySlug, altPages, picked, now) {
   const app = bySlug.get(vs);
   const r = (app?.rejectedAlternatives ?? []).find((x) => x.name === name);
-  if (!r || app.category !== cat || !onSale(app) || !readerText(r.desc)) return null;
+  if (!r || app.category !== cat || !isOnSale(app) || !readerText(r.desc)) return null;
   if (picked.has(productSlug(r.name, r.url)) || daysOld(r.checkedOn, now) === Infinity) return null;
   return { name: r.name, reason: r.desc, vs: paidLink(app, altPages), checkedOn: r.checkedOn };
 }
@@ -137,7 +137,7 @@ const NO_FREE_PLAN = /^no\b|\bno (?:[a-z-]+ ){0,2}free (?:tier|plan)\b|^\$0(?!;)
    FREE_PLANS_SINCE that has a $0 plan and says what it includes. */
 export function freePlanText(app, now = Date.now()) {
   const p = app.pricing ?? {};
-  if (!onSale(app) || !(p.tiersCheckedOn >= FREE_PLANS_SINCE) || daysOld(p.tiersCheckedOn, now) > GATE.priceMaxDays) return null;
+  if (!isOnSale(app) || !(p.tiersCheckedOn >= FREE_PLANS_SINCE) || daysOld(p.tiersCheckedOn, now) > GATE.priceMaxDays) return null;
   const caps = (p.freeTierCaps ?? '').trim();
   if (!readerText(caps) || NO_FREE_PLAN.test(caps)) return null;
   if (!(p.tiers ?? []).some((t) => t.monthly === 0)) return null;
@@ -172,7 +172,8 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
   const def = Object.hasOwn(groups, cat) ? groups[cat] : null;
   if (!def) return null;
   const inCat = apps.filter((a) => a.category === cat);
-  const paid = inCat.filter(onSale);
+  // A guide compares with, counts and prices only what a new customer can buy.
+  const paid = inCat.filter(isOnSale);
   const bySlug = new Map(apps.map((a) => [a.slug, a]));
   const altPages = altPageSlugs(apps);
 
@@ -234,7 +235,7 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
 /* What is due for a new check on day `now`: picks past factsMaxDays, and the
    sections that are gone because their data is past priceMaxDays. */
 export function staleParts(hub, apps = allApps(), now = Date.now()) {
-  const paid = apps.filter((a) => a.category === hub.cat && onSale(a));
+  const paid = apps.filter((a) => a.category === hub.cat && isOnSale(a));
   const oldPlans = paid.filter((a) => {
     const day = a.pricing?.tiersCheckedOn;
     return day >= FREE_PLANS_SINCE && !freePlanText(a, now) && freePlanText(a, Date.parse(`${day}T12:00:00Z`));
@@ -254,7 +255,7 @@ export function hubSummary({ counts: c }) {
     picks: `${plural(c.picks, 'free pick', 'free picks')}, ${c.open} of them marked open source, each compared with a paid app, and`,
     paid: `all ${c.paid} paid apps`,
     rebuild: c.yes
-      ? `in the category. ${c.yes} of them ${c.yes === 1 ? 'is' : 'are'} a YES on this site: an AI agent can build you a personal replacement.`
+      ? `in the category. ${c.yes} of them ${c.yes === 1 ? 'is' : 'are'} a YES on this site: an AI agent can set up a personal replacement.`
       : 'in the category. None of them is a YES on this site.',
   };
 }
