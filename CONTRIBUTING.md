@@ -29,6 +29,11 @@ directly.
                                  // the price is labelled as for existing customers, and
                                  // the app stays off paid lists. Required when any text
                                  // here says sales to new customers have ended
+  // "productChangedOn": "2026-12-22", // optional: the day it was seen that the vendor now
+                                 // sells a different product under this name. The entry
+                                 // stays a review of the old one: its price reads as the
+                                 // last one seen, no plan table, off paid lists. Needs a
+                                 // statusNote that says what changed
   // "statusNote": {             // optional, for a product that is alive but changing:
   //   "text": "Windsurf was renamed Devin Desktop on June 2, 2026.",  // plain facts, at
                                  // most 200 characters, ends with a full stop

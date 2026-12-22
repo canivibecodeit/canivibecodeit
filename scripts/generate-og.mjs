@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { formatYearly, isGone, monthlySpend, priceLabel } from '../src/lib/apps.js';
+import { formatYearly, hasLivePrice, isGone, monthlySpend, priceLabel } from '../src/lib/apps.js';
 import { SHOWCASE_MODELS } from '../src/lib/models.js';
 import { STUDIES, paidLabelShort } from '../src/lib/studies.js';
 import { RESULTS, usd as usdCents } from '../src/lib/buildgames-results.js';
@@ -137,7 +137,7 @@ function appCard(app) {
         el(
           'div',
           mono(28, COLORS.muted),
-          app.priceMonthly != null && !isGone(app)
+          hasLivePrice(app)
             ? `${priceLabel(app)} · save $${formatYearly(app, { grouped: true })}/yr`
             : priceLabel(app, { none: 'pricing varies' })
         ),

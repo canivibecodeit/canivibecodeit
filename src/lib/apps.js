@@ -308,17 +308,36 @@ export const isGone = (app) => typeof app.discontinued === 'string';
 // existing customers pay, and it is never listed as a paid alternative.
 export const isClosedToNew = (app) => !isGone(app) && typeof app.salesEndedOn === 'string';
 
+// Alive, but the vendor now sells a different product under the name
+// (productChangedOn): the page reviews the product as it was, its price is the
+// last one we saw, and it is never listed as a paid alternative.
+export const isRepurposed = (app) => !isGone(app) && typeof app.productChangedOn === 'string';
+
+// Does the product the page describes have a price today?
+export const hasLivePrice = (app) => !isGone(app) && !isRepurposed(app) && app.priceMonthly != null;
+
 // An app's price as text, the one way pages print it: "$24/mo", in the past
-// tense for a product that is gone ("was $24/mo", or "gone" when it never had
-// a fixed price). `none` is the text for a live app without a fixed price.
+// tense when the product is gone or no longer what the vendor sells ("was
+// $24/mo", or "gone" when it is gone and never had a fixed price). `none` is
+// the text for a live app without a fixed price.
 export function priceLabel(app, { grouped = false, none = 'varies' } = {}) {
   const price = app.priceMonthly != null ? `$${formatUsd(app.priceMonthly, { grouped })}/mo` : null;
   if (isGone(app)) return price ? `was ${price}` : 'gone';
+  if (isRepurposed(app) && price) return `was ${price}`;
   return price ?? none;
 }
 
+// What a reader has to know about that price, printed right after it: who
+// still pays it, or when it was last seen. Empty for every other app.
+export function priceRemark(app) {
+  if (app.priceMonthly == null) return '';
+  if (isClosedToNew(app)) return ' for existing customers';
+  if (isRepurposed(app) && app.pricing?.checkedOn) return `, last seen ${app.pricing.checkedOn}`;
+  return '';
+}
+
 // What the app costs a month today, for totals: nothing once it is gone.
-export const monthlySpend = (app) => (isGone(app) ? 0 : app.priceMonthly ?? 0);
+export const monthlySpend = (app) => (hasLivePrice(app) ? app.priceMonthly : 0);
 
 // Twelve months of the monthly price, rounded to the cent (14.95 * 12 is
 // 179.39999999999998 in floating point).

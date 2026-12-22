@@ -210,6 +210,15 @@ export function validateApp(app) {
   if (app.salesEndedOn !== undefined && app.salesEndedOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(app.salesEndedOn)) {
     bad('salesEndedOn must be "YYYY-MM-DD" or null');
   }
+  // Optional: the day we read that the vendor sells a different product under
+  // this name. The page stays a review of the product as it was: the price is
+  // labelled as the last one seen, and it is no longer a paid alternative. The
+  // status note says what changed.
+  if (app.productChangedOn !== undefined && app.productChangedOn !== null) {
+    if (!isDay(app.productChangedOn)) bad('productChangedOn must be a real day, "YYYY-MM-DD", or null');
+    if (!app.statusNote) bad('productChangedOn needs a statusNote that says what the vendor sells now');
+    if (isStr(app.discontinued) || isStr(app.salesEndedOn)) bad('productChangedOn does not go together with discontinued or salesEndedOn');
+  }
   if (!isStr(app.discontinued) && !isStr(app.salesEndedOn)) {
     for (const [field, text] of [
       ['statusNote.text', app.statusNote?.text],

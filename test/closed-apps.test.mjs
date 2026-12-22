@@ -52,8 +52,8 @@ test('no other template builds "$X/mo" from an app price itself', () => {
     assert.doesNotMatch(readFileSync(f, 'utf8'), own, f);
   }
   const page = readFileSync('src/pages/[slug].astro', 'utf8');
-  assert.match(page, /const pricingLed = !discontinued &&/);
-  assert.match(page, /const tiers = !discontinued &&/);
+  assert.match(page, /const pricingLed = !discontinued && !repurposed &&/);
+  assert.match(page, /const tiers = !discontinued && !repurposed &&/);
   const alt = readFileSync('src/pages/[slug]/alternatives.astro', 'utf8');
-  assert.match(alt, /saving != null && !isGone\(app\) &&/);
+  assert.match(alt, /saving != null && hasLivePrice\(app\) &&/);
 });
