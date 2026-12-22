@@ -34,6 +34,12 @@ test('tools that left the directory lead to a page that exists', () => {
   }
 });
 
+test('Scite has one page: the second one leads to it', () => {
+  assert.equal(PATH_REDIRECTS['/scite-ai'], '/scite');
+  assert.ok(!getApp('scite-ai'));
+  assert.ok(getApp('scite').alternatives.length >= 2 && getApp('scite').promptCurated);
+});
+
 test('a fixed redirect can never hide an app page', () => {
   for (const from of Object.keys(PATH_REDIRECTS)) assert.equal(getApp(from.slice(1)), undefined, from);
   // one hop: no redirect points at another one

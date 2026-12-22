@@ -20,5 +20,6 @@ test('converted prices say "about", and the text names the euro price', () => {
   assert.match(page, /const about = app\.pricing\?\.convertedFrom \? 'about ' : ''/);
   const converted = allApps().filter((a) => a.pricing?.convertedFrom === 'EUR');
   assert.ok(converted.length >= 2);
-  for (const a of converted) for (const t of a.pricing.tiers) if (t.monthly || t.annualPerMonth) assert.match(t.limits, /€\d/, `${a.slug} ${t.name}`);
+  for (const a of converted) for (const t of a.pricing.tiers ?? []) if (t.monthly || t.annualPerMonth) assert.match(t.limits, /€\d/, `${a.slug} ${t.name}`);
+  for (const a of converted) assert.match(a.pricing.native, /EUR$/, a.slug);
 });
