@@ -259,8 +259,9 @@ this from the pair file:
 
 No quotes and no notes: the validator refuses unknown keys. Plan prices belong in the
 app file; where an answer names one, it must agree with the plan table.
-A page exists only while both apps are sold, at least 6 questions are confirmed for
-both, and both plan tables were checked since 1 December 2026 (`src/lib/compare.js`).
+A page exists only while both apps are sold, at least 6 questions are confirmed for both
+with different answers, and both plan tables were checked since 1 December 2026
+(`src/lib/compare.js`).
 
 ## House rules
 

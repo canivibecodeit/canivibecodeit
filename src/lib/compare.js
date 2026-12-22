@@ -25,7 +25,7 @@ export function allPairs() {
 
 /* ---------- which pairs have a page ---------- */
 
-export const MIN_CONFIRMED = 6;
+export const MIN_DIFFERENCES = 6;
 // Plan tables checked before this day are too old to put side by side.
 export const PLAN_TABLES_SINCE = '2026-12-01';
 
@@ -36,12 +36,13 @@ export const differences = (pair) => confirmed(pair).filter((q) => q.difference 
 const onSale = (app) => app && !isGone(app) && !isClosedToNew(app) && !isRepurposed(app);
 const freshPlans = (app, since) => app.pricing?.tiers?.length > 0 && app.pricing.tiersCheckedOn >= since;
 
-/* The gate: both apps are still sold, enough questions are confirmed on both
-   sides, and both plan tables are recent. A pair that fails has no page, no
-   link and no sitemap entry; it switches on when the data is there. */
+/* The gate: both apps are still sold, enough questions are confirmed for both
+   with different answers, and both plan tables are recent. A pair that fails
+   has no page, no link and no sitemap entry; it switches on when the data is
+   there. */
 export function isLive(pair, { since = PLAN_TABLES_SINCE, app = getApp } = {}) {
   const both = [app(pair.a), app(pair.b)];
-  return both.every(onSale) && confirmed(pair).length >= MIN_CONFIRMED && both.every((a) => freshPlans(a, since));
+  return both.every(onSale) && differences(pair).length >= MIN_DIFFERENCES && both.every((a) => freshPlans(a, since));
 }
 
 export const livePairs = () => allPairs().filter((p) => isLive(p));

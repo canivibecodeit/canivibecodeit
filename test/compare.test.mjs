@@ -67,13 +67,21 @@ test('validator: the made-up pair passes, planted mistakes do not', () => {
   assert.ok(check(make({ questions: q({ a: ans('Not in our data') }) })).length > 0);
 });
 
-test('gate: six confirmed questions, both plan tables recent, both apps sold', () => {
+test('gate: six differences, both plan tables recent, both apps sold', () => {
   const apps = (a = {}, b = {}) => (s) => (s === 'clickup' ? sold(s, '2026-12-10', a) : sold(s, '2026-12-01', b));
   const pair = make();
   assert.equal(isLive(pair, { app: apps() }), true);
   const open = (n) => make({ questions: pair.questions.map((q, i) => (i < n ? { ...q, b: null } : q)) });
   assert.equal(isLive(open(1), { app: apps() }), true);
   assert.equal(isLive(open(2), { app: apps() }), false);
+  // Confirmed for both, but the same answer: no difference.
+  const same = (n) => make({ questions: pair.questions.map((q, i) => (i < n ? { ...q, difference: false } : q)) });
+  assert.equal(isLive(same(1), { app: apps() }), true);
+  assert.equal(isLive(same(2), { app: apps() }), false);
+  // However recent the plan tables are, these two pairs have too few.
+  const fresh = (s) => ({ ...getApp(s), pricing: { ...getApp(s).pricing, tiersCheckedOn: '2027-01-01' } });
+  const off = allPairs().filter((p) => !isLive(p, { app: fresh })).map(pairSlug);
+  assert.deepEqual(off, ['microsoft-teams-essentials-vs-zoom-pro', 'semrush-vs-spyfu']);
   const tiers = [{ name: 'Pro', monthly: 5 }];
   assert.equal(isLive(pair, { app: apps({}, { pricing: { tiers, tiersCheckedOn: '2026-11-30' } }) }), false);
   assert.equal(isLive(pair, { app: apps({}, { pricing: { tiers } }) }), false);
