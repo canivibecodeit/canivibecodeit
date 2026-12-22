@@ -13,7 +13,7 @@ import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
 import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, isOnSale, isRepurposed, listRemark, priceLabel, priceRemark, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer, openSourceAnswer, verdictSentence } from '../lib/app-faq.js';
-import { costAnswer, freeAnswer, noFixedPriceClause, ownFreePlanLine, paidPlanSentence, priceSentence, soldOnce } from '../lib/plan-facts.js';
+import { costAnswer, freeAnswer, needsPriceClause, noFixedPriceClause, ownFreePlanLine, paidPlanSentence, priceClause, priceSentence, priceSubject, soldOnce } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -54,7 +54,10 @@ const lastSeenPrice = repurposed && app.priceMonthly != null ? `$${formatUsd(app
 const priceLine = repurposed
   ? lastSeenPrice ? `was ${lastSeenPrice}/mo when last seen on ${app.pricing.checkedOn}` : 'now sells a different product than the one reviewed here'
   : app.priceMonthly == null ? noFixedPriceClause(app)
+  : needsPriceClause(app) ? priceClause(app).trim()
   : `${app.paidExtra ? `is free; ${app.paidExtra} ` : ''}costs ${closedToNew ? 'existing customers ' : ''}${app.pricing?.convertedFrom ? 'about ' : ''}$${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)`;
+// Whose price that is: the app, or the product of a pair or suite it belongs to.
+const pricedApp = repurposed ? app.name : priceSubject(app, app.name);
 const legacyBrandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace it with one AI prompt`;
 // NOT REALLY pages get their own pattern (lib/app-titles.js): "replace it
 // with one AI prompt" contradicts the verdict.
@@ -63,8 +66,8 @@ const brandTitle =
 const brandDescription = discontinued
   ? `${app.name} ${discontinued}. ${verdictWord} on vibecoding a replacement: what an AI agent can rebuild today, and the exact prompt.`
   : app.verdict === 'no'
-    ? noVerdictDescription(app, { priceLine, altCount: alternatives.length, shortName: baseName })
-    : `${verdictWord}: ${app.name} ${priceLine}. Here's the exact prompt to build your own and what you lose.`;
+    ? noVerdictDescription(app, { subject: pricedApp, priceLine, altCount: alternatives.length, shortName: baseName })
+    : `${verdictWord}: ${pricedApp} ${priceLine}. Here's the exact prompt to build your own and what you lose.`;
 
 // Pages with structured free-tier data lead with pricing in the <title>/meta;
 // share cards keep the brand title via socialTitle. The H1 never changes.
@@ -83,7 +86,7 @@ const title = pricingLed
   ? `${baseName} pricing ${new Date().getFullYear()}: plans, free tier, and our verdict`
   : brandTitle;
 const description = pricingLed
-  ? `${baseName} costs ${app.pricing.convertedFrom ? 'about ' : ''}$${formatUsd(app.priceMonthly)}/mo. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
+  ? `${priceSubject(app, baseName)} ${needsPriceClause(app) ? priceClause(app).trim() : `costs ${app.pricing.convertedFrom ? 'about ' : ''}$${formatUsd(app.priceMonthly)}/mo`}. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
   : brandDescription;
 
 const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text}`.trim() : answer);

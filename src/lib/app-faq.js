@@ -65,7 +65,7 @@ export function noVerdictAnswer(app) {
    looked at are named with our reason. With a licence nobody recorded there is
    nothing true to say, and the answer is null. */
 const CODE_HOST = /^https?:\/\/(?:[\w-]+\.)*(?:github|gitlab|codeberg|sr|sourceforge)\.(?:com|org|ht|net)\b/;
-const nameAndText = (p) => `${p.name} (${p.desc})`;
+const nameAndText = (p) => `${p.name} (${/[.!?]$/.test(p.desc) ? p.desc : `${p.desc}.`})`;
 // The same as whole sentences: "Appsmith (Open-source low-code platform)."
 const sentences = (list) => list.map((p) => `${p.name} (${p.desc.replace(/\.$/, '')}).`).join(' ');
 const nameAndLicense = (p) => `${p.name} (${formatLicense(pickLicense(p))})`;

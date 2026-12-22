@@ -62,7 +62,12 @@ directly.
         "notes": null
         // Optional, when the row is no plan a new customer takes by itself:
         // "kind": "add-on"      // add-on | usage | term | volume | restricted. Such a row
-                                 // stays in the table and never sets "from $X"
+                                 // stays in the table and never sets "from $X".
+                                 // restricted: only some buyers get it, or it is part of
+                                 // the tool (students, a viewer seat, a side product)
+        // "minSeats": 3         // the plan starts at 3 seats; required when "limits" says so
+        // "promo": "first-year price" // the price is an offer; printed next to it
+        // "yearlyPromo": true   // only annualPerMonth is an offer; sentences leave it out
         // "once": 59.99         // USD paid once (monthly and annualPerMonth null)
         // "unit": "channel"     // what the price is per, when "per" cannot say it; null = flat
         // "convertedFrom": "EUR" // this row's USD figure is converted
@@ -71,6 +76,7 @@ directly.
     // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $27.73"
                                  // and name it
     // "once": 9.99,             // unit "one-time" without a priced row in tiers
+    // "passDays": 30,           // what "once" buys is a pass for that many days
     // "product": "Superhuman Mail",  // when the table covers one part of a suite
     // "freePlanNote": "...",    // one sentence after "X has no free plan."
     // "priceNote": "...",       // one sentence at the end of the cost answer

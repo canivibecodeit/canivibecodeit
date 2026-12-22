@@ -2,7 +2,7 @@
    description), built from app data only. */
 import { formatLicense, hasLivePrice, isOnSale, isOpenSource, pickLicense, priceLabel, priceRemark } from './apps.js';
 import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from './legacy-heads.js';
-import { listNames, priceClause } from './plan-facts.js';
+import { listNames, needsPriceClause, priceClause, priceSubject } from './plan-facts.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -119,6 +119,13 @@ export function headSaysOpenSource(app) {
   return OPEN_SOURCE_HEAD_SLUGS.has(app.slug) || (app.alternatives ?? []).some(isOpenSource);
 }
 
+// "Figma itself", or the product the price belongs to when it is another one
+// than the page is about ("Xnapper" on the page of Shots.so).
+const itself = (app, name) => {
+  const subject = priceSubject(app, name);
+  return subject === name ? `${name} itself` : subject;
+};
+
 // "1 paid tool", "8 paid tools".
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -136,7 +143,9 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
       ? ''
       : app.paidExtra
         ? ` ${name} itself is free; ${app.paidExtra} costs ${priceLabel(app)}.`
-        : ` ${name} itself ${hasLivePrice(app) ? `costs ${app.pricing?.convertedFrom ? 'about ' : ''}` : ''}${priceLabel(app)}${priceRemark(app)}.`;
+        : needsPriceClause(app)
+          ? ` ${itself(app, name)}${priceClause(app)}.`
+          : ` ${itself(app, name)} ${hasLivePrice(app) ? `costs ${app.pricing?.convertedFrom ? 'about ' : ''}` : ''}${priceLabel(app)}${priceRemark(app)}.`;
   if (!headSaysOpenSource(app)) {
     const picks = count(free, 'free pick', 'free picks');
     return {
@@ -175,7 +184,7 @@ const pickName = (pick, name) => (pick.name.toLowerCase() === name.toLowerCase()
 export function altIntro(app, { name, picks, paid }) {
   const clause = priceClause(app);
   const more = paid > 0 ? `this page also lists ${count(paid, 'paid alternative', 'paid alternatives')}` : '';
-  const rest = [clause && `${name} itself${clause}`, more].filter(Boolean).join(', and ');
+  const rest = [clause && `${itself(app, name)}${clause}`, more].filter(Boolean).join(', and ');
   return `Free alternatives to ${name} include ${listNames(namedPicks(picks).map((p) => pickName(p, name)))}${rest && `; ${rest}`}.`;
 }
 

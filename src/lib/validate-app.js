@@ -15,6 +15,21 @@ const TIER_PER = ['user', 'workspace', 'flat'];
 // Rows of a plan table that are not plans by themselves (lib/plan-facts.js).
 export const TIER_KINDS = ['add-on', 'usage', 'term', 'volume', 'restricted'];
 
+/* A row whose text gives a minimum number of seats must carry it as `minSeats`,
+   or the pages would offer the price to a single buyer. `minSeats: null` says
+   the text means something else. */
+const NUMBER = '(\\d[\\d,]*)';
+const BUYERS = '(?:paid |enrolled |recorder |connected |social |linkedin )*(?:seats?|users?|members?|licen[cs]es?|hosts?|makers?|accounts?|profiles?)\\b';
+const SAYS_MINIMUM = new RegExp(
+  `\\b(?:minimum(?: of)?|at least|starts at) ${NUMBER} ${BUYERS}|${NUMBER}[- ](?:seat|user|member|host|maker) min|(?:^|; )${NUMBER}\\+ (?:paid )?(?:users|seats)\\b`,
+  'i',
+);
+export function saidMinimum(t) {
+  const m = `${t.limits ?? ''}; ${t.notes ?? ''}`.match(SAYS_MINIMUM);
+  const n = m ? Number((m[1] ?? m[2] ?? m[3]).replace(/,/g, '')) : 0;
+  return n > 1 ? n : null;
+}
+
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 // The slug is the one field that becomes URLs, file paths (/icons/<slug>.png)
 // and DOM attributes, so it gets a format allowlist rather than a character
@@ -159,6 +174,9 @@ export function validateApp(app) {
     if (p.once !== undefined && !(typeof p.once === 'number' && Number.isFinite(p.once) && p.once > 0 && p.unit === 'one-time')) {
       bad('pricing.once must be a number above 0, on an app with unit "one-time"');
     }
+    if (p.passDays !== undefined && !(Number.isInteger(p.passDays) && p.passDays > 0 && p.once > 0)) {
+      bad('pricing.passDays must be a whole number of days, next to pricing.once');
+    }
     // Optional: the product a plan table covers when the app is a suite, and
     // one sentence each on a free plan elsewhere in it and on a price rule the
     // table cannot show. Printed as they stand.
@@ -189,6 +207,13 @@ export function validateApp(app) {
           if (!(typeof t.once === 'number' && Number.isFinite(t.once) && t.once > 0)) bad(`${w}.once must be a number above 0`);
           if (t.monthly || t.annualPerMonth) bad(`${w}: a price paid once and a monthly price belong in two rows`);
         }
+        const priced = t.monthly > 0 || t.annualPerMonth > 0 || t.once > 0;
+        if (t.minSeats !== undefined && t.minSeats !== null && !(Number.isInteger(t.minSeats) && t.minSeats > 1)) bad(`${w}.minSeats must be a whole number above 1, or null`);
+        if (priced && t.kind === undefined && t.minSeats === undefined && saidMinimum(t)) {
+          bad(`${w}: the text gives a minimum of ${saidMinimum(t)} seats: set minSeats (null when it means something else)`);
+        }
+        if (t.promo !== undefined && !(isStr(t.promo) && t.promo.length <= 60 && !/[().]$/.test(t.promo))) bad(`${w}.promo must be a few words ("first-year price")`);
+        if (t.yearlyPromo !== undefined && !(t.yearlyPromo === true && t.monthly > 0)) bad(`${w}.yearlyPromo must be true, on a row with a monthly price`);
         if (t.unit !== undefined && t.unit !== null && !(isStr(t.unit) && t.unit.length <= 30)) bad(`${w}.unit must be a short string ("LinkedIn account") or null for a flat price`);
         if (t.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(t.convertedFrom)) bad(`${w}.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
       });
