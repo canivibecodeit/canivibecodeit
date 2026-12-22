@@ -87,3 +87,34 @@ test('Windsurf and Devin are one plan now, so not rivals', () => {
   assert.ok(!getApp('devin').competitorSlugs.includes('windsurf'));
   assert.ok(!getApp('windsurf').competitorSlugs.includes('devin'));
 });
+
+test('second part of the check: closed, closing, renamed, replaced', () => {
+  for (const slug of ['june', 'stencil', 'subsignal', 'rise-calendar', 'relay-app']) assert.equal(isGone(getApp(slug)), true, slug);
+  assert.doesNotMatch(getApp('relay-app').discontinued, /announced|close /);
+  for (const slug of ['lex', 'tallymeter']) assert.equal(isClosedToNew(getApp(slug)), true, slug);
+  // Twist closes on March 1, 2027; its page still shows both plans and does
+  // not say that sales have ended.
+  assert.match(getApp('twist').statusNote.text, /closes on March 1, 2027/);
+  assert.equal(isClosedToNew(getApp('twist')), false);
+  for (const [slug, name] of [
+    ['cronitor', 'Cronitor / Monitor.io'], ['coda', 'Coda / Superhuman Docs'], ['dreamstudio', 'DreamStudio / Brand Studio'],
+    ['contentking', 'ContentKing / Conductor Monitoring'], ['afforai', 'Afforai / Logically'], ['parabola', 'Parabola / Prowork'],
+    ['podcastle', 'Podcastle / Async'], ['meetrecord', 'MeetRecord / Outdoo'], ['mighty-networks', 'Mighty Networks / Mighty'],
+    ['transifex', 'Transifex / XTM Transifex'], ['skribbl', 'Skribbl / Wayari'],
+  ]) {
+    assert.equal(getApp(slug).name, name);
+    assert.ok(getApp(slug).statusNote.text.includes(name.split(' / ')[1]), slug);
+  }
+  for (const [slug, price] of [['rytr', 9], ['adal', 20], ['letterdrop', null]]) {
+    assert.equal(getApp(slug).priceMonthly, price, slug); // the product reviewed, never the new one
+    assert.equal(typeof getApp(slug).productChangedOn, 'string', slug);
+  }
+});
+
+test('corrected entries', () => {
+  assert.deepEqual([getApp('grist').domain, getApp('gojo').domain], ['getgrist.com', 'trygojo.com']);
+  assert.deepEqual([getApp('screen-studio').priceMonthly, getApp('devin').priceMonthly, getApp('tana').priceMonthly], [29, 20, 18]);
+  assert.doesNotMatch(readFileSync('data/apps/screen-studio.json', 'utf8'), /lifetime/i);
+  assert.doesNotMatch(readFileSync('data/apps/vimeo.json', 'utf8'), /pay-per-view/);
+  assert.doesNotMatch(readFileSync('data/apps/grist.json', 'utf8'), /\/\/grist\.org/);
+});
