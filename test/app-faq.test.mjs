@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { allApps, getApp } from '../src/lib/apps.js';
 import { noVerdictAnswer } from '../src/lib/app-faq.js';
+import { costAnswer } from '../src/lib/plan-facts.js';
 
 const noApps = allApps().filter((a) => a.verdict === 'no');
 
@@ -81,6 +82,5 @@ test('no template reads pricing.notes either', () => {
     assert.doesNotMatch(readFileSync(f, 'utf8'), /pricing\??\.notes/, `${f} reads pricing.notes`);
   }
   // The cost answer for an app without a fixed price is the plain sentence.
-  const src = readFileSync('src/pages/[slug].astro', 'utf8');
-  assert.match(src, /`\$\{app\.name\}'s pricing is usage-based or varies by plan\.`/);
+  assert.equal(costAnswer({ name: 'Thing', priceMonthly: null, pricing: null }), "Thing's pricing is usage-based or varies by plan.");
 });
