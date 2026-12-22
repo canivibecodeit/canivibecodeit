@@ -1,12 +1,16 @@
 ---
 import Base from '../../layouts/Base.astro';
 import AppRow from '../../components/AppRow.astro';
+import CategoryHub from '../../components/CategoryHub.astro';
+import CategoryChips from '../../components/CategoryChips.astro';
 import DigestCard from '../../components/DigestCard.astro';
 import RecModule from '../../components/RecModule.astro';
 import HouseAd from '../../components/HouseAd.astro';
 import { appsByCategory, categoriesInUse, categoryPhrase, CATEGORIES } from '../../lib/apps.js';
 import { voteCounts } from '../../lib/db.js';
 import { categoryListDescription, categoryListTitle } from '../../lib/category-titles.js';
+import { categoryHub, isUnlistedCategory, looseProducts } from '../../lib/category-hub.js';
+import { webPageLd } from '../../lib/freshness.js';
 
 const { cat } = Astro.params;
 const meta = CATEGORIES[cat];
@@ -17,16 +21,24 @@ const apps = appsByCategory(cat).sort((a, b) => votes(b.slug) - votes(a.slug));
 if (apps.length === 0) return new Response(null, { status: 404 });
 
 const cats = categoriesInUse();
+// Free picks first where the category has enough checked ones; the list of
+// paid apps is the whole page everywhere else.
+const hub = categoryHub(cat);
+const loose = looseProducts(cat);
 // Keyword title on categories with enough apps to be a real list; tiny
 // categories keep the brand title (a "2 X tools" roundup reads as thin).
 const phrase = categoryPhrase(cat);
 const templated = apps.length >= 3;
 // The page lists paid apps ranked by votes with a verdict each, so the title
 // and description say that (lib/category-titles.js).
-const title = templated
+const title = hub
+  ? hub.title
+  : templated
   ? categoryListTitle(apps, phrase)
   : `Vibecode your ${meta.label.toLowerCase()} subscription · Can I Vibecode It?`;
-const description = templated
+const description = hub
+  ? hub.description
+  : templated
   ? categoryListDescription(apps, phrase)
   : `${meta.label} apps ranked by how replaceable they are with one AI prompt: ${apps
       .map((a) => a.name)
@@ -47,38 +59,47 @@ const jsonld = [
   {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
-    name: `${meta.label} · vibecodability`,
-    itemListElement: apps.map((a, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      name: a.name,
-      url: `https://canivibecodeit.com/${a.slug}`,
-    })),
+    name: hub ? hub.title : `${meta.label} · vibecodability`,
+    itemListElement: hub
+      ? hub.picks.map((p, i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          name: p.name,
+          url: p.page ? `https://canivibecodeit.com${p.page}` : p.url,
+        }))
+      : apps.map((a, i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          name: a.name,
+          url: `https://canivibecodeit.com/${a.slug}`,
+        })),
   },
+  ...(hub ? webPageLd(`https://canivibecodeit.com/category/${cat}`, hub.lastChecked) : []),
 ];
 ---
 
-<Base {title} {description} {socialTitle} {jsonld}>
+<Base {title} {description} socialTitle={hub ? title : socialTitle} {jsonld} noindex={isUnlistedCategory(cat) ? 'follow' : false}>
   <main class="wrap">
     <nav class="crumbs" aria-label="Breadcrumb">
       <a href="/">the death list</a> / <span class="here">{meta.label.toLowerCase()}</span>
     </nav>
 
-    <div class="list-head" style="padding-top: 20px;">
-      <h1>{meta.emoji} {meta.label}</h1>
-      <span class="note">{apps.length} {apps.length === 1 ? 'app' : 'apps'}</span>
+    <div class="list-head" data-hub={hub ? '' : undefined} style="padding-top: 20px;">
+      <h1>{meta.emoji} {hub ? hub.title : meta.label}</h1>
+      {!hub && <span class="note">{apps.length} {apps.length === 1 ? 'app' : 'apps'}</span>}
     </div>
 
-    <nav class="chips cat-rail" style="justify-content: flex-start; padding-top: 18px;" aria-label="Categories">
-      <a class="chip" href="/categories">⚡ all</a>
-      {
-        cats.map((c) => (
-          <a class={`chip${c.slug === cat ? ' active' : ''}`} href={`/category/${c.slug}`}>
-            {c.emoji} {c.label.toLowerCase()}
-          </a>
-        ))
-      }
-    </nav>
+    {hub && <CategoryHub {hub} />}
+    {
+      hub && (
+        <div class="list-head seg paid-head" id="paid">
+          <h2>All paid apps</h2>
+          <span class="note">{`${apps.length} apps, most replaced first${hub.counts.closed ? ` · ${hub.counts.closed} no longer sold` : ''}`}</span>
+        </div>
+      )
+    }
+
+    {!hub && <CategoryChips {cats} {cat} />}
 
     {
       cat === 'dev-tools' && (
@@ -105,48 +126,26 @@ const jsonld = [
         ))
       }
     </div>
+    {
+      loose.length > 0 && (
+        <p class="eh-foot">
+          <span>also free:</span>
+          {loose.map((p) => <a href={`/alternative/${p.slug}`}>{`${p.name}, replaces ${p.apps} apps`}</a>)}
+        </p>
+      )
+    }
     {/* How to AI placement: after the category list */}
     <RecModule src="category" />
     {/* House ad, inline: for screens where the rails are not displayed. */}
     <HouseAd placement="category" />
+
+    {hub && <CategoryChips {cats} {cat} />}
   </main>
 
   <DigestCard source="category" />
 </Base>
 
 <style>
-  /* On a phone, 70+ category chips wrap into a wall that buries the actual
-     list. Collapse them into one swipeable rail: every link stays in the DOM
-     (the internal-linking mesh is the point of the block), the current
-     category leads the row, and the results start one row down. Desktop keeps
-     the full wrapped grid. */
-  @media (max-width: 760px) {
-    .cat-rail {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
-      scrollbar-width: none;
-      margin-left: -20px;
-      margin-right: -20px;
-      padding-left: 20px;
-      padding-right: 20px;
-      max-width: none;
-    }
-
-    .cat-rail::-webkit-scrollbar {
-      display: none;
-    }
-
-    .cat-rail .chip {
-      flex: 0 0 auto;
-      white-space: nowrap;
-    }
-
-    .cat-rail .chip.active {
-      order: -1;
-    }
-  }
-
   .cat-crosslink {
     padding-top: 16px;
     font-family: var(--font-mono);
@@ -156,5 +155,30 @@ const jsonld = [
 
   .cat-crosslink a {
     color: var(--primary);
+  }
+
+  .paid-head {
+    padding-top: 30px;
+    scroll-margin-top: 80px;
+  }
+
+  .paid-head h2 {
+    font-size: 22px;
+  }
+
+  .list-head[data-hub] h1 {
+    text-wrap: balance;
+  }
+
+  /* a full sentence, so smaller than the one-word category heads */
+  @media (max-width: 760px) {
+    .list-head[data-hub] h1 {
+      font-size: 26px;
+    }
+
+    .paid-head {
+      flex-direction: column;
+      gap: 4px;
+    }
   }
 </style>

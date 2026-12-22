@@ -52,7 +52,7 @@ test('an app whose own data says sales ended carries a flag, so it is never a pa
   }
 });
 
-test('salesEndedOn: a date, read by the paid list only, and it prints nothing', () => {
+test('salesEndedOn: a date, read by the paid lists only', () => {
   const smartlook = getApp('smartlook');
   assert.equal(smartlook.salesEndedOn, '2026-05-31');
   assert.equal(smartlook.discontinued, undefined);
@@ -62,5 +62,5 @@ test('salesEndedOn: a date, read by the paid list only, and it prints nothing', 
   const rival = (slug, extra) => ({ slug, name: slug, domain: `${slug}.com`, category: 'c', ...extra });
   assert.deepEqual(paidAlternatives(page, [page, rival('closed', { salesEndedOn: '2026-05-31' }), rival('open')]).map((a) => a.slug), ['open']);
   const readers = globSync('{src,public/js,scripts}/**/*.{astro,js,mjs}').filter((f) => readFileSync(f, 'utf8').includes('salesEndedOn'));
-  assert.deepEqual(readers.sort(), ['src/lib/alt-page.js', 'src/lib/validate-app.js']);
+  assert.deepEqual(readers.sort(), ['src/lib/alt-page.js', 'src/lib/category-hub.js', 'src/lib/validate-app.js']);
 });
