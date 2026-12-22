@@ -1,0 +1,414 @@
+---
+/* Two apps side by side (lib/compare.js). A pair that does not pass the data
+   gate has no page; the two apps in the other order redirect to the one
+   address of the pair. */
+import Base from '../../layouts/Base.astro';
+import DigestCard from '../../components/DigestCard.astro';
+import VerdictBadge from '../../components/VerdictBadge.astro';
+import { ALTERNATIVES_PAGE_MIN, FACT_RUNS_LABELS, formatLicense, formatUsd, getApp, productPageLink, sortedAlternatives } from '../../lib/apps.js';
+import {
+  answersLastChecked,
+  conditions,
+  differences,
+  findPair,
+  freePicks,
+  movingLines,
+  openRemark,
+  pairHead,
+  pairNames,
+  pairPath,
+  pickSentence,
+  PLAN_ROWS_MAX,
+  rebuildLines,
+} from '../../lib/compare.js';
+
+const found = findPair(Astro.params.pair);
+if (!found) return new Response(null, { status: 404 });
+const { pair } = found;
+if (found.reversed) return Astro.redirect(pairPath(pair), 301);
+
+const names = pairNames(pair);
+const { title, h1, description } = pairHead(pair);
+const sides = ['a', 'b'].map((side) => {
+  const app = getApp(pair[side]);
+  const other = side === 'a' ? 'b' : 'a';
+  return {
+    side,
+    app,
+    name: names[side],
+    otherName: names[other],
+    conditions: conditions(pair, side),
+    limits: pair.limits[side],
+    tiers: app.pricing.tiers.slice(0, PLAN_ROWS_MAX),
+    moreTiers: Math.max(0, app.pricing.tiers.length - PLAN_ROWS_MAX),
+    // Our dollar figures for a vendor that sells in euros only are conversions.
+    euros: (pair.pricedInEuros ?? []).includes(side),
+    picks: sortedAlternatives(app).length,
+    hasAltPage: app.alternatives.length >= ALTERNATIVES_PAGE_MIN,
+  };
+});
+const [A, B] = sides;
+const n = differences(pair).length;
+const pick = pickSentence(pair);
+const moving = movingLines(pair);
+const rebuild = rebuildLines(pair);
+const picks = freePicks(pair);
+
+const PER = { user: ' per user', workspace: '' };
+const price = (t, field, euros) => {
+  if (t[field] == null) return t.monthly == null && t.annualPerMonth == null ? 'custom' : '—';
+  if (t[field] === 0) return 'free';
+  return euros ? 'in euros' : `$${formatUsd(t[field], { grouped: true })}${PER[t.per] ?? ''}`;
+};
+
+const pickQ = `Which should I pick, ${A.name} or ${B.name}?`;
+const moveQ = `Can I move from ${A.name} to ${B.name}, or back?`;
+const buildQ = `Can an AI agent rebuild ${A.name} or ${B.name}?`;
+const spoken = (lines) => lines.map((l) => `${l.label} ${l.text}`).join(' ');
+
+// Only questions the page prints, with the answer it prints under them.
+const faq = [
+  { q: pickQ, a: pick },
+  ...(moving.known ? [{ q: moveQ, a: spoken(moving.lines) }] : []),
+  { q: buildQ, a: spoken(rebuild) },
+];
+const base = 'https://canivibecodeit.com';
+const jsonld = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'The Death List', item: `${base}/` },
+      { '@type': 'ListItem', position: 2, name: 'Compare', item: `${base}/compare` },
+      { '@type': 'ListItem', position: 3, name: h1, item: `${base}${pairPath(pair)}` },
+    ],
+  },
+];
+const answersChecked = answersLastChecked(pair);
+---
+
+<Base {title} {description} {jsonld}>
+  <main class="wrap compare">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      {/* one line: the compiler strips the newline after "/", eating the space */}
+      <a href="/">the death list</a> / <a href="/compare">compare</a> / <span class="here">{h1.toLowerCase()}</span>
+    </nav>
+
+    <div class="app-head alt-head">
+      <span class="title">
+        <img src={`/icons/${A.app.slug}.png`} alt="" width="48" height="48" />
+        <img src={`/icons/${B.app.slug}.png`} alt="" width="48" height="48" />
+        <h1>{h1}</h1>
+      </span>
+    </div>
+
+    <section class="cmp-sec">
+      <h2>{pickQ}</h2>
+      <p class="cmp-lead">{pick}</p>
+      <div class="cmp-two">
+        {sides.map((s) => (
+          <div>
+            <h3>Pick {s.name} if</h3>
+            <ul>
+              {s.conditions.map((c) => (
+                <li>{c.text}{c.open && <span class="cmp-open"> {openRemark(s.otherName)}</span>}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="cmp-sec">
+      <h2>{n} differences between {A.name} and {B.name}</h2>
+      <p class="cmp-note">Every answer links to the page it was read on. An answer we could not confirm says so. Questions with such an answer, or with the same answer for both, are not counted.</p>
+      <div class="cmp-scroll">
+        <table class="alt-table cmp-table">
+          <thead>
+            <tr><th>question</th><th>{A.name}</th><th>{B.name}</th></tr>
+          </thead>
+          <tbody>
+            {pair.questions.map((q) => (
+              <tr>
+                <th scope="row">{q.question}</th>
+                {[[A, q.a], [B, q.b]].map(([s, x]) => (
+                  <td data-app={s.name}>
+                    {x ? (
+                      <>{x.value} <a class="cmp-src" href={x.url} rel="nofollow noopener" target="_blank" aria-label={`source for ${s.name}`}>source ↗</a></>
+                    ) : (
+                      <span class="cmp-open">not confirmed</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="cmp-sec">
+      <h2>What {A.name} and {B.name} cost</h2>
+      <div class="cmp-two">
+        {sides.map((s) => (
+          <div>
+            <h3>{s.name} plans</h3>
+            <table class="alt-table">
+              <thead>
+                <tr><th>plan</th><th>monthly</th><th>yearly, per month</th></tr>
+              </thead>
+              <tbody>
+                {s.tiers.map((t) => (
+                  <tr>
+                    <td class="cmp-plan">{t.name}</td>
+                    <td>{price(t, 'monthly', s.euros)}</td>
+                    <td>{price(t, 'annualPerMonth', s.euros)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p class="cmp-note">
+              {s.euros && `${s.name} publishes its prices in euros only. `}checked {s.app.pricing.tiersCheckedOn} · {s.app.pricing.tiersSources?.[0] && <><a href={s.app.pricing.tiersSources[0]} rel="nofollow noopener" target="_blank">source ↗</a> · </>}<a href={`/${s.app.slug}`}>{s.moreTiers > 0 ? `${s.moreTiers} more plans and what they include` : 'what each plan includes'} →</a>
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    {(A.limits.length > 0 || B.limits.length > 0) && (
+      <section class="cmp-sec">
+        <h2>Limits to know first</h2>
+        <div class="cmp-two">
+          {sides.filter((s) => s.limits.length > 0).map((s) => (
+            <div>
+              <h3>{s.name}</h3>
+              <ul>
+                {s.limits.map((l) => (
+                  <li>{l.value} <a class="cmp-src" href={l.url} rel="nofollow noopener" target="_blank" aria-label={`source for ${s.name}`}>source ↗</a></li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <section class="cmp-sec">
+      <h2>{moveQ}</h2>
+      {moving.lines.map((l) => (
+        <p class="cmp-line"><b>{l.label}</b> {l.text}{l.url && <> <a class="cmp-src" href={l.url} rel="nofollow noopener" target="_blank" aria-label="source">source ↗</a></>}</p>
+      ))}
+    </section>
+
+    <section class="cmp-sec">
+      <h2>{buildQ}</h2>
+      {rebuild.map((l) => (
+        <p class="cmp-line"><b>{l.label}</b> {l.text}</p>
+      ))}
+      <p class="cmp-badges">
+        {rebuild.map((l) => (
+          <a href={`/${l.app.slug}`}><VerdictBadge verdict={l.app.verdict} /> can I vibecode {l.label.slice(0, -1)}? →</a>
+        ))}
+      </p>
+    </section>
+
+    {picks.length > 0 && (
+      <section class="cmp-sec">
+        <h2>Free picks that can stand in for either</h2>
+        <div class="cmp-scroll">
+          <table class="alt-table">
+            <thead>
+              <tr><th>tool</th><th>stands in for</th><th>license</th><th>runs</th></tr>
+            </thead>
+            <tbody>
+              {picks.map(({ pick: p, standsIn }) => {
+                const page = productPageLink(p.name, p.url);
+                return (
+                  <tr>
+                    <td>{page ? <a href={`/alternative/${page.slug}`}>{p.name}</a> : <a href={p.url} rel="noopener" target="_blank">{p.name}</a>}</td>
+                    <td>{standsIn}</td>
+                    <td>{p.facts?.license ? formatLicense(p.facts.license) : p.type === 'open-source' ? 'open source' : 'free'}</td>
+                    <td>{FACT_RUNS_LABELS[p.facts?.runs] ?? '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p class="cmp-badges">
+          {sides.filter((s) => s.hasAltPage).map((s) => (
+            <a href={`/${s.app.slug}/alternatives`}>all {s.picks} free {s.name} alternatives →</a>
+          ))}
+        </p>
+      </section>
+    )}
+
+    <p class="eh-foot">
+      <span>answers checked {answersChecked} · {A.name} plans checked {A.app.pricing.tiersCheckedOn} · {B.name} plans checked {B.app.pricing.tiersCheckedOn} · nobody pays to be listed</span>
+    </p>
+  </main>
+
+  <DigestCard source="alternatives" />
+</Base>
+
+<style>
+  .cmp-sec {
+    padding-top: 40px;
+  }
+
+  .cmp-sec h2 {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .cmp-sec h3 {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .cmp-lead {
+    padding-top: 12px;
+    font-size: 16px;
+    line-height: 1.65;
+    max-width: 76ch;
+  }
+
+  .cmp-note {
+    padding-top: 10px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  .cmp-note a,
+  .cmp-badges a {
+    color: var(--primary);
+  }
+
+  .cmp-two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px;
+    padding-top: 22px;
+  }
+
+  .cmp-two ul {
+    margin: 10px 0 0;
+    padding-left: 18px;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .cmp-two li {
+    padding: 3px 0;
+  }
+
+  .cmp-scroll {
+    overflow-x: auto;
+  }
+
+  .cmp-table {
+    table-layout: fixed;
+  }
+
+  .cmp-table td,
+  .cmp-table tbody th {
+    vertical-align: top;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  .cmp-table tbody th {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--fg);
+  }
+
+  .cmp-table td {
+    font-size: 13px;
+  }
+
+  .cmp-plan {
+    font-weight: 600;
+  }
+
+  .compare a.cmp-src {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    white-space: nowrap;
+    color: var(--muted);
+  }
+
+  .cmp-open {
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .cmp-line {
+    padding-top: 12px;
+    font-size: 14px;
+    line-height: 1.7;
+    max-width: 76ch;
+  }
+
+  .cmp-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 22px;
+    padding-top: 14px;
+    font-size: 13px;
+  }
+
+  @media (max-width: 700px) {
+    .cmp-two {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* Each question becomes a block with the two answers under it, so nothing
+       has to be scrolled sideways. */
+    .cmp-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .cmp-table,
+    .cmp-table tbody,
+    .cmp-table tr,
+    .cmp-table tbody th,
+    .cmp-table td {
+      display: block;
+    }
+
+    .cmp-table tr {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .cmp-table tbody th,
+    .cmp-table td {
+      padding: 3px 0;
+      border-bottom: 0;
+    }
+
+    .cmp-table td::before {
+      content: attr(data-app) ': ';
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+  }
+</style>

@@ -27,15 +27,15 @@ const MOAT_IN_WORDS = {
 export const moatWords = (app) => listNames((app.moatTags ?? []).map((t) => MOAT_IN_WORDS[t]).filter(Boolean));
 
 /* The verdict as one sentence that is true and complete when it is quoted
-   without the page around it. */
-export function verdictSentence(app) {
+   without the page around it. `where` says where the prompt is. */
+export function verdictSentence(app, { where = 'on this page' } = {}) {
   const past = isGone(app) || isRepurposed(app);
   const moats = moatWords(app);
   if (app.verdict === 'yes') {
-    return `Yes. An AI coding agent (Claude Code, Codex, Cursor) can build a usable personal replacement for ${app.name} in one session with the prompt on this page.`;
+    return `Yes. An AI coding agent (Claude Code, Codex, Cursor) can build a usable personal replacement for ${app.name} in one session with the prompt ${where}.`;
   }
   if (app.verdict === 'kinda') {
-    return `Partly. An AI coding agent can rebuild the core of ${app.name} in a weekend with the prompt on this page.${moats && ` The original also ${past ? 'relied' : 'relies'} on ${moats}.`}`;
+    return `Partly. An AI coding agent can rebuild the core of ${app.name} in a weekend with the prompt ${where}.${moats && ` The original also ${past ? 'relied' : 'relies'} on ${moats}.`}`;
   }
   return `No. AI cannot fully replace ${app.name} today${moats && `, because its value ${past ? 'lay' : 'lies'} in ${moats}`}.`;
 }
