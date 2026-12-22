@@ -65,7 +65,7 @@ directly.
         // "once": 59.99         // USD paid once (monthly and annualPerMonth null)
       }
     ],
-    // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $27.73"
+    // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $25.66"; converted at the ECB rate of checkedOn, named in "notes"
     "freeTierCaps": "Unlimited meetings, 30 days of history.", // numeric caps in one line, or "no free tier"
     "billingTerms": "monthly only, no annual plan",  // says plainly when there is NO annual plan
     "priceChanges": [],          // only sourced changes: { what, fromUsd, toUsd, when: "YYYY-MM", source }
