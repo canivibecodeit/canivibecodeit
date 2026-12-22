@@ -543,7 +543,7 @@ export function formatLicense(license) {
 /* Open source or not: the licence on record decides, not the entry's `type`.
    A free plan of an MIT product counts, a public repository under a licence
    that limits use (Commons Clause, BUSL, "sustainable use") does not. */
-const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL-[23]|LGPL|MPL-|BSD-|EPL-|EUPL-|ISC|Unlicense|CC0)|\bpublic domain\b/;
+const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL(?:v[23])?\b|MPL-|BSD-|EPL-|EUPL-|OSL-|ISC|Unlicense|WTFPL|CC0)|\bpublic domain\b/;
 const LIMITED_LICENSE = /LicenseRef|Commons Clause|^(?:FSL|BUSL|SSPL|Elastic|PolyForm)|\b(?:Community|Open WebUI) License\b/i;
 export function licenseKind(license) {
   if (license == null) return null;

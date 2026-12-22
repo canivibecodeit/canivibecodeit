@@ -178,3 +178,16 @@ test('one product, one licence: no two pages call the same pick open and closed'
     }
   }
 });
+
+test('licence names: open, limited and closed', () => {
+  for (const l of ['GPL', 'GPLv3', 'GPL-2.0-or-later', 'LGPL-2.1', 'AGPL-3.0; enterprise folder commercial', 'OSL-3.0', 'WTFPL', 'WTFPL variant', 'MIT', 'public domain']) assert.equal(licenseKind(l), 'open', l);
+  for (const l of ['AGPL-3.0 with Commons Clause', 'BUSL-1.1 from v40; AGPL-3.0 up to v39', 'FSL-1.1-Apache-2.0', 'SSPL-1.0', 'LicenseRef-tldraw', 'Open WebUI License']) assert.equal(licenseKind(l), 'limited', l);
+  assert.equal(licenseKind('proprietary-free'), 'closed');
+  assert.equal(licenseKind(null), null);
+  // A facts block with the licence and nothing else: open source, and no claim about setup or hosting.
+  const pick = { name: 'Thing', url: 'https://thing.example', type: 'open-source', desc: 'A form plugin', facts: { license: 'GPL' } };
+  assert.equal(isOpenSource(pick), true);
+  const answer = openSourceAnswer({ slug: 'x', name: 'X' }, { picks: [pick], hasAltPage: false });
+  assert.match(answer, /^Yes: Thing \(A form plugin\.\)/);
+  assert.doesNotMatch(answer, /set ?up|hosted/i);
+});
