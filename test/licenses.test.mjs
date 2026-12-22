@@ -58,7 +58,15 @@ test('a product page takes its facts from a full block before a licence-only one
   for (const p of alternativeProducts()) if (full.has(p.slug)) assert.ok(!isLicenseOnly(p.facts), p.slug);
 });
 
-test('a product checked for its licence has one type and one licence everywhere', () => {
+test('a product has one licence text on every page', () => {
+  const groups = Map.groupBy(entries.filter(({ alt }) => alt.facts?.license), ({ alt }) => productSlug(alt.name, alt.url));
+  for (const [slug, list] of groups) {
+    const said = new Set(list.map(({ alt }) => alt.facts.license));
+    assert.equal(said.size, 1, `${slug}: ${[...said].join(' / ')}`);
+  }
+});
+
+test('a product checked for its licence has one type and one repository too', () => {
   const checked = new Set(['affine', 'artbot', 'baserow', 'baserow-free', 'bitwarden-free', 'draw-things', 'proton-pass-free', 'recipesage', 'teable', 'teable-free', 'tooljet-free', 'workadventure-free']);
   const groups = Map.groupBy(entries, ({ alt }) => productSlug(alt.name, alt.url));
   for (const [slug, list] of groups) {
