@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ALTERNATIVES_PAGE_MIN, allApps, getApp, MOAT_TAGS, sortedAlternatives } from '../src/lib/apps.js';
+import { ALTERNATIVES_PAGE_MIN, allApps, getApp, isOpenSource, licenseKind, MOAT_TAGS, pickLicense, productSlug, sortedAlternatives } from '../src/lib/apps.js';
 import { moatWords, noVerdictAnswer, openSourceAnswer, verdictSentence } from '../src/lib/app-faq.js';
 import { costAnswer } from '../src/lib/plan-facts.js';
 
@@ -82,7 +82,7 @@ test('no template reads pricing.notes either', () => {
     assert.doesNotMatch(readFileSync(f, 'utf8'), /pricing\??\.notes/, `${f} reads pricing.notes`);
   }
   // The cost answer for an app without a fixed price is the plain sentence.
-  assert.equal(costAnswer({ name: 'Thing', priceMonthly: null, pricing: null }), "Thing's pricing is usage-based or varies by plan.");
+  assert.equal(costAnswer({ name: 'Thing', priceMonthly: null, pricing: null }), 'This page has no confirmed price for Thing today.');
 });
 
 test('verdict sentence: one pattern per verdict, past tense for products that are gone', () => {
@@ -122,10 +122,23 @@ test('open-source answer: "Yes" only with an open-source pick, "closed source" o
     say([pick('A', 'free', 'proprietary-free'), pick('B', 'open-source', 'MIT'), pick('C', 'free')]),
     'Yes: B (B text.) All 3 curated free alternatives are at canivibecodeit.com/thing/alternatives. The prompt is for when you want it exactly your way.'
   );
-  assert.equal(say([pick('A', 'free', 'proprietary-free'), pick('B', 'free', 'proprietary-free')]), 'Not on this page. The free picks listed here are closed source: A and B.');
-  assert.equal(say([pick('A', 'free', 'proprietary-free')]), 'Not on this page. The free pick listed here is closed source: A.');
-  assert.equal(say([pick('A', 'free', 'proprietary-free'), pick('B', 'free')]), 'Not on this page. The free picks listed here are free to use, with no open-source licence on record: A and B.');
-  assert.equal(say([pick('A', 'free', 'AGPL-3.0'), pick('B', 'free')]), 'None of the free picks on this page is listed as open source. Licences on record: A (AGPL-3.0).');
+  assert.equal(say([pick('A', 'free', 'proprietary-free'), pick('B', 'free', 'proprietary-free')]), 'Not among the picks on this page. The free picks listed here are closed source: A and B.');
+  assert.equal(say([pick('A', 'free', 'proprietary-free')]), 'Not among the picks on this page. The free pick listed here is closed source: A.');
+  // the licence decides, not the entry's type; one nobody recorded leaves the question out
+  assert.equal(say([pick('A', 'free', 'AGPL-3.0'), pick('B', 'free')]), 'Yes: A (A text.) The prompt is for when you want it exactly your way.');
+  assert.equal(say([pick('A', 'free', 'proprietary-free'), pick('B', 'free')]), null);
+  assert.equal(
+    say([pick('A', 'free', 'proprietary-free')], { priorArt: [{ name: 'P', url: 'https://github.com/x/p', desc: 'a project.' }] }),
+    'Not among the picks on this page. The free pick listed here is closed source: A. A project with public code to build on: P (a project).'
+  );
+  // a project we looked at is named with our reason, also when a licence is missing
+  const out = { rejectedAlternatives: [{ name: 'P', url: 'https://github.com/x/p', desc: 'Stopped in 2024.' }] };
+  assert.equal(say([pick('A', 'free')], out), 'We looked at this project with public code and left it out: P (Stopped in 2024).');
+  // the hosted free plan of an open-source product is no download
+  assert.equal(
+    say([{ ...pick('A Free', 'free', 'MIT'), selfHost: 'hosted' }]),
+    'Yes, in part: A Free (MIT) has open-source code; the pick on this page is its hosted free plan.'
+  );
   assert.match(say([], { priorArt: [{ name: 'P', url: 'https://github.com/x/p', desc: 'a project' }] }), /^Yes: P \(a project\)\. /);
   assert.match(say([], { priorArt: [{ name: 'P', url: 'https://docs.example.com/', desc: 'an API' }] }), /^No mature open-source alternative /);
 });
@@ -134,8 +147,34 @@ test('open-source answer, all apps', () => {
   for (const app of allApps()) {
     const picks = sortedAlternatives(app);
     const a = openSourceAnswer(app, { picks, hasAltPage: app.alternatives.length >= ALTERNATIVES_PAGE_MIN });
-    assert.doesNotMatch(a, /undefined|null| {2}/, app.slug);
-    if (picks.length) assert.equal(a.startsWith('Yes: '), picks.some((p) => p.type === 'open-source'), app.slug);
-    if (a.startsWith('Yes: ')) for (const p of picks.filter((x) => x.type === 'free')) assert.ok(!a.includes(`${p.name} (${p.desc})`), `${app.slug}: ${p.name}`);
+    if (a == null) {
+      assert.ok(!picks.some(isOpenSource) && picks.some((p) => pickLicense(p) == null), app.slug);
+      continue;
+    }
+    assert.doesNotMatch(a, /undefined|null| {2}|no open-source licence on record/, app.slug);
+    if (picks.length) assert.equal(a.startsWith('Yes'), picks.some(isOpenSource), app.slug);
+    if (a.startsWith('Yes')) for (const p of picks.filter((x) => !isOpenSource(x))) assert.ok(!a.includes(`${p.name} (${p.desc})`), `${app.slug}: ${p.name}`);
+    if (a.startsWith('Not among')) assert.ok(picks.every((p) => licenseKind(pickLicense(p)) !== 'open' && pickLicense(p)), app.slug);
+  }
+  const say = (slug) => {
+    const app = getApp(slug);
+    const picks = sortedAlternatives(app);
+    return openSourceAnswer(app, { picks, hasAltPage: picks.length >= ALTERNATIVES_PAGE_MIN });
+  };
+  for (const slug of ['airtable', 'smartsuite', 'baserow-cloud', 'nightcafe', 'glasp', 'ayoa']) assert.match(say(slug), /^Yes, in part: /, slug);
+  for (const slug of ['heyflow', 'involve-me', 'outgrow', 'wufoo', 'aioseo', 'yoast-seo-premium', 'mailerlite', 'openart', 'scenario', 'milanote', 'testimonial-to']) assert.match(say(slug), /^Yes/, slug);
+  assert.match(say('calendly'), /left it out: Cal\.diy /);
+});
+
+test('one product, one licence: no two pages call the same pick open and closed', () => {
+  const kinds = new Map();
+  for (const app of allApps()) {
+    for (const p of app.alternatives ?? []) {
+      const kind = licenseKind(p.facts?.license ?? null);
+      if (!kind) continue;
+      const slug = productSlug(p.name, p.url);
+      if (kinds.has(slug)) assert.equal(kind, kinds.get(slug), `${app.slug}: ${p.name}`);
+      kinds.set(slug, kind);
+    }
   }
 });

@@ -53,7 +53,7 @@ test('the alternatives page uses it for title, H1, description and list name onl
   const src = readFileSync('src/pages/[slug]/alternatives.astro', 'utf8');
   assert.match(src, /const searchLabel = altSearchName\(app\);/);
   // The full product name stays on the page near the top.
-  assert.match(src, /<span class="alt-pill">\{app\.searchName \? app\.name : app\.slug\}/);
+  assert.match(src, /<span class="alt-pill">\{app\.paidExtra \?\? \(app\.searchName \? app\.name : app\.slug\)\}/);
   // App pages do not read it.
   assert.doesNotMatch(readFileSync('src/pages/[slug].astro', 'utf8'), /searchName|altSearchName/);
 });

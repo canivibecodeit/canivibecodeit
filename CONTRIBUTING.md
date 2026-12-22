@@ -29,6 +29,9 @@ directly.
                                  // the price is labelled as for existing customers, and
                                  // the app stays off paid lists. Required when any text
                                  // here says sales to new customers have ended
+  // "closesOn": "2027-03-01",   // optional: the vendor has announced the day it stops; no
+                                 // saving is shown and the app stays off paid lists. Needs a
+                                 // statusNote. Once closed, set "discontinued" instead
   // "productChangedOn": "2026-12-22", // optional: the day it was seen that the vendor now
                                  // sells a different product under this name. The entry
                                  // stays a review of the old one: its price reads as the
@@ -57,8 +60,20 @@ directly.
         "per": "user",           // "user" | "workspace" | "flat"
         "limits": "Unlimited meetings and history.",  // numeric caps, one line
         "notes": null
+        // Optional, when the row is no plan a new customer takes by itself:
+        // "kind": "add-on"      // add-on | usage | term | volume | restricted. Such a row
+                                 // stays in the table and never sets "from $X"
+        // "once": 59.99         // USD paid once (monthly and annualPerMonth null)
+        // "unit": "channel"     // what the price is per, when "per" cannot say it; null = flat
+        // "convertedFrom": "EUR" // this row's USD figure is converted
       }
     ],
+    // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $27.73"
+                                 // and name it
+    // "once": 9.99,             // unit "one-time" without a priced row in tiers
+    // "product": "Superhuman Mail",  // when the table covers one part of a suite
+    // "freePlanNote": "...",    // one sentence after "X has no free plan."
+    // "priceNote": "...",       // one sentence at the end of the cost answer
     "freeTierCaps": "Unlimited meetings, 30 days of history.", // numeric caps in one line, or "no free tier"
     "billingTerms": "monthly only, no annual plan",  // says plainly when there is NO annual plan
     "priceChanges": [],          // only sourced changes: { what, fromUsd, toUsd, when: "YYYY-MM", source }
@@ -199,6 +214,11 @@ best first. Every entry must clear all four bars:
 3. **Real and maintained** — not archived, active within ~12 months, real
    adoption (rough bar: 500+ stars or active releases plus a real docs site).
 4. **An alternative to this app's core job**, not an adjacent tool.
+
+Whether a pick is called open source is decided by `facts.license`, read at the
+source: the free plan of an MIT product counts, a public repository under a
+licence that limits use does not. Give the same product the same licence on every
+page. Without a licence on record the open-source question is left out.
 
 `type: "free"` means closed-source freeware or a genuinely sufficient free tier —
 `repo`, `stars` and `lastCommit` are `null` for those. `selfHost` is honest about

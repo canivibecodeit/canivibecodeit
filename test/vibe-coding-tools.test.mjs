@@ -17,8 +17,11 @@ test('the vibe coding tools page types no price and no free-plan claim of its ow
 
 test('free plans are read from the plan table', () => {
   assert.equal(freePlan(getApp('cursor')), 'yes');
+  assert.equal(freePlan(getApp('factory')), 'yes'); // with your own AI key
   assert.equal(freePlan(getApp('blackbox-ai')), 'no'); // a $0 pay-as-you-go row
   for (const slug of VIBE_CODING_TOOL_SLUGS) assert.ok(page.includes(`slug: '${slug}'`), slug);
+  // And the other way round: every card links back from its app page.
+  for (const [, slug] of page.matchAll(/\{ slug: '([a-z0-9-]+)'/g)) assert.ok(VIBE_CODING_TOOL_SLUGS.has(slug), slug);
 });
 
 test('freePlan: the sentence wins over a $0 trial row, "no numeric cap" is not a no', () => {

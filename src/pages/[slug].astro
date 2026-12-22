@@ -10,11 +10,11 @@ import RecModule from '../components/RecModule.astro';
 import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
 import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
-import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, hasLivePrice, isClosedToNew, isGone, isRepurposed, priceLabel, priceRemark, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
+import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, isOnSale, isRepurposed, listRemark, priceLabel, priceRemark, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { comparisonLinks } from '../lib/compare.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer, openSourceAnswer, verdictSentence } from '../lib/app-faq.js';
-import { costAnswer, freeAnswer, ownFreePlanLine, priceSentence } from '../lib/plan-facts.js';
+import { costAnswer, freeAnswer, noFixedPriceClause, ownFreePlanLine, paidPlanSentence, priceSentence, soldOnce } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -55,7 +55,8 @@ const repurposed = isRepurposed(app);
 const lastSeenPrice = repurposed && app.priceMonthly != null ? `$${formatUsd(app.priceMonthly)}` : null;
 const priceLine = repurposed
   ? lastSeenPrice ? `was ${lastSeenPrice}/mo when last seen on ${app.pricing.checkedOn}` : 'now sells a different product than the one reviewed here'
-  : app.priceMonthly != null ? `costs ${closedToNew ? 'existing customers ' : ''}$${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)` : 'has usage-based pricing';
+  : app.priceMonthly == null ? noFixedPriceClause(app)
+  : `${app.paidExtra ? `is free; ${app.paidExtra} ` : ''}costs ${closedToNew ? 'existing customers ' : ''}${app.pricing?.convertedFrom ? 'about ' : ''}$${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)`;
 const legacyBrandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace it with one AI prompt`;
 // NOT REALLY pages get their own pattern (lib/app-titles.js): "replace it
 // with one AI prompt" contradicts the verdict.
@@ -84,7 +85,7 @@ const title = pricingLed
   ? `${baseName} pricing ${new Date().getFullYear()}: plans, free tier, and our verdict`
   : brandTitle;
 const description = pricingLed
-  ? `${baseName} costs $${formatUsd(app.priceMonthly)}/mo. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
+  ? `${baseName} costs ${app.pricing.convertedFrom ? 'about ' : ''}$${formatUsd(app.priceMonthly)}/mo. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
   : brandDescription;
 
 const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text}`.trim() : answer);
@@ -95,9 +96,7 @@ const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text
 const isItFree =
   freeAnswer(app) ??
   (pricingLed
-    ? `${freeTier} Paid is ${app.pricing?.plan || 'the paid plan'} at $${formatUsd(app.priceMonthly)}/mo${
-        app.pricing?.checkedOn ? ` (checked ${app.pricing.checkedOn})` : ''
-      }.`
+    ? `${freeTier} ${paidPlanSentence(app)}`.trim()
     : null);
 const topPrice = priceSentence(app);
 const topFree = isItFree ?? ownFreePlanLine(app);
@@ -125,7 +124,7 @@ const faq = [
         : // Plan, per user, yearly billing, lowest and top plan: from the plan
           // table (lib/plan-facts.js). The notes field is never shown.
           `${costAnswer(app)}${
-            app.verdict === 'yes' && app.priceMonthly != null && app.pricing?.unit !== 'one-time'
+            app.verdict === 'yes' && saving != null && !soldOnce(app)
               ? ` Replacing it with one prompt saves $${formatYearly(app, { grouped: true })} a year.`
               : ''
           }`
@@ -136,7 +135,7 @@ const faq = [
     a: `Honestly: ${app.whatYouLose.join('; ')}. ${
       discontinued
         ? "Since the product is gone, these gaps are now everyone's problem."
-        : (closedToNew || repurposed) && statusNote
+        : !isOnSale(app) && statusNote
           ? statusNote.text
           : 'If any of those are load-bearing for you, keep paying.'
     }`,
@@ -213,7 +212,7 @@ const tweet = encodeURIComponent(
 
     <div class="stats">
       <span>price <b>{priceLabel(app)}</b>{priceRemark(app)}</span>
-      {saving != null && hasLivePrice(app) && <span>you'd save <span class="save">${formatYearly(app, { grouped: true })}/yr</span></span>}
+      {saving != null && <span>you'd save <span class="save">${formatYearly(app, { grouped: true })}/yr</span></span>}
       {app.diyTimeEstimate && <span>build time <b>{app.diyTimeEstimate}</b></span>}
       <span>category <a class="cat-pill" href={`/category/${app.category}`}>{cat.emoji} {cat.label.toLowerCase()}</a></span>
       <span>replaced by <b data-votes={app.slug}>{votes}</b> people</span>
@@ -337,7 +336,7 @@ const tweet = encodeURIComponent(
     {
       app.whyPeopleStillPay && (
         <section style="padding-top: 44px;">
-          <span class="microlabel">{discontinued ? 'why people paid' : 'why people still pay'}</span>
+          <span class="microlabel">{discontinued || repurposed ? 'why people paid' : 'why people still pay'}</span>
           <p style="padding-top: 12px; font-size: 14px; line-height: 1.7; color: var(--fg); max-width: 76ch;">
             {app.whyPeopleStillPay}
           </p>
@@ -434,7 +433,7 @@ const tweet = encodeURIComponent(
                   <span class="m-name">{r.name}</span>
                   <br />
                   <span class="m-meta">
-                    {priceLabel(r)} · {CATEGORIES[r.category].label.toLowerCase()}
+                    {priceLabel(r)}{listRemark(r) && ` ${listRemark(r)}`} · {CATEGORIES[r.category].label.toLowerCase()}
                   </span>
                 </span>
                 <VerdictBadge verdict={r.verdict} />

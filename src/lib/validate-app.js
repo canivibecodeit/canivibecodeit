@@ -4,6 +4,7 @@
    AI-drafted entries before a PR is opened — one set of rules, two callers. */
 import { ALTERNATIVES_PAGE_MIN, CATEGORIES, MOAT_TAGS, VERDICTS } from './apps.js';
 import { PATH_REDIRECTS } from './path-redirects.js';
+import { CONVERTED_CURRENCIES } from './plan-facts.js';
 
 const UNITS = ['flat', 'per-seat', 'usage', 'one-time', 'custom'];
 const ALT_TYPES = ['open-source', 'free'];
@@ -11,6 +12,8 @@ const ALT_PLATFORMS = ['web', 'macos', 'windows', 'linux', 'ios', 'android', 'se
 const ALT_SELF_HOST = ['hosted', 'one-click', 'docker', 'ops'];
 const FACT_RUNS = ['local', 'cloud', 'both', 'self-hosted'];
 const TIER_PER = ['user', 'workspace', 'flat'];
+// Rows of a plan table that are not plans by themselves (lib/plan-facts.js).
+export const TIER_KINDS = ['add-on', 'usage', 'term', 'volume', 'restricted'];
 
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 // The slug is the one field that becomes URLs, file paths (/icons/<slug>.png)
@@ -148,6 +151,23 @@ export function validateApp(app) {
     // facts. The fields travel together: a tiers array without the caps and
     // billing lines renders a half-empty pricing section.
     const p = app.pricing;
+    // Optional: the currency the vendor bills in when our dollar prices are
+    // conversions, and the price of a product without a table bought once.
+    if (p.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(p.convertedFrom)) {
+      bad(`pricing.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
+    }
+    if (p.once !== undefined && !(typeof p.once === 'number' && Number.isFinite(p.once) && p.once > 0 && p.unit === 'one-time')) {
+      bad('pricing.once must be a number above 0, on an app with unit "one-time"');
+    }
+    // Optional: the product a plan table covers when the app is a suite, and
+    // one sentence each on a free plan elsewhere in it and on a price rule the
+    // table cannot show. Printed as they stand.
+    if (p.product !== undefined && !(isStr(p.product) && p.product.length <= 60)) bad('pricing.product must be a name of at most 60 characters');
+    for (const key of ['freePlanNote', 'priceNote']) {
+      if (p[key] !== undefined && !(isStr(p[key]) && p[key].length <= STATUS_NOTE_MAX && p[key] === p[key].trim() && p[key].endsWith('.'))) {
+        bad(`pricing.${key} must be one sentence of at most ${STATUS_NOTE_MAX} characters ending with a full stop`);
+      }
+    }
     if (p.tiers !== undefined) {
       const strOrNull = (v) => v === null || isStr(v);
       const priceOrNull = (v) => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
@@ -162,6 +182,15 @@ export function validateApp(app) {
         if (!TIER_PER.includes(t.per)) bad(`${w}.per must be ${TIER_PER.join(' | ')}`);
         if (!strOrNull(t.limits)) bad(`${w}.limits must be a string or null`);
         if (!strOrNull(t.notes)) bad(`${w}.notes must be a string or null`);
+        // Optional: what a row is when it is not a plan by itself, its price
+        // when it is bought once, a unit of its own, the vendor's currency.
+        if (t.kind !== undefined && !TIER_KINDS.includes(t.kind)) bad(`${w}.kind must be ${TIER_KINDS.join(' | ')}`);
+        if (t.once !== undefined) {
+          if (!(typeof t.once === 'number' && Number.isFinite(t.once) && t.once > 0)) bad(`${w}.once must be a number above 0`);
+          if (t.monthly || t.annualPerMonth) bad(`${w}: a price paid once and a monthly price belong in two rows`);
+        }
+        if (t.unit !== undefined && t.unit !== null && !(isStr(t.unit) && t.unit.length <= 30)) bad(`${w}.unit must be a short string ("LinkedIn account") or null for a flat price`);
+        if (t.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(t.convertedFrom)) bad(`${w}.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
       });
       if (!isStr(p.freeTierCaps)) bad('pricing.freeTierCaps is required alongside pricing.tiers');
       if (!isStr(p.billingTerms)) bad('pricing.billingTerms is required alongside pricing.tiers');
@@ -219,6 +248,13 @@ export function validateApp(app) {
     if (!app.statusNote) bad('productChangedOn needs a statusNote that says what the vendor sells now');
     if (isStr(app.discontinued) || isStr(app.salesEndedOn)) bad('productChangedOn does not go together with discontinued or salesEndedOn');
   }
+  // Optional: the day the service stops, as the vendor announced it. Until then
+  // the price stays, but no page speaks of a saving and the app is no longer a
+  // paid alternative.
+  if (app.closesOn !== undefined && app.closesOn !== null) {
+    if (!isDay(app.closesOn)) bad('closesOn must be a real day, "YYYY-MM-DD", or null');
+    if (!app.statusNote) bad('closesOn needs a statusNote that says so');
+  }
   if (!isStr(app.discontinued) && !isStr(app.salesEndedOn)) {
     for (const [field, text] of [
       ['statusNote.text', app.statusNote?.text],
@@ -243,6 +279,11 @@ export function validateApp(app) {
   // alternatives page leads with it; the full name stays on the page.
   if (app.searchName !== undefined && (!isStr(app.searchName) || app.searchName.length > 40 || app.searchName.trim() !== app.searchName)) {
     bad('searchName must be a trimmed non-empty string of at most 40 characters');
+  }
+  // Optional: what the listed price buys when the app itself is free
+  // ("Snapchat+" for Snapchat). The alternatives page names it with the price.
+  if (app.paidExtra !== undefined && (!isStr(app.paidExtra) || app.paidExtra.length > 40 || app.paidExtra.trim() !== app.paidExtra)) {
+    bad('paidExtra must be a trimmed non-empty string of at most 40 characters');
   }
   // "5 Umami alternatives" must not list Umami: on an app with an
   // alternatives page the short name may not be the name of one of its picks.

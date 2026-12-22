@@ -313,6 +313,12 @@ export const isClosedToNew = (app) => !isGone(app) && typeof app.salesEndedOn ==
 // last one we saw, and it is never listed as a paid alternative.
 export const isRepurposed = (app) => !isGone(app) && typeof app.productChangedOn === 'string';
 
+// Can a new customer buy it today and keep it? No for a product that is gone,
+// no longer sold to new customers, replaced by another one, or about to close
+// (closesOn). Only then does a page speak of a saving or list the app as a
+// paid alternative.
+export const isOnSale = (app) => !isGone(app) && !isClosedToNew(app) && !isRepurposed(app) && typeof app.closesOn !== 'string';
+
 // Does the product the page describes have a price today?
 export const hasLivePrice = (app) => !isGone(app) && !isRepurposed(app) && app.priceMonthly != null;
 
@@ -336,19 +342,24 @@ export function priceRemark(app) {
   return '';
 }
 
+// The same in a list, where there is only room for two words.
+export const listRemark = (app) => (app.priceMonthly != null && isClosedToNew(app) ? 'existing customers' : '');
+
 // What the app costs a month today, for totals: nothing once it is gone.
 export const monthlySpend = (app) => (hasLivePrice(app) ? app.priceMonthly : 0);
 
 // Twelve months of the monthly price, rounded to the cent (14.95 * 12 is
 // 179.39999999999998 in floating point).
-export function yearlySaving(app) {
-  return app.priceMonthly != null ? Math.round(app.priceMonthly * 1200) / 100 : null;
-}
+const yearlyPrice = (app) => (app.priceMonthly != null ? Math.round(app.priceMonthly * 1200) / 100 : null);
+
+// What a reader saves a year by not buying the app. Null when a new customer
+// cannot buy it: every "you'd save" on the site depends on this.
+export const yearlySaving = (app) => (isOnSale(app) ? yearlyPrice(app) : null);
 
 // The yearly figure as text: whole dollars, or cents when the monthly price
 // has cents ("588", "179.40"). `grouped` adds thousands separators.
 export function formatYearly(app, { grouped = false } = {}) {
-  const y = yearlySaving(app);
+  const y = yearlyPrice(app);
   if (y == null) return null;
   const digits = Number.isInteger(app.priceMonthly) ? 0 : 2;
   return y.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: grouped });
@@ -382,7 +393,7 @@ export const COMMON_NOUN_SLUGS = new Set(['granola', 'timing', 'tower', 'factory
 // the roundup (two-way). Keep in sync with that page's groups.
 export const VIBE_CODING_TOOL_SLUGS = new Set([
   'cursor', 'windsurf', 'lovable', 'bolt-new', 'v0', 'replit',
-  'github-copilot', 'sourcegraph-cody', 'tabnine', 'blackbox-ai',
+  'github-copilot', 'sourcegraph-cody', 'blackbox-ai',
   'devin', 'factory',
 ]);
 
@@ -445,10 +456,10 @@ export function alternativeProducts() {
         .filter(({ app }) => !seen.has(app.slug) && seen.add(app.slug))
         .map(({ app, alt }) => ({ app, desc: alt.desc, gapVsPaid: alt.facts?.gapVsPaid ?? null }))
         .sort((a, b) => (b.app.priceMonthly ?? 0) - (a.app.priceMonthly ?? 0));
-      // discontinued apps stay in the list as post-mortems but don't count as
+      // apps a new customer cannot buy stay in the list but don't count as
       // money the product currently replaces
       const spendMonthly = Math.round(
-        pairings.reduce((s, p) => s + monthlySpend(p.app), 0)
+        pairings.reduce((s, p) => s + (isOnSale(p.app) ? monthlySpend(p.app) : 0), 0)
       );
       const facts = alts
         .filter((a) => a.facts)
@@ -458,7 +469,7 @@ export function alternativeProducts() {
         slug,
         name: mode(alts.map((a) => a.name)),
         url: mode(alts.map((a) => a.url)),
-        type: alts.some((a) => a.type === 'open-source') ? 'open-source' : 'free',
+        type: alts.some(isOpenSource) ? 'open-source' : 'free',
         repo: mode(alts.map((a) => a.repo)),
         stars: alts.some((a) => a.stars != null) ? Math.max(...alts.map((a) => a.stars ?? 0)) : null,
         lastCommit: alts.map((a) => a.lastCommit).filter(Boolean).sort().at(-1) ?? null,
@@ -494,9 +505,19 @@ export function productPageLink(name, url) {
   return count ? { slug, count } : null;
 }
 
-// Sitemap stage 2 (2026-08-15): every product page is in the sitemap.
+/* A page for two apps that says the same about both (same description, same
+   catch) adds nothing to the two app pages: it stays reachable, but is not
+   indexed and not in the sitemap until the texts differ or a third app comes.
+   Pages that were live before this rule stay as they are. */
+const LIVE_SAME_TEXT_PAGES = new Set(['peergos', 'podlove-podcast-publisher', 'workout-cool']);
+export function productPageIndexed(p) {
+  if (p.pairings.length !== 2 || LIVE_SAME_TEXT_PAGES.has(p.slug)) return true;
+  const [a, b] = p.pairings;
+  return a.desc !== b.desc || a.gapVsPaid !== b.gapVsPaid;
+}
+
 export function productsSitemap() {
-  return productsWithPage();
+  return productsWithPage().filter(productPageIndexed);
 }
 
 // Where the free thing actually runs, for the verified fact block.
@@ -517,6 +538,44 @@ export function formatLicense(license) {
     .replace(/-only$/, '')
     .replace(/-or-later$/, '+')
     .replace(/(?<=[a-zA-Z])-(?=[A-Za-z][a-z])/g, ' ');
+}
+
+/* Open source or not: the licence on record decides, not the entry's `type`.
+   A free plan of an MIT product counts, a public repository under a licence
+   that limits use (Commons Clause, BUSL, "sustainable use") does not. */
+const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL-[23]|LGPL|MPL-|BSD-|EPL-|EUPL-|ISC|Unlicense|CC0)|\bpublic domain\b/;
+const LIMITED_LICENSE = /LicenseRef|Commons Clause|^(?:FSL|BUSL|SSPL|Elastic|PolyForm)|\b(?:Community|Open WebUI) License\b/i;
+export function licenseKind(license) {
+  if (license == null) return null;
+  if (license === 'proprietary-free') return 'closed';
+  return OPEN_LICENSE.test(license) && !LIMITED_LICENSE.test(license) ? 'open' : 'limited';
+}
+
+/* The licence of a pick: its own record, else the one another app's page has
+   for the same product when all of those agree. Null when nobody recorded it. */
+let productLicenses;
+export function pickLicense(pick) {
+  if (pick.facts?.license) return pick.facts.license;
+  if (!productLicenses) {
+    productLicenses = new Map();
+    for (const app of allApps()) {
+      for (const alt of app.alternatives ?? []) {
+        if (!alt.facts?.license) continue;
+        const slug = productSlug(alt.name, alt.url);
+        if (!productLicenses.has(slug)) productLicenses.set(slug, []);
+        productLicenses.get(slug).push(alt.facts.license);
+      }
+    }
+  }
+  if (!pick.url) return null;
+  const known = productLicenses.get(productSlug(pick.name, pick.url)) ?? [];
+  return new Set(known.map(licenseKind)).size === 1 ? known[0] : null;
+}
+
+// Without any licence on record the hand-set type is all there is.
+export function isOpenSource(pick) {
+  const kind = licenseKind(pickLicense(pick));
+  return kind ? kind === 'open' : pick.type === 'open-source';
 }
 
 // Sitemap stage 2 (2026-08-15): the launch staging (top 30 by editorial
