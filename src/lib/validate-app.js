@@ -25,6 +25,13 @@ export { SLUG_RE };
 export const COMPETITORS_MAX = 10;
 export const STATUS_NOTE_MAX = 200;
 
+/* Does a text say the product is no longer sold to new customers? An entry
+   that says so must carry the flag the paid lists go by (salesEndedOn, or
+   discontinued), or it would still be offered as a paid alternative. */
+const SALES_ENDED =
+  /\b(?:closed to new|no longer sold|(?:no longer|not) (?:sold|offered|available) to new|stopped selling|end of sale|sales (?:have )?ended|existing customers only)\b|\bno new (?:[a-z]+ )?(?:customers|sign-?ups|stores|plans)\b/i;
+export const saysSalesEnded = (text) => typeof text === 'string' && SALES_ENDED.test(text);
+
 const isDay = (v) => {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const t = Date.parse(`${v}T00:00:00Z`);
@@ -202,6 +209,15 @@ export function validateApp(app) {
   // customers, and the app is no longer listed as a paid alternative.
   if (app.salesEndedOn !== undefined && app.salesEndedOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(app.salesEndedOn)) {
     bad('salesEndedOn must be "YYYY-MM-DD" or null');
+  }
+  if (!isStr(app.discontinued) && !isStr(app.salesEndedOn)) {
+    for (const [field, text] of [
+      ['statusNote.text', app.statusNote?.text],
+      ['pricing.billingTerms', app.pricing?.billingTerms],
+      ['pricing.plan', app.pricing?.plan],
+    ]) {
+      if (saysSalesEnded(text)) bad(`${field} says sales to new customers have ended: set salesEndedOn (or discontinued)`);
+    }
   }
 
   if (Array.isArray(app.priorArt)) {

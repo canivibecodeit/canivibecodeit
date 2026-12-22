@@ -5,7 +5,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsWithAlternativesPage, getApp } from '../src/lib/apps.js';
 import { paidAlternatives } from '../src/lib/alt-page.js';
-import { COMPETITORS_MAX, validateApp, validateDirectory } from '../src/lib/validate-app.js';
+import { COMPETITORS_MAX, saysSalesEnded, validateApp, validateDirectory } from '../src/lib/validate-app.js';
 
 const base = getApp('moz-pro');
 const has = (problems, word) => problems.some((p) => p.includes(word));
@@ -44,12 +44,34 @@ test('the directory data: 493 apps carry competitorSlugs, 3,417 links', () => {
 
 test('an app whose own data says sales ended carries a flag, so it is never a paid pick', () => {
   const apps = allApps();
-  const ended = apps.filter((a) => /end of sale|no new paid plans|no longer sold to new/i.test(a.pricing?.billingTerms ?? ''));
-  assert.ok(ended.some((a) => a.slug === 'smartlook'));
+  const ended = apps.filter((a) => a.discontinued || a.salesEndedOn || [a.statusNote?.text, a.pricing?.billingTerms, a.pricing?.plan].some(saysSalesEnded));
+  for (const slug of ['smartlook', 'lemon-squeezy', 'timeular', 'groove', 'rows', 'mealime-pro', 'lovo']) assert.ok(ended.some((a) => a.slug === slug), slug);
   for (const a of ended) assert.ok(a.discontinued || a.salesEndedOn, a.slug);
   for (const page of appsWithAlternativesPage()) {
     for (const p of paidAlternatives(page, apps)) assert.ok(!ended.includes(p), `${page.slug} -> ${p.slug}`);
   }
+});
+
+test('a text that says sales ended needs the flag that keeps the app off paid lists', () => {
+  for (const t of [
+    'Groove is being replaced by Helply and is closed to new customers.',
+    'Acme is no longer sold to new customers.',
+    'no new paid plans; end of sale was 2026-05-31',
+    'monthly + annual for existing customers; no new EARLY sign-ups',
+    'Personal, existing customers only',
+    'The vendor stopped selling it in May.',
+  ]) assert.equal(saysSalesEnded(t), true, t);
+  for (const t of [
+    'Cursor was renamed Grok Build on November 30, 2026.',
+    'Home Assistant Cloud is now called Home Assistant Link.',
+    'monthly + annual; new customers get a 30-day trial',
+    'Annual billing is not available on Pro.',
+    undefined, null,
+  ]) assert.equal(saysSalesEnded(t), false, String(t));
+  const says = { text: 'Moz Pro is closed to new customers.', date: '2026-12-22', url: 'https://moz.com/blog' };
+  assert.ok(has(validateApp({ ...base, statusNote: says }), 'set salesEndedOn'));
+  assert.deepEqual(validateApp({ ...base, statusNote: says, salesEndedOn: '2026-11-01' }), []);
+  assert.ok(has(validateApp({ ...base, pricing: { ...base.pricing, plan: 'Standard, existing customers only' } }), 'set salesEndedOn'));
 });
 
 test('salesEndedOn: a date; the app leaves the paid lists', () => {

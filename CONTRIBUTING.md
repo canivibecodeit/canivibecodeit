@@ -27,7 +27,8 @@ directly.
                                  // shows a post-mortem banner and past-tense pricing.
   // "salesEndedOn": "2026-05-31", // optional: closed to new customers but still running;
                                  // the price is labelled as for existing customers, and
-                                 // the app stays off paid lists
+                                 // the app stays off paid lists. Required when any text
+                                 // here says sales to new customers have ended
   // "statusNote": {             // optional, for a product that is alive but changing:
   //   "text": "Windsurf was renamed Devin Desktop on June 2, 2026.",  // plain facts, at
                                  // most 200 characters, ends with a full stop
