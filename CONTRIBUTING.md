@@ -239,6 +239,29 @@ The prompt is the product. It must be:
 - **Honest** — no accounts/cloud/telemetry unless the app genuinely needs it; secrets
   go in `.env`; include README/permissions notes where relevant.
 
+## Comparison pages
+
+`/compare/<a>-vs-<b>` puts two apps side by side. Each pair is one file,
+`data/compare/<a>-vs-<b>.json`, with the two slugs in alphabetical order; the other
+order redirects. The page takes plans, verdicts and free picks from `data/apps`, and
+this from the pair file:
+
+- `questions` — what decides between the two. `a` and `b` each hold `value` (a short
+  answer in our own words), `url` (the page it was read on) and `checkedOn`. An answer
+  you could not confirm is `null`: the page then prints "not confirmed" and does not
+  count it. Set `"difference": false` when both answers say the same.
+- `chooseA` / `chooseB` — conditions that follow "Pick X if", each naming the
+  `questions` it rests on (counted from 1). Never a winner.
+- `limits` and `moving` — answers of the same shape.
+- `names` (optional) — the short name, where the app's own is longer.
+- `pricedInEuros` (optional) — `["a"]`, `["b"]` or both, for a vendor that publishes
+  euro prices only: the page then shows no dollar figures for it.
+
+No quotes and no notes: the validator refuses unknown keys. Plan prices belong in the
+app file; where an answer names one, it must agree with the plan table.
+A page exists only while both apps are sold, at least 6 questions are confirmed for
+both, and both plan tables were checked since 1 December 2026 (`src/lib/compare.js`).
+
 ## House rules
 
 - Verdicts are editorial and honest — sponsorships never buy verdicts, and vote counts
