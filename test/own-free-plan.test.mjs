@@ -1,6 +1,7 @@
 /* An app's own free plan is a fact about the app, not one of its
    alternatives (ownFreePlan). Run: npm test */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ALTERNATIVES_PAGE_MIN, allApps, appsWithAlternativesPage, getApp, ownFreePlanPick, sortedAlternatives } from '../src/lib/apps.js';
 import { sameProduct } from '../src/lib/alt-page.js';
@@ -53,4 +54,13 @@ test('the validator takes ownFreePlan only as true and only on a free entry', ()
   assert.equal(problems(false).length, 1);
   assert.equal(problems('yes').length, 1);
   assert.equal(problems(true, 'open-source').length, 1);
+});
+
+test('titles and descriptions count what the page lists', () => {
+  const app = readFileSync('src/pages/[slug].astro', 'utf8');
+  const alts = readFileSync('src/pages/[slug]/alternatives.astro', 'utf8');
+  assert.match(app, /noVerdictTitle\(app, hasAltPage \? alternatives\.length : 0\)/);
+  assert.match(alts, /const n = alternatives\.length;/);
+  assert.match(alts, /legacyAltHead\(searchLabel, seoName, n\)/);
+  assert.match(alts, /altHead\(app, \{ name: searchLabel, seoName, free: n, paid: paid\.length/);
 });
