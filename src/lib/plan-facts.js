@@ -159,6 +159,8 @@ export function priceSentence(app) {
 export function costAnswer(app) {
   const p = app.pricing ?? {};
   const first = priceSentence(app);
+  // Sold in other currencies only: no figure, and no claim that it depends on usage.
+  if (!first && (p.currency ?? 'USD') !== 'USD') return `${app.name} has no US dollar price today.`;
   if (!first) return `${app.name}'s pricing is usage-based or varies by plan.`;
   const out = [first];
   const range = isClosedToNew(app) ? null : priceRange(app);

@@ -82,6 +82,21 @@ test('the closed line is one string: a component slot drops the space between tw
   assert.match(page, /<AppNotice>\{`🪦 \$\{baseName\} \$\{discontinued\}\. /);
 });
 
+test('closesOn: a real day with a note', () => {
+  const at = (closesOn, extra = {}) => validateApp({ ...base, statusNote: note, closesOn, ...extra }).filter((p) => p.includes('closesOn'));
+  assert.deepEqual(at('2027-03-01'), []);
+  assert.deepEqual(at(null, { statusNote: null }), []);
+  assert.equal(at('2027-02-30').length, 1);
+  assert.equal(at('2027-03-01', { statusNote: null }).length, 1);
+});
+
+test('retired in one country only: alive, with a note', () => {
+  const sage = getApp('sage-accounting');
+  assert.equal(sage.discontinued, undefined);
+  assert.equal(sage.priceMonthly, null);
+  assert.match(sage.statusNote.text, /retired in the US on December 31, 2024.*still sold in the UK, Canada and other countries/);
+});
+
 test('real data: every note passes the rules', () => {
   for (const app of allApps().filter((a) => a.statusNote)) assert.deepEqual(validateApp(app), [], app.slug);
 });
