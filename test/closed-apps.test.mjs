@@ -57,3 +57,14 @@ test('no other template builds "$X/mo" from an app price itself', () => {
   const alt = readFileSync('src/pages/[slug]/alternatives.astro', 'utf8');
   assert.match(alt, /saving != null && hasLivePrice\(app\) &&/);
 });
+
+test('the alternatives page of a closed app says in one line that it closed', () => {
+  const page = readFileSync('src/pages/[slug]/alternatives.astro', 'utf8');
+  assert.match(page, /\{isGone\(app\) && <AppNotice>\{`🪦 \$\{shortName\} \$\{app\.discontinued\}\.`\}<\/AppNotice>\}/);
+});
+
+test('a closed app never says that people still pay for it', () => {
+  for (const app of allApps().filter(isGone)) {
+    assert.doesNotMatch(app.whyPeopleStillPay, /still pay|keep paying|cost buys|(People|Customers|Researchers|users|Teams) pay (for|because)/, app.slug);
+  }
+});
