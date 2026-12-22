@@ -178,7 +178,9 @@ export function costAnswer(app) {
    " costs $15 per user a month", " has paid plans from $39 a month", ", once
    $24 a month, is no longer available". Empty when there is nothing to say. */
 export function priceClause(app) {
-  if (isGone(app)) return `${app.priceMonthly != null ? `, once $${formatUsd(app.priceMonthly)} a month,` : ''} is no longer available`;
+  // Without a past price there is nothing to add to the page's own line on how
+  // the product ended (one retired in the US only is still sold elsewhere).
+  if (isGone(app)) return app.priceMonthly != null ? `, once $${formatUsd(app.priceMonthly)} a month, is no longer available` : '';
   if (isRepurposed(app)) return app.priceMonthly != null ? ` was last seen at $${formatUsd(app.priceMonthly)} a month` : '';
   const head = headline(app);
   if (head) return ` costs${isClosedToNew(app) ? ' existing customers' : ''} ${about(app)}${head.short}`;

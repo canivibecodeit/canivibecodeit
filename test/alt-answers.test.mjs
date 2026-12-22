@@ -22,7 +22,7 @@ test('first sentence: no price, and products that are gone, replaced or closed t
   assert.equal(intro(none), 'Free alternatives to Thing include A, B and C; this page also lists 8 paid alternatives.');
   assert.equal(intro(none, 0), 'Free alternatives to Thing include A, B and C.');
   assert.match(intro(app({ discontinued: 'shut down' })), /; Thing itself, once \$20 a month, is no longer available, and /);
-  assert.match(intro(app({ discontinued: 'shut down', priceMonthly: null })), /; Thing itself is no longer available, and /);
+  assert.match(intro(app({ discontinued: 'shut down', priceMonthly: null })), /include A, B and C; this page also lists 8 paid alternatives\.$/);
   assert.match(intro(app({ productChangedOn: '2026-12-01' })), /; Thing itself was last seen at \$20 a month, and /);
   assert.match(intro(app({ salesEndedOn: '2026-12-01' })), /; Thing itself costs existing customers \$20 per user a month, and /);
 });
