@@ -5,14 +5,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { CATEGORIES, getApp } from '../src/lib/apps.js';
+import { ALT_PRODUCT_PAGE_MIN, appsWithAlternativesPage, CATEGORIES, getApp, getProduct } from '../src/lib/apps.js';
 import { PATH_REDIRECTS, pathRedirectTarget } from '../src/lib/path-redirects.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 const u = (p) => new URL(p, 'https://canivibecodeit.com');
 
 test('/security goes to the security category, query kept, GET and HEAD only', () => {
-  assert.deepEqual(PATH_REDIRECTS, { '/security': '/category/security' });
+  assert.equal(PATH_REDIRECTS['/security'], '/category/security');
   assert.ok(CATEGORIES.security);
   assert.equal(pathRedirectTarget('GET', u('/security')), '/category/security');
   assert.equal(pathRedirectTarget('HEAD', u('/security/')), '/category/security');
@@ -21,6 +21,16 @@ test('/security goes to the security category, query kept, GET and HEAD only', (
   for (const p of ['/', '/securityx', '/security/x', '/category/security', '/constructor', '/toString']) {
     assert.equal(pathRedirectTarget('GET', u(p)), null, p);
   }
+});
+
+test('tools that left the directory lead to a page that exists', () => {
+  for (const [from, slug] of [['tabby', 'github-copilot'], ['glide-free', 'glide']]) {
+    const product = getProduct(from);
+    assert.ok(!product || product.pairings.length < ALT_PRODUCT_PAGE_MIN, from);
+    assert.ok(PATH_REDIRECTS[`/alternative/${from}`].startsWith(`/${slug}`));
+    assert.ok(getApp(slug));
+  }
+  assert.ok(appsWithAlternativesPage().some((a) => a.slug === 'github-copilot'));
 });
 
 test('a fixed redirect can never hide an app page', () => {

@@ -1,8 +1,11 @@
-/* Fixed 301s for paths that never were pages but are linked from outside.
+/* Fixed 301s: paths that never were pages but are linked from outside, and
+   pages of tools that left the directory.
    The validator refuses an app slug that is on this list, so a redirect can
    never hide an app page. */
 export const PATH_REDIRECTS = {
   '/security': '/category/security',
+  '/alternative/glide-free': '/glide',
+  '/alternative/tabby': '/github-copilot/alternatives',
 };
 
 /* The Location for a listed path (with or without a trailing slash), query
