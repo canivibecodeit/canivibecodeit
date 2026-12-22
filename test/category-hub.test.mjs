@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { allApps, appsByCategory, CATEGORIES, categoriesInUse, getApp, productSlug } from '../src/lib/apps.js';
 import {
   allHubs, buildHub, categoryHub, checkedRange, factCount, freePlanText, FREE_PLANS_SINCE, GATE, hubProblems, hubSummary,
-  hubText, hubTitle, isUnlistedCategory, LEFT_OUT_MAX, looseProducts, readerText, SMALL_CATEGORIES,
+  hubText, hubTitle, isUnlistedCategory, LEFT_OUT_MAX, looseProducts, readerText, SMALL_CATEGORIES, staleParts,
 } from '../src/lib/category-hub.js';
 import { HUB_GROUPS } from '../src/lib/category-hub-groups.js';
 import { PATH_REDIRECTS } from '../src/lib/path-redirects.js';
@@ -79,13 +79,32 @@ test('a pick prints the fields of the entry it is compared with', () => {
   assert.ok(factCount(f) >= GATE.minFacts);
 });
 
-test('old facts are left out, and a hub without enough picks fails', () => {
-  const late = now + (GATE.factsMaxDays + 1) * DAY;
-  const h = buildHub('analytics', { now: late });
+test('time alone never changes a title, an H1 or the picks', () => {
+  for (const h of hubs) {
+    const later = buildHub(h.cat, { now: now + 1000 * DAY });
+    assert.equal(later.title, h.title);
+    assert.equal(later.description, h.description);
+    assert.deepEqual(hubSummary(later), hubSummary(h));
+    assert.deepEqual(later.sections, h.sections, h.cat);
+    assert.deepEqual(hubProblems(later, allHubs({ now: now + 1000 * DAY })), [], h.cat);
+    // free plans and prices do go with age
+    assert.deepEqual(later.freePlans, []);
+    assert.ok(later.rebuild.every((r) => !r.price || r.price === 'varies'), h.cat);
+  }
+});
+
+test('what is due for a new check is listed', () => {
+  for (const h of hubs) assert.deepEqual(staleParts(h, undefined, now).picks, [], `${h.cat}: picks are fresh when they are listed`);
+  const a = hubs.find((h) => h.cat === 'analytics');
+  const late = staleParts(a, undefined, now + 1000 * DAY);
+  assert.equal(late.picks.length, a.picks.length);
+  assert.deepEqual(late.freePlans.sort(), a.freePlans.map((r) => r.name).sort());
+});
+
+test('a pick without a real check date is left out, and a hub without enough picks fails', () => {
+  const h = buildHub('analytics', { now: Date.parse('2026-01-01') });
   assert.equal(h.picks.length, 0);
   assert.ok(hubProblems(h).some((p) => p.includes('picks with full facts')));
-  // a check dated in the future does not count
-  assert.equal(buildHub('analytics', { now: Date.parse('2026-01-01') }).picks.length, 0);
 });
 
 test('a hub that repeats another one, or has little of its own, fails', () => {

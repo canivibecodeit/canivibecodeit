@@ -1,7 +1,11 @@
 /* Category pages that lead with free picks ("hubs"). The groups come from
    category-hub-groups.js; every sentence is a field of an entry or a fixed
    pattern filled from fields. A hub is shown only while it passes hubProblems()
-   below; otherwise the category keeps its plain list of paid apps. */
+   below; otherwise the category keeps its plain list of paid apps.
+   Time alone never changes a hub's title, H1 or picks: picks keep showing the
+   day they were checked, however long ago. What does go with age is the free
+   plans section and the prices, which are wrong sooner. staleParts() lists what
+   is due for a new check (scripts/category-hubs.mjs prints it). */
 import {
   allApps,
   ALTERNATIVES_PAGE_MIN,
@@ -20,8 +24,8 @@ export const GATE = {
   minPaidApps: 8,
   minPicks: 5,
   minFacts: 5,
-  factsMaxDays: 180, // licences and set-up facts
-  priceMaxDays: 120, // prices and free plans
+  factsMaxDays: 180, // licences and set-up facts: older ones are due for a check
+  priceMaxDays: 120, // prices and free plans: older ones are not shown
   minOwnWords: 150, // six-word runs no other hub has
   maxSimilarity: 0.6, // shared part of the runs of two hubs
   minLinkingPages: 3,
@@ -89,7 +93,7 @@ function makePick([name, vs], cat, bySlug, altPages, now) {
   if (!alt || !f || app.category !== cat || !onSale(app)) return null;
   if (!['license', 'runs', 'install', 'gapVsPaid'].every((k) => f[k] != null)) return null;
   if (factCount(f) < GATE.minFacts || !(f.sources ?? []).length) return null;
-  if (daysOld(f.checkedOn, now) > GATE.factsMaxDays) return null;
+  if (daysOld(f.checkedOn, now) === Infinity) return null; // no real check date
   if (![f.install, f.gapVsPaid].every(readerText)) return null;
   const page = productPageLink(alt.name, alt.url);
   return {
@@ -217,8 +221,24 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     rebuild,
     rebuildChecked: checkedRange(rebuild.map((r) => r.checkedOn)),
     // the newest check behind the picks: dateModified and the sitemap
-    lastChecked: newestDay([...picks.map((p) => p.checkedOn), ...freePlans.map((r) => r.checkedOn)], now),
+    lastChecked: newestDay(picks.map((p) => p.checkedOn), now),
     missing,
+  };
+}
+
+/* What is due for a new check on day `now`: picks past factsMaxDays, and the
+   sections that are gone because their data is past priceMaxDays. */
+export function staleParts(hub, apps = allApps(), now = Date.now()) {
+  const paid = apps.filter((a) => a.category === hub.cat && onSale(a));
+  const oldPlans = paid.filter((a) => {
+    const day = a.pricing?.tiersCheckedOn;
+    return day >= FREE_PLANS_SINCE && !freePlanText(a, now) && freePlanText(a, Date.parse(`${day}T12:00:00Z`));
+  });
+  const oldPrices = paid.filter((a) => a.verdict === 'yes' && a.priceMonthly != null && daysOld(a.pricing?.checkedOn, now) > GATE.priceMaxDays);
+  return {
+    picks: hub.picks.filter((p) => daysOld(p.checkedOn, now) > GATE.factsMaxDays).map((p) => p.name),
+    freePlans: oldPlans.map(shortName),
+    prices: oldPrices.map(shortName),
   };
 }
 
