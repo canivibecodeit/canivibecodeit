@@ -19,8 +19,6 @@ export const HUB_GROUPS = {
         ['PostHog', 'mixpanel'],
         ['OpenPanel', 'amplitude'],
         ['Mixpanel Free', 'heap'],
-        ['Amplitude Free', 'posthog'],
-        ['Statsig Developer', 'posthog'],
       ]],
       ['Session replay and heatmaps', [
         ['OpenReplay', 'mouseflow'],
@@ -89,7 +87,7 @@ export const HUB_GROUPS = {
         ['Koalendar Free', 'calendly'],
         ['Calendly Free', 'tidycal'],
         ['YouCanBookMe Free', 'zencal'],
-        ['NeetoCal Free', 'cal-com-teams'],
+        ['NeetoCal Free', 'setmore'],
       ]],
       ['Appointments for a service business', [
         ['Easy!Appointments', 'zoho-bookings'],
@@ -211,10 +209,6 @@ export const HUB_GROUPS = {
       ['AI agents and AI steps', [
         ['Dify Community Edition', 'gumloop'],
         ['Langflow', 'relevance-ai'],
-      ]],
-      ['Moving data between business systems', [
-        ['Apache NiFi', 'workato'],
-        ['OpenFn', 'tray-io'],
       ]],
       ['Smart home and personal triggers', [
         ['Home Assistant', 'ifttt'],
