@@ -125,6 +125,7 @@ test('a free app with a paid extra: the price is named as the extra\'s, and no s
   const d = altHead(snap, { name: 'Snapchat', seoName: 'Snapchat', free: 3, paid: 0, checked: null, now }).description;
   assert.match(d, /Snapchat itself is free; Snapchat\+ costs \$/);
   assert.match(readFileSync('src/pages/[slug]/alternatives.astro', 'utf8'), /saving != null && !app\.paidExtra/);
+  assert.match(readFileSync('src/pages/[slug].astro', 'utf8'), /saving != null && !discontinued && !app\.paidExtra/);
 });
 
 test('a product page with the same text on both apps is reachable, not indexed, not in the sitemap', () => {
