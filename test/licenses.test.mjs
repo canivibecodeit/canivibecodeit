@@ -31,6 +31,12 @@ test('a licence that limits use is never typed open source', () => {
   }
 });
 
+test('an open licence is never typed free: a hosted plan has the licence of the service', () => {
+  const free = (license) => problems((a) => ({ ...a, type: 'free', repo: null, stars: null, lastCommit: null, facts: { ...only, license } }));
+  for (const license of ['MIT', 'GPL-3.0 apps; AGPL-3.0 server', 'EUPL-1.2', 'OSL-3.0']) assert.ok(free(license).some((p) => p.includes('is open')), license);
+  for (const license of ['proprietary-free', 'public domain', 'LicenseRef-AGPL-3.0 for personal use only', 'BUSL-1.1 from v40; AGPL-3.0 up to v39']) assert.deepEqual(free(license), [], license);
+});
+
 test('stars may be missing only for code that is not on GitHub', () => {
   assert.ok(problems((a) => ({ ...a, stars: null })).length);
   assert.deepEqual(problems((a) => ({ ...a, stars: null, repo: 'https://0xacab.org/leap/bitmask-vpn' })), []);
@@ -41,10 +47,11 @@ test('a product page takes its facts from a full block before a licence-only one
   for (const p of alternativeProducts()) if (full.has(p.slug)) assert.ok(!isLicenseOnly(p.facts), p.slug);
 });
 
-test('a product with a licence-only entry has one type and one licence everywhere', () => {
+test('a product checked for its licence has one type and one licence everywhere', () => {
+  const checked = new Set(['affine', 'artbot', 'baserow', 'baserow-free', 'bitwarden-free', 'draw-things', 'proton-pass-free', 'recipesage', 'teable', 'teable-free']);
   const groups = Map.groupBy(entries, ({ alt }) => productSlug(alt.name, alt.url));
   for (const [slug, list] of groups) {
-    if (!list.some(({ alt }) => isLicenseOnly(alt.facts))) continue;
+    if (!checked.has(slug) && !list.some(({ alt }) => isLicenseOnly(alt.facts))) continue;
     const said = new Set(list.map(({ alt }) => `${alt.type} | ${alt.repo} | ${alt.facts?.license}`));
     assert.equal(said.size, 1, `${slug}: ${[...said].join(' / ')}`);
   }

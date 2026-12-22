@@ -11,6 +11,10 @@ const ALT_PLATFORMS = ['web', 'macos', 'windows', 'linux', 'ios', 'android', 'se
 const ALT_SELF_HOST = ['hosted', 'one-click', 'docker', 'ops'];
 // Public code under these terms is not open source: such an entry is "free".
 const LIMITED_LICENSE = /LicenseRef|Commons Clause|^(?:FSL|BUSL|SSPL|Elastic|PolyForm)|\b(?:Community|Open WebUI) License\b/i;
+// ... and a tool whose licence is open is not "free". The free plan of a hosted
+// service has the licence of the service (proprietary-free), whatever its code
+// is under; `desc` names that. Recordings in the public domain are not code.
+const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL(?:-\d|\b)|MPL-|BSD-|EPL-|EUPL-|OSL-|ISC|Unlicense|WTFPL|CC0)/;
 const FACT_RUNS = ['local', 'cloud', 'both', 'self-hosted'];
 const FACT_HOSTED = ['free', 'paid', 'trial', 'none'];
 const TIER_PER = ['user', 'workspace', 'flat'];
@@ -323,6 +327,9 @@ export function validateApp(app) {
           if (!strOrNull(f.license)) bad(`${fw}.license must be a string (SPDX id or "proprietary-free") or null`);
           if (a.type === 'open-source' && isStr(f.license) && LIMITED_LICENSE.test(f.license)) {
             bad(`${fw}.license limits use, so type must be free, not open-source`);
+          }
+          if (a.type === 'free' && isStr(f.license) && OPEN_LICENSE.test(f.license) && !LIMITED_LICENSE.test(f.license)) {
+            bad(`${fw}.license is open, so type must be open-source; a hosted plan is proprietary-free`);
           }
           if (isLicenseOnly(f)) {
             const extra = Object.keys(f).filter((k) => !['license', 'sources', 'checkedOn'].includes(k));
