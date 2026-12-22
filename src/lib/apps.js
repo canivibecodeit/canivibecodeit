@@ -301,6 +301,21 @@ export function formatUnitUsd(amount) {
   return Math.abs(Math.round(amount * 100) / 100 - amount) > 1e-9 ? String(amount) : formatUsd(amount);
 }
 
+// The product is gone (`discontinued` in CONTRIBUTING.md).
+export const isGone = (app) => typeof app.discontinued === 'string';
+
+// An app's price as text, the one way pages print it: "$24/mo", in the past
+// tense for a product that is gone ("was $24/mo", or "gone" when it never had
+// a fixed price). `none` is the text for a live app without a fixed price.
+export function priceLabel(app, { grouped = false, none = 'varies' } = {}) {
+  const price = app.priceMonthly != null ? `$${formatUsd(app.priceMonthly, { grouped })}/mo` : null;
+  if (isGone(app)) return price ? `was ${price}` : 'gone';
+  return price ?? none;
+}
+
+// What the app costs a month today, for totals: nothing once it is gone.
+export const monthlySpend = (app) => (isGone(app) ? 0 : app.priceMonthly ?? 0);
+
 // Twelve months of the monthly price, rounded to the cent (14.95 * 12 is
 // 179.39999999999998 in floating point).
 export function yearlySaving(app) {
@@ -403,7 +418,7 @@ export function alternativeProducts() {
       // discontinued apps stay in the list as post-mortems but don't count as
       // money the product currently replaces
       const spendMonthly = Math.round(
-        pairings.reduce((s, p) => s + (!p.app.discontinued && p.app.priceMonthly != null ? p.app.priceMonthly : 0), 0)
+        pairings.reduce((s, p) => s + monthlySpend(p.app), 0)
       );
       const facts = alts
         .filter((a) => a.facts)

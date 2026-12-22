@@ -9,7 +9,7 @@ import RecModule from '../components/RecModule.astro';
 import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
 import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
-import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
+import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isGone, priceLabel, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer } from '../lib/app-faq.js';
 
@@ -39,7 +39,7 @@ const verdictWord = { yes: 'YES', kinda: 'KINDA', no: 'NOT REALLY' }[app.verdict
 const baseName = app.name.split(' / ')[0];
 // Optional death notice: a sentence fragment that composes as "{name} {discontinued}."
 // Set on apps whose product is gone; the page stays up as the post-mortem.
-const discontinued = typeof app.discontinued === 'string' ? app.discontinued : null;
+const discontinued = isGone(app) ? app.discontinued : null;
 const priceLine =
   app.priceMonthly != null ? `costs $${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)` : 'has usage-based pricing';
 const legacyBrandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace it with one AI prompt`;
@@ -56,7 +56,7 @@ const brandDescription = discontinued
 // Pages with structured free-tier data lead with pricing in the <title>/meta;
 // share cards keep the brand title via socialTitle. The H1 never changes.
 const freeTier = typeof app.pricing?.freeTier === 'string' ? app.pricing.freeTier : null;
-const pricingLed = freeTier != null && app.priceMonthly != null;
+const pricingLed = !discontinued && freeTier != null && app.priceMonthly != null;
 
 // Researched tier block (all tiers + caps + billing facts, live-verified).
 // Its presence upgrades the pricing section to a full table; the pricing-led
@@ -153,7 +153,7 @@ const jsonld = [
   ...webPageLd(`https://canivibecodeit.com/${app.slug}`, lastChecked),
 ];
 
-const priceTag = app.priceMonthly != null ? ` ($${formatUsd(app.priceMonthly)}/mo)` : '';
+const priceTag = app.priceMonthly != null ? ` (${priceLabel(app)})` : '';
 const tweet = encodeURIComponent(
   `I just replaced ${app.name}${priceTag} with one prompt → canivibecodeit.com/${app.slug}`
 );
@@ -195,7 +195,7 @@ const tweet = encodeURIComponent(
     }
 
     <div class="stats">
-      <span>price <b>{app.priceMonthly != null ? `${discontinued ? 'was ' : ''}$${formatUsd(app.priceMonthly)}/mo` : discontinued ? 'gone' : 'varies'}</b></span>
+      <span>price <b>{priceLabel(app)}</b></span>
       {saving != null && !discontinued && <span>you'd save <span class="save">${formatYearly(app, { grouped: true })}/yr</span></span>}
       {app.diyTimeEstimate && <span>build time <b>{app.diyTimeEstimate}</b></span>}
       <span>category <a class="cat-pill" href={`/category/${app.category}`}>{cat.emoji} {cat.label.toLowerCase()}</a></span>
@@ -293,7 +293,7 @@ const tweet = encodeURIComponent(
     {
       app.whyPeopleStillPay && (
         <section style="padding-top: 44px;">
-          <span class="microlabel">why people still pay</span>
+          <span class="microlabel">{discontinued ? 'why people paid' : 'why people still pay'}</span>
           <p style="padding-top: 12px; font-size: 14px; line-height: 1.7; color: var(--fg); max-width: 76ch;">
             {app.whyPeopleStillPay}
           </p>
@@ -347,7 +347,7 @@ const tweet = encodeURIComponent(
         data-stack={app.slug}
         data-saved={inStack ? '1' : null}
       >{inStack ? '✓ in your stack' : '+ save to my stack'}</button>
-      <span class="tweet">"I just replaced {app.name.split(' / ')[0]}{app.priceMonthly != null ? ` ($${formatUsd(app.priceMonthly)}/mo)` : ''} with one prompt"</span>
+      <span class="tweet">"I just replaced {app.name.split(' / ')[0]}{priceTag} with one prompt"</span>
     </div>
 
     {/* How to AI placement: after the verdict block, before the escape hatch */}
@@ -390,7 +390,7 @@ const tweet = encodeURIComponent(
                   <span class="m-name">{r.name}</span>
                   <br />
                   <span class="m-meta">
-                    {r.priceMonthly != null ? `$${formatUsd(r.priceMonthly)}/mo` : 'varies'} · {CATEGORIES[r.category].label.toLowerCase()}
+                    {priceLabel(r)} · {CATEGORIES[r.category].label.toLowerCase()}
                   </span>
                 </span>
                 <VerdictBadge verdict={r.verdict} />
