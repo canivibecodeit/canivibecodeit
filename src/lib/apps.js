@@ -413,6 +413,10 @@ export function productSlug(name, url) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
+/* A facts block that holds nothing but the licence: the rest was not looked
+   at, so nothing may be read into the missing fields. */
+export const isLicenseOnly = (facts) => facts != null && facts.runs === undefined;
+
 let productCache;
 
 export function alternativeProducts() {
@@ -447,7 +451,7 @@ export function alternativeProducts() {
       const facts = alts
         .filter((a) => a.facts)
         .map((a) => a.facts)
-        .sort((a, b) => (b.checkedOn ?? '').localeCompare(a.checkedOn ?? ''))[0] ?? null;
+        .sort((a, b) => isLicenseOnly(a) - isLicenseOnly(b) || (b.checkedOn ?? '').localeCompare(a.checkedOn ?? ''))[0] ?? null;
       return {
         slug,
         name: mode(alts.map((a) => a.name)),
@@ -514,6 +518,7 @@ export const FACT_RUNS_LABELS = {
 // cloud" alone means the hosted plan is free.
 const HOSTED_NOTES = { paid: ' (paid)', trial: ' (trial only)' };
 export function runsText({ runs, hosted }) {
+  if (runs === undefined) return null;
   if (runs === 'both' && hosted === 'none') return 'your machine or your server';
   return FACT_RUNS_LABELS[runs] + (HOSTED_NOTES[hosted] ?? '');
 }

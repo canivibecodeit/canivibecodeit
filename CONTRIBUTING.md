@@ -204,8 +204,10 @@ best first. Every entry must clear all four bars:
    adoption (rough bar: 500+ stars or active releases plus a real docs site).
 4. **An alternative to this app's core job**, not an adjacent tool.
 
-`type: "free"` means closed-source freeware or a genuinely sufficient free tier —
-`repo`, `stars` and `lastCommit` are `null` for those. `selfHost` is honest about
+`type: "free"` means closed-source freeware, a genuinely sufficient free tier, or
+public code whose license limits use (name it in `facts.license`) — `repo`,
+`stars` and `lastCommit` are `null` for those. `stars` may also be `null` when the
+code is on a host without stars. `selfHost` is honest about
 what "free" costs to run: `hosted` (they run it), `one-click` (installer or
 desktop app), `docker` (a container and a compose file), `ops` (a real stack —
 databases, proxies, upkeep). Write `desc` in site voice (dry, honest), never the
@@ -216,7 +218,9 @@ sources (license file, repo, docs, pricing page), each block carrying its own
 `sources` and `checkedOn`. Inside it `null` is a finding, not a blank:
 `setupBlocker: null` means "verified to install clean", `engines: null` means
 "not an AI tool". Never guess a fact: leave the whole block off rather than
-padding it. `hosted` and `freePlan` say what the vendor's own hosting costs;
+padding it. The one exception is a block that only has `license`, `sources` and
+`checkedOn`: it records the license and says nothing about the rest. `hosted` and
+`freePlan` say what the vendor's own hosting costs;
 `"ownFreePlan": true` marks an entry that is the free plan of a paid product. A
 category page shows an entry that runs in the vendor's cloud only with `hosted`
 filled in.

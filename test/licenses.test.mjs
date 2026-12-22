@@ -1,0 +1,51 @@
+// Licences of the free picks: what an entry may call open source, blocks that
+// only hold a licence, and that one product says the same on every page.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { allApps, alternativeProducts, getApp, isLicenseOnly, productSlug } from '../src/lib/apps.js';
+import { validateApp } from '../src/lib/validate-app.js';
+
+const entries = allApps().flatMap((app) => (app.alternatives ?? []).map((alt) => ({ app, alt })));
+const sample = getApp('augment-code');
+const problems = (change) => validateApp({
+  ...sample,
+  alternatives: sample.alternatives.map((a) => (a.name === 'Kilo Code' ? change(structuredClone(a)) : a)),
+});
+const withFacts = (facts) => problems((a) => ({ ...a, facts }));
+const only = { license: 'MIT', sources: ['https://example.com/LICENSE'], checkedOn: '2026-12-22' };
+
+test('a facts block may hold nothing but the licence, never half of the rest', () => {
+  assert.deepEqual(withFacts(only), []);
+  assert.ok(withFacts({ ...only, license: null }).length);
+  assert.ok(withFacts({ ...only, setupBlocker: null }).length);
+  assert.ok(withFacts({ ...only, sources: [] }).length);
+  assert.ok(withFacts({ ...only, runs: 'local' }).length, 'a full block needs every field');
+});
+
+test('a licence that limits use is never typed open source', () => {
+  for (const license of ['LicenseRef-NocoBase-License-Agreement', 'AGPL-3.0 with Commons Clause', 'FSL-1.1-ALv2', 'Elastic-2.0', 'PolyForm-Shield-1.0.0']) {
+    assert.ok(withFacts({ ...only, license }).some((p) => p.includes('type must be free')), license);
+  }
+  for (const license of ['MIT; enterprise folder commercial', 'AGPL-3.0-only or commercial', 'OSL-3.0', 'GPL']) {
+    assert.deepEqual(withFacts({ ...only, license }), [], license);
+  }
+});
+
+test('stars may be missing only for code that is not on GitHub', () => {
+  assert.ok(problems((a) => ({ ...a, stars: null })).length);
+  assert.deepEqual(problems((a) => ({ ...a, stars: null, repo: 'https://0xacab.org/leap/bitmask-vpn' })), []);
+});
+
+test('a product page takes its facts from a full block before a licence-only one', () => {
+  const full = new Set(entries.filter(({ alt }) => alt.facts && !isLicenseOnly(alt.facts)).map(({ alt }) => productSlug(alt.name, alt.url)));
+  for (const p of alternativeProducts()) if (full.has(p.slug)) assert.ok(!isLicenseOnly(p.facts), p.slug);
+});
+
+test('a product with a licence-only entry has one type and one licence everywhere', () => {
+  const groups = Map.groupBy(entries, ({ alt }) => productSlug(alt.name, alt.url));
+  for (const [slug, list] of groups) {
+    if (!list.some(({ alt }) => isLicenseOnly(alt.facts))) continue;
+    const said = new Set(list.map(({ alt }) => `${alt.type} | ${alt.repo} | ${alt.facts?.license}`));
+    assert.equal(said.size, 1, `${slug}: ${[...said].join(' / ')}`);
+  }
+});
