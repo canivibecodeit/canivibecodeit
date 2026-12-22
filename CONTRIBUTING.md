@@ -97,6 +97,8 @@ directly.
       "facts": {                             // optional verified fact block, see rules below
         "license": "AGPL-3.0",               // SPDX id, "proprietary-free", or null
         "runs": "both",                      // "local" | "cloud" | "both" | "self-hosted"
+        "hosted": "free",                    // optional, their own hosting: "free" | "trial" | "paid" | "none"
+        "freePlan": "1 user, 100 MB, 7 days of history",  // optional, limits of that free plan, or null
         "install": "Desktop download; docker compose for the server",  // one line
         "engines": null,                     // AI tools: models/backends it uses, else null
         "dataFormat": "Markdown files on disk",  // where user data lives, or null
@@ -214,7 +216,10 @@ sources (license file, repo, docs, pricing page), each block carrying its own
 `sources` and `checkedOn`. Inside it `null` is a finding, not a blank:
 `setupBlocker: null` means "verified to install clean", `engines: null` means
 "not an AI tool". Never guess a fact: leave the whole block off rather than
-padding it.
+padding it. `hosted` and `freePlan` say what the vendor's own hosting costs;
+`"ownFreePlan": true` marks an entry that is the free plan of a paid product. A
+category page shows an entry that runs in the vendor's cloud only with `hosted`
+filled in.
 
 `rejectedAlternatives` captures the tools everyone recommends that FAIL the bar
 (archived, trial-only, a template rather than a product) with the reason in

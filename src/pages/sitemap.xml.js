@@ -3,11 +3,13 @@ import { buildGamesLive, buildsLive, challengeLive, studiesLive } from '../lib/f
 import { winnersAnnounced } from '../lib/buildgames-results.js';
 import { SHOWCASE_MODELS } from '../lib/models.js';
 import { STUDIES } from '../lib/studies.js';
+import { categoryHub, isUnlistedCategory } from '../lib/category-hub.js';
 import { alternativesLastChecked, appLastChecked } from '../lib/freshness.js';
 
 export async function GET() {
   const base = 'https://canivibecodeit.com';
   const altPages = alternativesSitemapApps();
+  const cats = categoriesInUse().filter((c) => !isUnlistedCategory(c.slug));
   const urls = [
     ...(challengeLive() ? [`${base}/challenge`] : []),
     `${base}/`,
@@ -15,7 +17,7 @@ export async function GET() {
     ...altPages.map((a) => `${base}/${a.slug}/alternatives`),
     ...(altPages.length > 0 ? [`${base}/alternatives`] : []),
     ...productsSitemap().map((p) => `${base}/alternative/${p.slug}`),
-    ...categoriesInUse().map((c) => `${base}/category/${c.slug}`),
+    ...cats.map((c) => `${base}/category/${c.slug}`),
     `${base}/categories`,
     ...moatsInUse().map((m) => `${base}/moat/${m.tag}`),
     `${base}/moats`,
@@ -29,9 +31,9 @@ export async function GET() {
     ...(studiesLive() ? [`${base}/studies`, ...STUDIES.map((s) => `${base}/studies/${s.slug}`)] : []),
     ...(buildGamesLive() && winnersAnnounced() ? [`${base}/thebuildgames/results`] : []),
   ];
-  // lastmod: studies from their publish date; app and alternatives pages
-  // from the newest real check in the app's data (lib/freshness.js), never
-  // the build time. No date, no lastmod.
+  // lastmod: studies from their publish date; app, alternatives and category
+  // hub pages from the newest real check in the data they show, never the
+  // build time. No date, no lastmod.
   const lastmod = new Map(
     studiesLive() ? STUDIES.filter((s) => s.publishedAt).map((s) => [`${base}/studies/${s.slug}`, s.publishedAt]) : []
   );
@@ -42,6 +44,10 @@ export async function GET() {
   for (const a of altPages) {
     const d = alternativesLastChecked(a);
     if (d) lastmod.set(`${base}/${a.slug}/alternatives`, d);
+  }
+  for (const c of cats) {
+    const d = categoryHub(c.slug)?.lastChecked;
+    if (d) lastmod.set(`${base}/category/${c.slug}`, d);
   }
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
