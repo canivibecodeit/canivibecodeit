@@ -2,7 +2,7 @@
 // only hold a licence, and that one product says the same on every page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allApps, alternativeProducts, getApp, isLicenseOnly, productSlug } from '../src/lib/apps.js';
+import { allApps, alternativeProducts, getApp, isLicenseOnly, productSlug, verifiedText } from '../src/lib/apps.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 const entries = allApps().flatMap((app) => (app.alternatives ?? []).map((alt) => ({ app, alt })));
@@ -20,6 +20,17 @@ test('a facts block may hold nothing but the licence, never half of the rest', (
   assert.ok(withFacts({ ...only, setupBlocker: null }).length);
   assert.ok(withFacts({ ...only, sources: [] }).length);
   assert.ok(withFacts({ ...only, runs: 'local' }).length, 'a full block needs every field');
+});
+
+test('a licence read later than the other facts has its own day', () => {
+  assert.equal(verifiedText(only), 'license verified 2026-12-22');
+  const full = entries.find(({ alt }) => alt.facts?.licenseCheckedOn).alt.facts;
+  assert.equal(verifiedText(full), `facts verified ${full.checkedOn} · license verified ${full.licenseCheckedOn}`);
+  assert.equal(verifiedText({ ...full, licenseCheckedOn: undefined }), `facts verified ${full.checkedOn}`);
+  assert.deepEqual(withFacts(full), []);
+  assert.ok(withFacts({ ...full, licenseCheckedOn: full.checkedOn }).length, 'the same day says nothing new');
+  assert.ok(withFacts({ ...full, licenseCheckedOn: 'today' }).length);
+  assert.ok(withFacts({ ...only, licenseCheckedOn: '2026-12-23' }).length, 'a licence-only block has one day');
 });
 
 test('a licence that limits use is never typed open source', () => {
@@ -48,7 +59,7 @@ test('a product page takes its facts from a full block before a licence-only one
 });
 
 test('a product checked for its licence has one type and one licence everywhere', () => {
-  const checked = new Set(['affine', 'artbot', 'baserow', 'baserow-free', 'bitwarden-free', 'draw-things', 'proton-pass-free', 'recipesage', 'teable', 'teable-free']);
+  const checked = new Set(['affine', 'artbot', 'baserow', 'baserow-free', 'bitwarden-free', 'draw-things', 'proton-pass-free', 'recipesage', 'teable', 'teable-free', 'tooljet-free', 'workadventure-free']);
   const groups = Map.groupBy(entries, ({ alt }) => productSlug(alt.name, alt.url));
   for (const [slug, list] of groups) {
     if (!checked.has(slug) && !list.some(({ alt }) => isLicenseOnly(alt.facts))) continue;

@@ -352,6 +352,9 @@ export function validateApp(app) {
             bad(`${fw}.sources must be a non-empty array of URLs`);
           }
           if (!/^\d{4}-\d{2}-\d{2}$/.test(f.checkedOn ?? '')) bad(`${fw}.checkedOn must be "YYYY-MM-DD"`);
+          if (f.licenseCheckedOn !== undefined && !(/^\d{4}-\d{2}-\d{2}$/.test(f.licenseCheckedOn) && f.licenseCheckedOn > (f.checkedOn ?? ''))) {
+            bad(`${fw}.licenseCheckedOn must be "YYYY-MM-DD" and later than checkedOn; leave it out otherwise`);
+          }
         }
       }
       if (a.url && urls.has(a.url)) bad(`${where}.url duplicates another entry`);

@@ -417,6 +417,11 @@ export function productSlug(name, url) {
    at, so nothing may be read into the missing fields. */
 export const isLicenseOnly = (facts) => facts != null && facts.runs === undefined;
 
+/* When the block was checked. A licence can be read again on its own day
+   (licenseCheckedOn); the other facts keep the day they were checked. */
+export const verifiedText = (f) =>
+  `${isLicenseOnly(f) ? 'license' : 'facts'} verified ${f.checkedOn}${f.licenseCheckedOn ? ` · license verified ${f.licenseCheckedOn}` : ''}`;
+
 let productCache;
 
 export function alternativeProducts() {
@@ -462,7 +467,7 @@ export function alternativeProducts() {
         lastCommit: alts.map((a) => a.lastCommit).filter(Boolean).sort().at(-1) ?? null,
         platforms: [...new Set(alts.flatMap((a) => a.platforms ?? []))],
         selfHost: mode(alts.map((a) => a.selfHost)),
-        checkedOn: alts.flatMap((a) => [a.checkedOn, a.facts?.checkedOn]).filter(Boolean).sort().at(-1),
+        checkedOn: alts.flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn]).filter(Boolean).sort().at(-1),
         category: mode(pairings.map((p) => p.app.category)),
         facts,
         pairings,

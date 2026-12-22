@@ -219,7 +219,9 @@ sources (license file, repo, docs, pricing page), each block carrying its own
 `setupBlocker: null` means "verified to install clean", `engines: null` means
 "not an AI tool". Never guess a fact: leave the whole block off rather than
 padding it. The one exception is a block that only has `license`, `sources` and
-`checkedOn`: it records the license and says nothing about the rest. `hosted` and
+`checkedOn`: it records the license and says nothing about the rest. If you read
+only the license of a full block again, keep `checkedOn` and add
+`licenseCheckedOn`; the page prints both days. `hosted` and
 `freePlan` say what the vendor's own hosting costs;
 `"ownFreePlan": true` marks an entry that is the free plan of a paid product. A
 category page shows an entry that runs in the vendor's cloud only with `hosted`
