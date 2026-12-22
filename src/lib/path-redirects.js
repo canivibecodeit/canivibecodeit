@@ -6,6 +6,7 @@ export const PATH_REDIRECTS = {
   '/security': '/category/security',
   '/alternative/glide-free': '/glide',
   '/alternative/tabby': '/github-copilot/alternatives',
+  '/alternative/huly': '/linear/alternatives',
 };
 
 /* The Location for a listed path (with or without a trailing slash), query

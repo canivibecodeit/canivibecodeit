@@ -24,7 +24,7 @@ test('/security goes to the security category, query kept, GET and HEAD only', (
 });
 
 test('tools that left the directory lead to a page that exists', () => {
-  for (const [from, slug] of [['tabby', 'github-copilot'], ['glide-free', 'glide']]) {
+  for (const [from, slug] of [['tabby', 'github-copilot'], ['glide-free', 'glide'], ['huly', 'linear']]) {
     const product = getProduct(from);
     assert.ok(!product || product.pairings.length < ALT_PRODUCT_PAGE_MIN, from);
     assert.ok(PATH_REDIRECTS[`/alternative/${from}`].startsWith(`/${slug}`));
