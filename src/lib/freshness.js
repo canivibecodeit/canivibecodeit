@@ -20,9 +20,9 @@ export function newestDay(days, now = Date.now()) {
 const altDays = (app) => (app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn]);
 
 /* /<slug>: the newest check of anything on the page (price, tier table,
-   free alternatives). */
+   status note, free alternatives). */
 export function appLastChecked(app, now) {
-  return newestDay([app.pricing?.checkedOn, app.pricing?.tiersCheckedOn, ...altDays(app)], now);
+  return newestDay([app.pricing?.checkedOn, app.pricing?.tiersCheckedOn, app.statusNote?.date, ...altDays(app)], now);
 }
 
 /* /<slug>/alternatives: the newest check of the alternatives listed, the

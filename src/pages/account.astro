@@ -3,7 +3,7 @@
 // from the session; signed-out visitors go to /signin.
 import Base from '../layouts/Base.astro';
 import VerdictBadge from '../components/VerdictBadge.astro';
-import { allApps, formatUsd, getApp } from '../lib/apps.js';
+import { allApps, getApp, hasLivePrice, monthlySpend, priceLabel } from '../lib/apps.js';
 import { buildUserNames, liveBuilds, pendingBuilds, stackSlugs, voteCounts } from '../lib/db.js';
 import { buildsLive } from '../lib/flags.js';
 import { ago, buildHref, goesLabel } from '../lib/builds.js';
@@ -22,7 +22,7 @@ const myNames = myBuilds.length ? await buildUserNames([user.id]) : new Map();
 
 const slugs = await stackSlugs(user.id);
 const apps = slugs.map((s) => getApp(s)).filter(Boolean);
-const monthly = Math.round(apps.reduce((sum, a) => sum + (a.priceMonthly ?? 0), 0));
+const monthly = Math.round(apps.reduce((sum, a) => sum + monthlySpend(a), 0));
 const digestOn = user.newsletter === true;
 
 // Empty stack: seed the section with the most-replaced apps so the first save
@@ -32,7 +32,7 @@ const votes = apps.length === 0 ? await voteCounts() : null;
 const suggestions =
   apps.length === 0
     ? allApps()
-        .filter((a) => a.verdict === 'yes' && a.priceMonthly != null)
+        .filter((a) => a.verdict === 'yes' && hasLivePrice(a))
         .sort(
           (a, b) =>
             votes(b.slug) - votes(a.slug) ||
@@ -70,7 +70,7 @@ const totalApps = allApps().length;
                 <div class="stack-row">
                   <img src={`/icons/${app.slug}.png`} alt="" width="24" height="24" loading="lazy" />
                   <a class="stack-name" href={`/${app.slug}`}>{app.name}</a>
-                  <span class="stack-price">${formatUsd(app.priceMonthly)}/mo</span>
+                  <span class="stack-price">{priceLabel(app)}</span>
                   <span class="stack-verdict"><VerdictBadge verdict={app.verdict} /></span>
                   <button class="stack-save" data-stack-suggest={app.slug}>+ save</button>
                 </div>
@@ -87,7 +87,7 @@ const totalApps = allApps().length;
               <div class="stack-row">
                 <img src={`/icons/${app.slug}.png`} alt="" width="24" height="24" loading="lazy" />
                 <a class="stack-name" href={`/${app.slug}`}>{app.name}</a>
-                <span class="stack-price">{app.priceMonthly != null ? `$${formatUsd(app.priceMonthly)}/mo` : 'varies'}</span>
+                <span class="stack-price">{priceLabel(app)}</span>
                 <span class="stack-verdict"><VerdictBadge verdict={app.verdict} /></span>
                 <button class="stack-remove" data-stack-remove={app.slug}>remove</button>
               </div>

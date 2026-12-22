@@ -26,7 +26,23 @@ directly.
                                  // September 24, 2025". The page keeps the verdict but
                                  // shows a post-mortem banner and past-tense pricing.
   // "salesEndedOn": "2026-05-31", // optional: closed to new customers but still running;
-                                 // prints nothing, keeps the app off paid lists
+                                 // the price is labelled as for existing customers, and
+                                 // the app stays off paid lists. Required when any text
+                                 // here says sales to new customers have ended
+  // "closesOn": "2027-03-01",   // optional: the vendor has announced the day it stops; no
+                                 // saving is shown and the app stays off paid lists. Needs a
+                                 // statusNote. Once closed, set "discontinued" instead
+  // "productChangedOn": "2026-12-22", // optional: the day it was seen that the vendor now
+                                 // sells a different product under this name. The entry
+                                 // stays a review of the old one: its price reads as the
+                                 // last one seen, no plan table, off paid lists. Needs a
+                                 // statusNote that says what changed
+  // "statusNote": {             // optional, for a product that is alive but changing:
+  //   "text": "Windsurf was renamed Devin Desktop on June 2, 2026.",  // plain facts, at
+                                 // most 200 characters, ends with a full stop
+  //   "date": "2026-12-22",     // the day it was read on the vendor's page
+  //   "url": "https://..."      // that page
+  // },
   "pricing": {                   // provenance — prices drift, receipts matter
     "plan": "Business", "basis": "monthly per user",
     "unit": "per-seat",          // flat | per-seat | usage | one-time | custom
@@ -42,10 +58,14 @@ directly.
         "monthly": 14,           // USD/month billed monthly; null = not offered
         "annualPerMonth": null,  // USD/month billed annually; null = not offered
         "per": "user",           // "user" | "workspace" | "flat"
-        "limits": "Unlimited meetings and history.",  // numeric caps, one line
+        "limits": "Unlimited meetings and history.",  // numeric caps, one line. A plan sold in sizes
+                                 // says "From ..." and the largest price; a price in another
+                                 // unit comes first ("$1 per credit; ...")
         "notes": null
+        // "once": 59.99         // USD paid once (monthly and annualPerMonth null)
       }
     ],
+    // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $27.73"
     "freeTierCaps": "Unlimited meetings, 30 days of history.", // numeric caps in one line, or "no free tier"
     "billingTerms": "monthly only, no annual plan",  // says plainly when there is NO annual plan
     "priceChanges": [],          // only sourced changes: { what, fromUsd, toUsd, when: "YYYY-MM", source }
@@ -81,6 +101,8 @@ directly.
       "facts": {                             // optional verified fact block, see rules below
         "license": "AGPL-3.0",               // SPDX id, "proprietary-free", or null
         "runs": "both",                      // "local" | "cloud" | "both" | "self-hosted"
+        "hosted": "free",                    // optional, their own hosting: "free" | "trial" | "paid" | "none"
+        "freePlan": "1 user, 100 MB, 7 days of history",  // optional, limits of that free plan, or null
         "install": "Desktop download; docker compose for the server",  // one line
         "engines": null,                     // AI tools: models/backends it uses, else null
         "dataFormat": "Markdown files on disk",  // where user data lives, or null
@@ -198,7 +220,10 @@ sources (license file, repo, docs, pricing page), each block carrying its own
 `sources` and `checkedOn`. Inside it `null` is a finding, not a blank:
 `setupBlocker: null` means "verified to install clean", `engines: null` means
 "not an AI tool". Never guess a fact: leave the whole block off rather than
-padding it.
+padding it. `hosted` and `freePlan` say what the vendor's own hosting costs;
+`"ownFreePlan": true` marks an entry that is the free plan of a paid product. A
+category page shows an entry that runs in the vendor's cloud only with `hosted`
+filled in.
 
 `rejectedAlternatives` captures the tools everyone recommends that FAIL the bar
 (archived, trial-only, a template rather than a product) with the reason in

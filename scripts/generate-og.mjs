@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { formatUsd, formatYearly } from '../src/lib/apps.js';
+import { formatYearly, isGone, isOnSale, monthlySpend, priceLabel, priceRemark, yearlySaving } from '../src/lib/apps.js';
 import { SHOWCASE_MODELS } from '../src/lib/models.js';
 import { STUDIES, paidLabelShort } from '../src/lib/studies.js';
 import { RESULTS, usd as usdCents } from '../src/lib/buildgames-results.js';
@@ -137,9 +137,9 @@ function appCard(app) {
         el(
           'div',
           mono(28, COLORS.muted),
-          app.priceMonthly != null
-            ? `$${formatUsd(app.priceMonthly)}/mo · save $${formatYearly(app, { grouped: true })}/yr`
-            : 'pricing varies'
+          yearlySaving(app) != null
+            ? `${priceLabel(app)} · save $${formatYearly(app, { grouped: true })}/yr`
+            : `${app.paidExtra ? `${app.paidExtra} ` : ''}${priceLabel(app, { none: 'pricing varies' })}${priceRemark(app)}`
         ),
       ]),
     ]),
@@ -332,8 +332,8 @@ const apps = readdirSync(path.join(root, 'data/apps'))
   .filter((f) => f.endsWith('.json'))
   .map((f) => JSON.parse(readFileSync(path.join(root, 'data/apps', f), 'utf8')));
 
-// Headline stat = total monthly cost of every app on the list (matches src/lib/db.js).
-const mrr = Math.round(apps.reduce((s, a) => s + (a.priceMonthly ?? 0), 0));
+// Headline stat = total monthly cost of every app still sold (matches src/lib/db.js).
+const mrr = Math.round(apps.reduce((s, a) => s + monthlySpend(a), 0));
 
 // The meta card: the site is its own death-list entry.
 function siteCard() {
@@ -367,7 +367,7 @@ if (range) {
   const [start, end] = range.split(':').map(Number);
   const cache = loadCache();
   for (const app of apps.slice(start, end)) {
-    await renderCached(appCard(app), `${app.slug}.png`, JSON.stringify(app) + '|' + iconStatKey(app.slug), cache);
+    await renderCached(appCard(app), `${app.slug}.png`, JSON.stringify(app) + (isGone(app) ? '|gone:1' : isOnSale(app) ? '' : '|offsale:1') + '|' + iconStatKey(app.slug), cache);
   }
   saveCache(cache);
 } else {

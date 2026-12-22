@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allApps, getApp } from '../src/lib/apps.js';
+import { categoryHub, isUnlistedCategory, SMALL_CATEGORIES } from '../src/lib/category-hub.js';
 import { alternativesLastChecked, appLastChecked, newestDay, webPageLd } from '../src/lib/freshness.js';
 
 test('newestDay: real YYYY-MM-DD dates only, never after now, never now itself', () => {
@@ -19,7 +20,7 @@ test('app and alternatives dates come from the data, not the clock', () => {
   for (const app of allApps()) {
     const d = appLastChecked(app);
     assert.equal(appLastChecked(app, late), d, `${app.slug}: same date whatever the clock says`);
-    const fields = [app.pricing?.checkedOn, app.pricing?.tiersCheckedOn, ...(app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn])];
+    const fields = [app.pricing?.checkedOn, app.pricing?.tiersCheckedOn, app.statusNote?.date, ...(app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn])];
     if (d) {
       dated++;
       assert.ok(fields.includes(d), `${app.slug}: ${d} is one of its check dates`);
@@ -55,6 +56,12 @@ test('sitemap: lastmod on app and alternatives URLs from the check dates only', 
   for (const [loc, d] of entries) {
     if (d) assert.ok(d <= today || loc.includes('/studies/'), `${loc}: ${d}`);
   }
-  assert.equal(map.get('https://canivibecodeit.com/category/seo-marketing'), undefined);
+  // category pages: the check date of the picks where they lead with picks,
+  // no date on the plain lists, small categories not in the sitemap at all
+  assert.equal(map.get('https://canivibecodeit.com/category/seo-marketing'), categoryHub('seo-marketing')?.lastChecked);
+  assert.ok(map.has('https://canivibecodeit.com/category/design'));
+  assert.equal(map.get('https://canivibecodeit.com/category/design'), undefined);
+  for (const c of SMALL_CATEGORIES) assert.equal(map.has(`https://canivibecodeit.com/category/${c}`), !isUnlistedCategory(c), c);
+  assert.ok(!map.has('https://canivibecodeit.com/category/uptime'));
   assert.equal(map.get('https://canivibecodeit.com/'), undefined);
 });

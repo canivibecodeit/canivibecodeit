@@ -1,14 +1,16 @@
 ---
-import { allApps, formatUsd } from '../lib/apps.js';
+import { allApps, isOnSale, priceLabel } from '../lib/apps.js';
 import { mrrDestroyed } from '../lib/db.js';
 
 const apps = allApps();
+// Subscriptions a reader can still take out, with a price. A free app with a
+// paid extra has no bill to cancel.
+const priced = apps.filter((a) => isOnSale(a) && !a.paidExtra && a.priceMonthly != null);
 const total = mrrDestroyed(apps);
 const chars = [...('$' + total.toLocaleString('en-US'))];
-const tapeItems = apps
-  .filter((a) => a.priceMonthly != null)
+const tapeItems = priced
   .sort((a, b) => (b.pagePriority ?? 3) - (a.pagePriority ?? 3) || b.priceMonthly - a.priceMonthly)
-  .map((a) => `${a.name.toUpperCase()} −$${formatUsd(a.priceMonthly)}/mo`)
+  .map((a) => `${a.name.toUpperCase()} −${priceLabel(a)}`)
   .join(' · ');
 const reel = [...Array(10).keys()];
 
@@ -51,7 +53,7 @@ const tapeDur = Math.max(20, Math.round((tapeItems.length * 7.9 + 48) / 60));
         <span class="tip-comment">// how this is calculated</span>
         <span>mrr = sum(app.price/mo</span>
         <span>&nbsp;&nbsp;for app of deathList)</span>
-        <span class="tip-result">= {apps.filter((a) => a.priceMonthly != null).length} apps · ${total.toLocaleString('en-US')}/mo</span>
+        <span class="tip-result">= {priced.length} apps · ${total.toLocaleString('en-US')}/mo</span>
       </span>
     </span>
   </div>

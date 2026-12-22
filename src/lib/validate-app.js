@@ -10,7 +10,9 @@ const ALT_TYPES = ['open-source', 'free'];
 const ALT_PLATFORMS = ['web', 'macos', 'windows', 'linux', 'ios', 'android', 'self-hosted', 'cli', 'browser-extension'];
 const ALT_SELF_HOST = ['hosted', 'one-click', 'docker', 'ops'];
 const FACT_RUNS = ['local', 'cloud', 'both', 'self-hosted'];
+const FACT_HOSTED = ['free', 'paid', 'trial', 'none'];
 const TIER_PER = ['user', 'workspace', 'flat'];
+const CONVERTED_CURRENCIES = ['EUR', 'GBP', 'AUD', 'SGD', 'IDR', 'RON'];
 
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 // The slug is the one field that becomes URLs, file paths (/icons/<slug>.png)
@@ -23,6 +25,21 @@ const isStrArray = (v) => Array.isArray(v) && v.every((x) => isStr(x));
 export { SLUG_RE };
 
 export const COMPETITORS_MAX = 10;
+export const STATUS_NOTE_MAX = 200;
+
+/* Does a text say the product is no longer sold to new customers? An entry
+   that says so must carry the flag the paid lists go by (salesEndedOn, or
+   discontinued), or it would still be offered as a paid alternative. */
+const SALES_ENDED =
+  /\b(?:closed to new|no longer sold|(?:no longer|not) (?:sold|offered|available) to new|stopped selling|end of sale|sales (?:have )?ended|existing customers only)\b|\bno new (?:[a-z]+ )?(?:customers|sign-?ups|stores|plans)\b/i;
+export const saysSalesEnded = (text) => typeof text === 'string' && SALES_ENDED.test(text);
+
+const isDay = (v) => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+};
+const isHttpsUrl = (v) => isStr(v) && /^https:\/\/\S+$/.test(v) && URL.canParse(v);
 
 /* Checks that need the whole directory: every competitorSlugs entry must be
    an app in it. `apps` = every entry. Returns "<slug>: problem" strings. */
@@ -133,6 +150,11 @@ export function validateApp(app) {
     // facts. The fields travel together: a tiers array without the caps and
     // billing lines renders a half-empty pricing section.
     const p = app.pricing;
+    // Optional: the currency the vendor charges in when our dollar prices are
+    // conversions. Pages then say "about".
+    if (p.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(p.convertedFrom)) {
+      bad(`pricing.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
+    }
     if (p.tiers !== undefined) {
       const strOrNull = (v) => v === null || isStr(v);
       const priceOrNull = (v) => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
@@ -147,6 +169,11 @@ export function validateApp(app) {
         if (!TIER_PER.includes(t.per)) bad(`${w}.per must be ${TIER_PER.join(' | ')}`);
         if (!strOrNull(t.limits)) bad(`${w}.limits must be a string or null`);
         if (!strOrNull(t.notes)) bad(`${w}.notes must be a string or null`);
+        // Optional: the price of a plan that is bought once.
+        if (t.once !== undefined) {
+          if (!(typeof t.once === 'number' && Number.isFinite(t.once) && t.once > 0)) bad(`${w}.once must be a number above 0`);
+          if (t.monthly || t.annualPerMonth) bad(`${w}: a price paid once and a monthly price belong in two rows`);
+        }
       });
       if (!isStr(p.freeTierCaps)) bad('pricing.freeTierCaps is required alongside pricing.tiers');
       if (!isStr(p.billingTerms)) bad('pricing.billingTerms is required alongside pricing.tiers');
@@ -171,11 +198,54 @@ export function validateApp(app) {
     bad('discontinued must be a non-empty string or null');
   }
 
+  // Optional: a product that is alive but changing (renamed, closing, no longer
+  // sold). `text` is one or two plain sentences, printed near the top of the
+  // app's pages and in the price answer; `date` is the day it was read on the
+  // vendor's page at `url`.
+  if (app.statusNote !== undefined && app.statusNote !== null) {
+    const n = app.statusNote;
+    if (typeof n !== 'object' || Array.isArray(n)) bad('statusNote must be an object { text, date, url } or null');
+    else {
+      if (!isStr(n.text) || n.text !== n.text.trim() || /[\r\n]/.test(n.text) || n.text.length > STATUS_NOTE_MAX || !n.text.endsWith('.')) {
+        bad(`statusNote.text must be one line of at most ${STATUS_NOTE_MAX} characters ending with a full stop`);
+      }
+      if (!isDay(n.date)) bad('statusNote.date must be a real day, "YYYY-MM-DD"');
+      if (!isHttpsUrl(n.url)) bad('statusNote.url must be the vendor page, an https URL');
+      for (const k of Object.keys(n)) if (!['text', 'date', 'url'].includes(k)) bad(`statusNote has an unknown key "${k}"`);
+      if (isStr(app.discontinued)) bad('statusNote is for products that are alive; a discontinued app has its own line');
+    }
+  }
+
   // Optional: the day the vendor stopped selling to new customers while the
-  // service keeps running. Prints nothing; the app is just no longer listed
-  // as a paid alternative.
+  // service keeps running. The price is then labelled as for existing
+  // customers, and the app is no longer listed as a paid alternative.
   if (app.salesEndedOn !== undefined && app.salesEndedOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(app.salesEndedOn)) {
     bad('salesEndedOn must be "YYYY-MM-DD" or null');
+  }
+  // Optional: the day we read that the vendor sells a different product under
+  // this name. The page stays a review of the product as it was: the price is
+  // labelled as the last one seen, and it is no longer a paid alternative. The
+  // status note says what changed.
+  if (app.productChangedOn !== undefined && app.productChangedOn !== null) {
+    if (!isDay(app.productChangedOn)) bad('productChangedOn must be a real day, "YYYY-MM-DD", or null');
+    if (!app.statusNote) bad('productChangedOn needs a statusNote that says what the vendor sells now');
+    if (isStr(app.discontinued) || isStr(app.salesEndedOn)) bad('productChangedOn does not go together with discontinued or salesEndedOn');
+  }
+  // Optional: the day the service stops, as the vendor announced it. Until then
+  // the price stays, but no page speaks of a saving and the app is no longer a
+  // paid alternative.
+  if (app.closesOn !== undefined && app.closesOn !== null) {
+    if (!isDay(app.closesOn)) bad('closesOn must be a real day, "YYYY-MM-DD", or null');
+    if (!app.statusNote) bad('closesOn needs a statusNote that says so');
+  }
+  if (!isStr(app.discontinued) && !isStr(app.salesEndedOn)) {
+    for (const [field, text] of [
+      ['statusNote.text', app.statusNote?.text],
+      ['pricing.billingTerms', app.pricing?.billingTerms],
+      ['pricing.plan', app.pricing?.plan],
+    ]) {
+      if (saysSalesEnded(text)) bad(`${field} says sales to new customers have ended: set salesEndedOn (or discontinued)`);
+    }
   }
 
   if (Array.isArray(app.priorArt)) {
@@ -261,6 +331,13 @@ export function validateApp(app) {
           for (const k of ['install', 'engines', 'dataFormat', 'gapVsPaid', 'setupBlocker']) {
             if (!strOrNull(f[k])) bad(`${fw}.${k} must be a string or null`);
           }
+          // The vendor's own hosting: what it costs, and the limits of the
+          // free plan. `ownFreePlan` marks the free plan of a paid product.
+          if (f.hosted !== undefined && !FACT_HOSTED.includes(f.hosted)) bad(`${fw}.hosted must be ${FACT_HOSTED.join(' | ')}`);
+          if (f.hosted !== undefined && !['cloud', 'both'].includes(f.runs)) bad(`${fw}.hosted needs runs cloud | both`);
+          if (f.freePlan !== undefined && !strOrNull(f.freePlan)) bad(`${fw}.freePlan must be a string or null`);
+          if (f.freePlan != null && f.hosted !== 'free') bad(`${fw}.freePlan needs hosted "free"`);
+          if (f.ownFreePlan !== undefined && f.ownFreePlan !== true) bad(`${fw}.ownFreePlan must be true or left off`);
           if (!Array.isArray(f.sources) || f.sources.length < 1 || !f.sources.every((s) => isStr(s) && /^https?:\/\//.test(s))) {
             bad(`${fw}.sources must be a non-empty array of URLs`);
           }
@@ -281,6 +358,9 @@ export function validateApp(app) {
         bad(`rejectedAlternatives[${i}] needs a name and a desc (the reason it fails)`);
       } else if (r.url !== null && !(isStr(r.url) && /^https?:\/\//.test(r.url))) {
         bad(`rejectedAlternatives[${i}].url must be an http(s) URL or null`);
+      }
+      if (r?.checkedOn !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(r.checkedOn)) {
+        bad(`rejectedAlternatives[${i}].checkedOn must be "YYYY-MM-DD"`);
       }
     });
   }

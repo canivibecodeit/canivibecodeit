@@ -6,15 +6,18 @@
 import Base from '../layouts/Base.astro';
 import DigestCard from '../components/DigestCard.astro';
 import VerdictBadge from '../components/VerdictBadge.astro';
-import { getApp, formatUsd, ALTERNATIVES_PAGE_MIN } from '../lib/apps.js';
+import { getApp, priceLabel, ALTERNATIVES_PAGE_MIN } from '../lib/apps.js';
+import { freePlan, listNames } from '../lib/plan-facts.js';
 
+// The notes say nothing about prices or free plans: both are printed from the
+// app data, so they cannot go out of date here.
 const GROUPS = [
   {
     label: 'agent IDEs',
     blurb: 'a whole editor built around the agent',
     tools: [
       { slug: 'cursor', note: 'The default answer in 2026. A VS Code fork with agents that plan, edit, and run; most one-shot receipts you see on X trace back to it.' },
-      { slug: 'windsurf', note: "Cursor's closest rival: cleaner agent flow, cheaper seat, smaller ecosystem." },
+      { slug: 'windsurf', note: "Cursor's closest rival: cleaner agent flow, smaller ecosystem." },
     ],
   },
   {
@@ -31,10 +34,9 @@ const GROUPS = [
     label: 'copilots in your editor',
     blurb: 'the AI stays in the passenger seat',
     tools: [
-      { slug: 'github-copilot', note: 'The incumbent. Cheapest seat, lives everywhere GitHub does, agent mode catching up fast.' },
+      { slug: 'github-copilot', note: 'The incumbent. Lives everywhere GitHub does, agent mode catching up fast.' },
       { slug: 'sourcegraph-cody', note: 'Codebase-aware chat and completions; the answer that gets picked when the repo is enormous.' },
-      { slug: 'tabnine', note: "Private, local-first completions; the pick when code isn't allowed to leave the building." },
-      { slug: 'blackbox-ai', note: 'Code chat and agents in the browser; scrappy, and the free tier does a lot.' },
+      { slug: 'blackbox-ai', note: 'Code chat and agents in the browser.' },
     ],
   },
   {
@@ -66,6 +68,7 @@ const groups = GROUPS.map((g) => ({
     return {
       ...t,
       app,
+      freePlan: freePlan(app),
       hasAltPage: (app.alternatives ?? []).length >= ALTERNATIVES_PAGE_MIN,
     };
   }),
@@ -77,6 +80,10 @@ const year = new Date().getFullYear();
 const title = `${n} best vibe coding tools in ${year}: the honest list`;
 const description = `The ${n} vibe coding tools actually worth knowing in ${year}: agent IDEs, prompt-to-app builders, terminal agents, what they cost, and free alternatives to each.`;
 
+const withFree = (status) => groups.flatMap((g) => g.tools).filter((t) => t.freePlan === status).map((t) => t.app.name.split(' / ')[0]);
+const hasFree = withFree('yes');
+const noFree = withFree('no');
+
 const faq = [
   {
     q: 'What is vibe coding?',
@@ -84,7 +91,11 @@ const faq = [
   },
   {
     q: 'Which vibe coding tools are free?',
-    a: 'Most have a usable free tier: Cursor and GitHub Copilot have free plans, v0, Bolt.new and Lovable give free credits, and aider plus the Codex CLI are open source. The paid tiers buy bigger models and more runs, not the idea.',
+    a: [
+      hasFree.length > 0 && `${listNames(hasFree)} ${hasFree.length === 1 ? 'has a free plan' : 'have free plans'}.`,
+      noFree.length > 0 && `${listNames(noFree)} ${noFree.length === 1 ? 'does' : 'do'} not.`,
+      'In the terminal, aider and the Codex CLI are open source.',
+    ].filter(Boolean).join(' '),
   },
   {
     q: 'Can AI rebuild these tools too?',
@@ -147,9 +158,9 @@ let rank = 0;
                 <img src={`/icons/${t.slug}.png`} alt="" width="34" height="34" loading="lazy" />
                 <div class="bvct-body">
                   <p class="bvct-name">
-                    {t.app.name.split(' / ')[0]}
+                    {t.app.name}
                     <span class="bvct-price">
-                      {t.app.priceMonthly != null ? `$${formatUsd(t.app.priceMonthly)}/mo` : 'price varies'}
+                      {`${priceLabel(t.app, { none: 'price varies' })}${{ yes: ' · free plan', no: ' · no free plan' }[t.freePlan] ?? ''}`}
                     </span>
                     <VerdictBadge verdict={t.app.verdict} />
                   </p>

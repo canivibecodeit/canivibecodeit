@@ -24,17 +24,20 @@ test('/security goes to the security category, query kept, GET and HEAD only', (
 });
 
 test('tools that left the directory lead to a page that exists', () => {
-  for (const [from, slug] of [['tabby', 'github-copilot'], ['glide-free', 'glide'], ['huly', 'linear']]) {
+  for (const [from, to] of [['tabby', '/github-copilot/alternatives'], ['glide-free', '/glide'], ['huly', '/linear/alternatives']]) {
     const product = getProduct(from);
     assert.ok(!product || product.pairings.length < ALT_PRODUCT_PAGE_MIN, from);
-    assert.ok(PATH_REDIRECTS[`/alternative/${from}`].startsWith(`/${slug}`));
+    assert.equal(PATH_REDIRECTS[`/alternative/${from}`], to);
+    const [, slug, sub] = to.split('/');
     assert.ok(getApp(slug));
+    if (sub) assert.ok(appsWithAlternativesPage().some((a) => a.slug === slug));
   }
-  assert.ok(appsWithAlternativesPage().some((a) => a.slug === 'github-copilot'));
 });
 
 test('a fixed redirect can never hide an app page', () => {
   for (const from of Object.keys(PATH_REDIRECTS)) assert.equal(getApp(from.slice(1)), undefined, from);
+  // one hop: no redirect points at another one
+  for (const to of Object.values(PATH_REDIRECTS)) assert.ok(!(to in PATH_REDIRECTS), to);
   assert.ok(validateApp({ ...getApp('notion'), slug: 'security' }).some((p) => p.includes('fixed redirect')));
 });
 

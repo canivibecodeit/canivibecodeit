@@ -1,0 +1,156 @@
+---
+/* What a category page leads with when it has enough checked free picks
+   (lib/category-hub.js): the picks by job, what was left out, the paid apps'
+   free plans and the paid apps with a YES verdict. The list of all paid apps
+   follows on the page itself. */
+import HubPick from './HubPick.astro';
+import { hubSummary } from '../lib/category-hub.js';
+
+const { hub } = Astro.props;
+const summary = hubSummary(hub);
+---
+
+<p class="alt-intro">{`${summary.picks} `}<a class="hub-jump" href="#paid">{summary.paid}</a>{` ${summary.rebuild}`}</p>
+
+{
+  hub.sections.map((g) => (
+    <section class="hub-sec">
+      <div class="list-head">
+        <h2>{g.title}</h2>
+        <span class="note">checked {g.checked}</span>
+      </div>
+      {g.picks.map((pick, i) => <HubPick {pick} {i} />)}
+    </section>
+  ))
+}
+
+{
+  hub.leftOut.length > 0 && (
+    <section class="hub-sec seg">
+      <div class="list-head">
+        <h2>Looked at, left out</h2>
+        <span class="note">checked {hub.leftOutChecked}</span>
+      </div>
+      <div class="hub-out">
+        {hub.leftOut.map((r) => (
+          <p class="suspect">
+            <b>{r.name}</b>
+            <span>instead of <a href={r.vs.href}>{r.vs.name}</a>: {r.reason}</span>
+          </p>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+{
+  hub.freePlans.length > 0 && (
+    <section class="hub-sec seg">
+      <div class="list-head">
+        <h2>What the paid apps give free</h2>
+        <span class="note">checked {hub.freePlansChecked}</span>
+      </div>
+      <table class="alt-table">
+        <thead>
+          <tr>
+            <th scope="col">app</th>
+            <th scope="col">free plan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {hub.freePlans.map((r) => (
+            <tr>
+              <td><a href={`/${r.slug}`}>{r.name}</a></td>
+              <td>{r.text}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
+{
+  hub.rebuild.length > 0 && (
+    <section class="hub-sec seg">
+      <div class="list-head">
+        <h2>Paid apps with a YES verdict</h2>
+        {hub.rebuildChecked && <span class="note">prices checked {hub.rebuildChecked}</span>}
+      </div>
+      <div class="related-grid">
+        {hub.rebuild.map((a) => (
+          <a class="mini-card" href={`/${a.slug}`}>
+            <img src={`/icons/${a.slug}.png`} alt="" width="26" height="26" loading="lazy" />
+            <span>
+              <span class="m-name">{a.name}</span>
+              {a.price && (
+                <>
+                  <br />
+                  <span class="m-meta">{a.price}</span>
+                </>
+              )}
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+<style>
+  .hub-jump {
+    color: var(--primary);
+  }
+
+  .hub-sec .list-head {
+    padding-top: 40px;
+  }
+
+  .hub-sec.seg .list-head {
+    padding-top: 0;
+  }
+
+  .hub-sec .list-head h2 {
+    font-size: 22px;
+    text-wrap: balance;
+  }
+
+  .hub-sec .list-head .note {
+    flex-shrink: 0;
+  }
+
+  .hub-out {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 18px;
+  }
+
+  .hub-out a {
+    color: var(--fg);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .alt-table td:first-child {
+    white-space: nowrap;
+    vertical-align: top;
+  }
+
+  .alt-table td {
+    font-variant-numeric: tabular-nums;
+    line-height: 1.6;
+  }
+
+  @media (max-width: 760px) {
+    .hub-sec .list-head {
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .hub-sec .related-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+  }
+</style>
