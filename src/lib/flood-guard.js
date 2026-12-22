@@ -74,17 +74,18 @@ export function floodConfig() {
 
 /* ---------- which pages ---------- */
 
-const FIXED = new Set(['/', '/categories', '/alternatives']);
+const FIXED = new Set(['/', '/categories', '/alternatives', '/compare']);
 const SLUG = '[a-z0-9][a-z0-9-]{0,80}';
 const CATEGORY_RE = new RegExp(`^/category/${SLUG}$`);
 const ALTERNATIVE_RE = new RegExp(`^/alternative/${SLUG}$`);
+const COMPARE_RE = new RegExp(`^/compare/${SLUG}-vs-${SLUG}$`);
 const APP_RE = new RegExp(`^/(${SLUG})(/alternatives)?$`);
 
 // The public directory pages: the same HTML for every anonymous visitor.
 export function isHotPage(pathname, appExists = (slug) => !!getApp(slug)) {
   if (typeof pathname !== 'string') return false;
   if (FIXED.has(pathname)) return true;
-  if (CATEGORY_RE.test(pathname) || ALTERNATIVE_RE.test(pathname)) return true;
+  if (CATEGORY_RE.test(pathname) || ALTERNATIVE_RE.test(pathname) || COMPARE_RE.test(pathname)) return true;
   const m = APP_RE.exec(pathname);
   return !!m && appExists(m[1]);
 }
