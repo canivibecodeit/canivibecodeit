@@ -439,9 +439,19 @@ export function productPageLink(name, url) {
   return count ? { slug, count } : null;
 }
 
-// Sitemap stage 2 (2026-08-15): every product page is in the sitemap.
+/* A page for two apps that says the same about both (same description, same
+   catch) adds nothing to the two app pages: it stays reachable, but is not
+   indexed and not in the sitemap until the texts differ or a third app comes.
+   Pages that were live before this rule stay as they are. */
+const LIVE_SAME_TEXT_PAGES = new Set(['peergos', 'podlove-podcast-publisher', 'workout-cool']);
+export function productPageIndexed(p) {
+  if (p.pairings.length !== 2 || LIVE_SAME_TEXT_PAGES.has(p.slug)) return true;
+  const [a, b] = p.pairings;
+  return a.desc !== b.desc || a.gapVsPaid !== b.gapVsPaid;
+}
+
 export function productsSitemap() {
-  return productsWithPage();
+  return productsWithPage().filter(productPageIndexed);
 }
 
 // Where the free thing actually runs, for the verified fact block.
