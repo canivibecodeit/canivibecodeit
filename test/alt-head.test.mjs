@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsWithAlternativesPage, getApp } from '../src/lib/apps.js';
+import { LEGACY_HEAD_SLUGS } from '../src/lib/legacy-heads.js';
 import { TITLE_YEAR, altHead, altSearchName, keepsLegacyHead, legacyAltHead } from '../src/lib/alt-page.js';
 
 const moz = getApp('moz-pro');
@@ -58,11 +59,17 @@ test('the legacy head is exactly the previous one', () => {
   );
 });
 
-test('the fixed group: about one in five, stable, never an app with a searchName', () => {
+test('the fixed group: 75 listed pages, never an app with a searchName, no page added later', () => {
   const pages = appsWithAlternativesPage();
   const kept = pages.filter(keepsLegacyHead);
   assert.equal(kept.length, 75);
+  assert.equal(LEGACY_HEAD_SLUGS.size, 75);
+  assert.deepEqual(kept.map((a) => a.slug).sort(), [...LEGACY_HEAD_SLUGS].sort());
   assert.ok(kept.every((a) => a.searchName === undefined));
+  // Apps whose page came after the list was fixed.
+  for (const slug of ['salesforce', 'snapchat', 'sonix', 'teamviewer', 'unbounce', '1password']) {
+    assert.equal(keepsLegacyHead(getApp(slug)), false, slug);
+  }
   // Same answer for the same slug whatever else is in the directory.
   assert.equal(keepsLegacyHead({ slug: 'miro' }), true);
   assert.equal(keepsLegacyHead({ slug: 'miro', searchName: 'Miro' }), false);
