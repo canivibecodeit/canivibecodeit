@@ -55,7 +55,7 @@ test('no other template builds "$X/mo" from an app price itself', () => {
   assert.match(page, /const pricingLed = !discontinued && !repurposed &&/);
   assert.match(page, /const tiers = !discontinued && !repurposed &&/);
   const alt = readFileSync('src/pages/[slug]/alternatives.astro', 'utf8');
-  assert.match(alt, /saving != null && ` If none/);
+  assert.match(alt, /saving != null && !app\.paidExtra && ` If none/);
   assert.match(alt, /const saving = yearlySaving\(app\)/);
 });
 
@@ -92,4 +92,10 @@ test('a closed app, or one replaced by another product, never says that people s
   for (const app of allApps().filter((a) => isGone(a) || isRepurposed(a))) {
     assert.doesNotMatch(app.whyPeopleStillPay, /still pay|keep paying|cost buys|(People|Customers|Researchers|users|Teams) pay (for|because)/, app.slug);
   }
+});
+
+test('the ticker lists only what a new customer can still buy', () => {
+  const ticker = readFileSync('src/components/Ticker.astro', 'utf8');
+  assert.match(ticker, /apps\.filter\(\(a\) => isOnSale\(a\) && a\.priceMonthly != null\)/);
+  assert.equal(isOnSale(getApp('lex')), false);
 });
