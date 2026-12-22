@@ -1,7 +1,7 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
-import { createHash } from 'node:crypto';
 import { formatUsd } from './apps.js';
+import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from './legacy-heads.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -94,13 +94,11 @@ export function paidListItem(a, position) {
 // one year, so the year would leave every title at once on 1 January.
 export const TITLE_YEAR = false;
 
-/* A fixed one-in-five group of alternatives pages keeps the head it had
-   before the paid picks were added, so the two can be compared. Chosen by
-   a hash of the slug (stable, never by hand); apps with a searchName are
-   never in it. */
+/* A fixed group of 75 alternatives pages keeps the head it had before the
+   paid picks were added, so the two can be compared (lib/legacy-heads.js).
+   New pages never join it; an app that gets a searchName leaves it. */
 export function keepsLegacyHead(app) {
-  if (app.searchName !== undefined) return false;
-  return createHash('sha256').update(`alt-head:${app.slug}`).digest().readUInt32BE(0) % 5 === 0;
+  return app.searchName === undefined && LEGACY_HEAD_SLUGS.has(app.slug);
 }
 
 /* The head as it was: free picks only. */
@@ -110,6 +108,13 @@ export function legacyAltHead(name, seoName, free) {
     h1: `${name} alternatives: ${free} free & open-source picks`,
     description: `Every real ${name} alternative: free tiers, open source picks, self-hosted options, and whether an AI agent can just build you one. GitHub stars and last activity checked, no pay-to-list.`,
   };
+}
+
+/* "Open-source" goes in the head only when one of the free picks is. The pages
+   in OPEN_SOURCE_HEAD_SLUGS were live with the word before this rule and keep
+   it for now. */
+export function headSaysOpenSource(app) {
+  return OPEN_SOURCE_HEAD_SLUGS.has(app.slug) || (app.alternatives ?? []).some((a) => a.type === 'open-source');
 }
 
 // "1 paid tool", "8 paid tools".
@@ -123,8 +128,22 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
   const year = now.getUTCFullYear();
   const showYear = withYear && typeof checked === 'string' && checked.startsWith(`${year}-`);
   const total = free + paid;
+  const cost = app.priceMonthly != null ? `$${formatUsd(app.priceMonthly)}/mo` : null;
+  // A free app with an optional paid extra (paidExtra): the price is the extra's.
+  const price =
+    cost == null ? '' : app.paidExtra ? ` ${name} itself is free; ${app.paidExtra} costs ${cost}.` : ` ${name} itself costs ${cost}.`;
+  if (!headSaysOpenSource(app)) {
+    const picks = count(free, 'free pick', 'free picks');
+    return {
+      title: `${total} ${seoName} alternatives${showYear ? ` (${year})` : ''}: ${paid > 0 ? 'free and paid' : 'all free'}`,
+      h1: `${name} alternatives: ${paid > 0 ? `${free} free, ${paid} paid` : picks}`,
+      description:
+        paid > 0
+          ? `${total} ${name} alternatives: ${picks} and ${count(paid, 'paid tool', 'paid tools')} from the directory, each with its pricing and our verdict.${price}`
+          : `${total} ${name} alternatives: ${picks}, each checked by hand.${price}`,
+    };
+  }
   const kinds = paid > 0 ? 'free, open-source and paid' : 'free and open-source';
-  const price = app.priceMonthly != null ? ` ${name} itself costs $${formatUsd(app.priceMonthly)}/mo.` : '';
   const freePicks = count(free, 'free and open-source pick', 'free and open-source picks');
   return {
     title: `${total} ${seoName} alternatives${showYear ? ` (${year})` : ''}: ${kinds}`,
