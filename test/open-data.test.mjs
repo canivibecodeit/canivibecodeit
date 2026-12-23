@@ -4,20 +4,21 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { allApps, getApp, isGone, isRepurposed } from '../src/lib/apps.js';
+import { allApps, getApp, isGone, isRepurposed, licenseKind, sortedAlternatives } from '../src/lib/apps.js';
 import { newestDay } from '../src/lib/freshness.js';
 import {
   FILES, FILE_NAMES, dataFile, dataset, datasetLd, freeTools, hasFreePlan, lastChecked, mainPrice, numbers,
   pageDescription, pageTitle, planPrices, statements, toCsv,
 } from '../src/lib/open-data.js';
+import { TIER_KINDS, READING_NOTES } from '../src/lib/validate-app.js';
 
 /* The allow-list, written out a second time on purpose. Before adding a name
    here: is it meant for readers? Notes, confidence marks, and anything about
    sponsors, votes or visitors never are. */
 const ALLOWED = {
-  apps: ['slug', 'name', 'page', 'website', 'category', 'verdict', 'verdict_reason', 'verified_in_one_shot', 'product_status', 'price_usd_month', 'price_usd_once', 'price_plan', 'price_unit', 'price_billing', 'price_status', 'original_currency', 'original_price_month', 'price_checked_on', 'price_source', 'free_plan', 'free_plan_limits', 'free_picks', 'open_source_picks'],
-  plans: ['app', 'app_name', 'plan', 'price_usd_month', 'price_usd_month_billed_yearly', 'price_usd_once', 'priced_per', 'limits', 'price_status', 'original_currency', 'original_price_month', 'original_price_month_billed_yearly', 'checked_on', 'source'],
-  picks: ['app', 'app_name', 'pick', 'pick_url', 'type', 'license', 'repository', 'platforms', 'hosting', 'runs', 'what_it_lacks', 'checked_on'],
+  apps: ['slug', 'name', 'page', 'website', 'category', 'verdict', 'verdict_reason', 'verified_in_one_shot', 'product_status', 'price_usd_month', 'price_usd_once', 'price_plan', 'price_unit', 'price_billing', 'price_note', 'price_status', 'original_currency', 'original_price_month', 'original_price_once', 'price_checked_on', 'price_source', 'free_plan', 'free_plan_limits', 'free_picks', 'open_source_picks'],
+  plans: ['app', 'app_name', 'plan', 'kind', 'price_usd_month', 'price_usd_month_billed_yearly', 'price_usd_once', 'priced_per', 'price_note', 'limits', 'price_status', 'original_currency', 'original_price_month', 'original_price_month_billed_yearly', 'original_price_once', 'checked_on', 'source'],
+  picks: ['app', 'app_name', 'pick', 'pick_url', 'type', 'license', 'repository', 'platforms', 'hosting', 'runs', 'what_it_lacks', 'closes_on', 'checked_on'],
 };
 const JSON_HEAD = ['name', 'source', 'license', 'license_url', 'newest_check', 'rows', 'data'];
 
@@ -121,7 +122,7 @@ test('every price row has its check date, and a closed product is marked', () =>
     assert.ok(['yes', 'no', 'unknown'].includes(r.free_plan), r.slug);
     assert.equal(r.verified_in_one_shot, a.verifiedOneShot === true);
   }
-  for (const [app, plan] of [['getwaitlist', 'Legacy Free'], ['heptabase', 'Pro (early bird)'], ['proton-mail-plus', 'Proton Visionary'], ['drafts-pro', 'Drafts Pro Patron']]) {
+  for (const [app, plan] of [['getwaitlist', 'Legacy Free'], ['google-one', 'Upgrade-only 10 TB'], ['drafts-pro', 'Drafts Pro Patron']]) {
     assert.equal(plans.find((r) => r.app === app && r.plan === plan)?.price_status, 'existing customers only', app);
   }
   for (const r of plans) assert.equal(r.price_status === 'last seen', isGone(getApp(r.app)) || isRepurposed(getApp(r.app)), r.app);
@@ -132,12 +133,22 @@ test('a converted price carries the vendor’s own amount, or is left out', () =
   const tier = (over) => ({ name: 'Pro', monthly: 25.66, annualPerMonth: null, per: 'user', limits: null, notes: null, ...over });
   assert.deepEqual(planPrices({ ...at, pricing: { convertedFrom: 'EUR' } }, tier({ annualPerMonth: 21.38, limits: '€24 a month, or €20 billed yearly; 1 user' })), { month: 25.66, yearly: 21.38, currency: 'EUR', own: [24, 20] });
   assert.deepEqual(planPrices({ ...at, pricing: { convertedFrom: 'GBP' } }, tier({ annualPerMonth: 21.38, limits: '£33 a month, or £2,990 a year' })).own, [33, 249.17]);
+  // The amount before "billed yearly" is a month's or the whole year's.
+  const yearly = (convertedFrom, annualPerMonth, limits) => planPrices({ ...at, pricing: { convertedFrom } }, tier({ monthly: null, annualPerMonth, limits })).own;
+  assert.deepEqual(yearly('EUR', 7.22, '€81 billed yearly; 1 user'), [null, 6.75]);
+  assert.deepEqual(yearly('EUR', 31, '€29 a month, billed yearly; 3 admins'), [null, 29]);
+  assert.deepEqual(yearly('SGD', 57.51, 'S$898 billed yearly, for revenue up to S$30,000 a year'), [null, 74.83]);
   assert.deepEqual(planPrices({ ...at, pricing: { convertedFrom: 'EUR' } }, tier({ limits: '1 user' })), { month: null, yearly: null, currency: null, own: [null, null] });
   assert.equal(planPrices(at, tier({ notes: 'Published in EUR; converted at the ECB rate.' })).month, null);
   assert.equal(planPrices(at, tier({ notes: 'Annual price converted to a monthly equivalent.' })).month, 25.66);
   assert.deepEqual(planPrices({ ...at, pricing: { convertedFrom: 'EUR' } }, tier({ vendorPrice: { monthly: 24 } })).own, [24, null]);
   assert.equal(mainPrice({ slug: 'x', priceMonthly: 11, pricing: { notes: 'Approximate USD equivalent.' } }).price, null);
-  assert.deepEqual(mainPrice({ slug: 'x', priceMonthly: 17.57, pricing: { native: '79,90 RON' } }), { price: 17.57, once: null, plan: null, billing: null, currency: 'RON', own: 79.9 });
+  assert.deepEqual(mainPrice({ slug: 'x', priceMonthly: 17.57, pricing: { native: '79,90 RON' } }), { price: 17.57, once: null, plan: null, billing: null, currency: 'RON', own: 79.9, note: null });
+  assert.equal(mainPrice({ slug: 'x', priceMonthly: 57.51, pricing: { native: '898 SGD per year' } }).own, 74.83);
+  // Paid once: the same rule.
+  const once = (limits) => FILES.plans.rows([{ slug: 'x', name: 'X', pricing: { convertedFrom: 'EUR', tiers: [tier({ monthly: null, once: 73.76, limits })] } }])[0];
+  assert.deepEqual([once('€69 once, about $73.76').price_usd_once, once('€69 once').original_price_once, once('€69 once').original_currency], [73.76, 69, 'EUR']);
+  assert.deepEqual([once('lifetime updates').price_usd_once, once('lifetime updates').original_currency], [null, null]);
   // A main price goes when its plan row went.
   assert.equal(mainPrice({ slug: 'x', priceMonthly: 25.66, pricing: { plan: 'Pro', tiers: [tier({ notes: 'Published in EUR; converted at the ECB rate.' })] } }).price, null);
   // An amount from vendor-prices.json counts only next to the price it belongs to.
@@ -150,7 +161,7 @@ test('a converted price carries the vendor’s own amount, or is left out', () =
   const { plans } = dataset();
   const rates = new Map();
   for (const r of plans) {
-    for (const [usd, own] of [[r.price_usd_month, r.original_price_month], [r.price_usd_month_billed_yearly, r.original_price_month_billed_yearly]]) {
+    for (const [usd, own] of [[r.price_usd_once, r.original_price_once], [r.price_usd_month, r.original_price_month], [r.price_usd_month_billed_yearly, r.original_price_month_billed_yearly]]) {
       if (own == null) continue;
       assert.ok(usd > 0 && r.original_currency, `${r.app} ${r.plan}`);
       rates.set(r.app, [...(rates.get(r.app) ?? []), usd / own]);
@@ -169,31 +180,62 @@ test('the main price says how it is billed, as its plan row does', () => {
   assert.deepEqual(said(app(9, [['Small add-ons', 9, null]], { plan: 'Basic', basis: 'monthly' })), [9, null, 'Basic', 'monthly']);
   assert.deepEqual(said(app(7, [], { basis: 'monthly; a one-time unlock is also offered' })), [7, null, null, 'monthly']);
   assert.deepEqual(said(app(18, [], { plan: '30-day pass', unit: 'one-time' })), [null, 18, '30-day pass', 'once']);
+  // The plan the entry names, else the cheapest license.
+  const license = (name, once) => ({ name, monthly: null, annualPerMonth: null, once, per: 'flat', limits: null, notes: null });
+  const sold = (pricing) => said({ slug: 'x', priceMonthly: null, pricing: { unit: 'one-time', ...pricing } });
+  assert.deepEqual(sold({ plan: 'Team', tiers: [license('Solo', 20), license('Team', 90)] }), [null, 90, 'Team', 'once']);
+  assert.deepEqual(sold({ tiers: [license('Team', 90), license('Solo', 20)] }), [null, 20, 'Solo', 'once']);
+  assert.deepEqual(sold({ plan: 'App', once: 49 }), [null, 49, 'App', 'once']);
   // The two files agree.
   const { apps, plans } = dataset();
   let compared = 0;
   for (const r of apps) {
     const row = plans.find((p) => p.app === r.slug && p.plan === r.price_plan);
+    if (r.price_usd_once != null && row) assert.equal(row.price_usd_once, r.price_usd_once, r.slug);
     if (r.price_usd_month == null || !row) continue;
     const key = r.price_billing === 'yearly' ? 'price_usd_month_billed_yearly' : 'price_usd_month';
     if (![row.price_usd_month, row.price_usd_month_billed_yearly].includes(r.price_usd_month)) continue;
     compared++;
     assert.equal(row[key], r.price_usd_month, r.slug);
+    assert.notEqual(row.kind, 'add-on', r.slug);
   }
   assert.ok(compared > 600, String(compared));
 });
 
+test('a row says what a reader has to know with its price', () => {
+  const [seats, usage, steps, plain] = FILES.plans.rows([{ slug: 'x', name: 'X', pricing: { tiers: [
+    { name: 'Team', monthly: 10, annualPerMonth: null, per: 'user', minSeats: 3, promo: 'promotional price' },
+    { name: 'Growth', monthly: 0, annualPerMonth: null, per: 'flat', kind: 'usage', rate: '$1 per credit' },
+    { name: 'Standard', monthly: 9.7, annualPerMonth: null, per: 'user', yearlyTotal: { price: 950, upTo: 10 }, unit: null },
+    { name: 'Student', monthly: 5, annualPerMonth: 4, per: 'user', unit: 'device' },
+  ] } }]);
+  assert.deepEqual([seats.kind, seats.price_note], ['plan', 'at least 3 seats; promotional price']);
+  // "$0" on a plan billed by use would read as free.
+  assert.deepEqual([usage.kind, usage.price_usd_month, usage.price_note], ['usage', null, '$1 per credit; billed by use']);
+  assert.deepEqual([steps.priced_per, steps.price_note], ['flat', '$950 a year for 1 to 10 users']);
+  assert.deepEqual([plain.kind, plain.priced_per, plain.price_note], ['restricted', 'device', null]);
+  for (const r of dataset().plans) assert.ok(TIER_KINDS.includes(r.kind), r.app);
+});
+
+test('free picks are the ones the site lists', () => {
+  const { apps, picks } = dataset();
+  for (const r of apps) {
+    const listed = sortedAlternatives(getApp(r.slug));
+    assert.equal(r.free_picks, listed.length, r.slug);
+    assert.deepEqual(picks.filter((p) => p.app === r.slug).map((p) => p.pick).sort(), listed.map((a) => a.name).sort(), r.slug);
+  }
+  assert.ok(!picks.some((p) => p.app === 'canva' && p.pick === 'Canva Free'), 'an app’s own free plan is no pick for it');
+  for (const p of picks) if (p.type === 'open-source') assert.notEqual(licenseKind(p.license), 'closed', `${p.app} ${p.pick}`);
+});
+
 /* limits and free_plan_limits are the vendor's terms. How we read the page is
    no limit of a plan. The entry has to change, on the site as well, so nothing
-   is filtered here. "Crawl" alone is fine: some apps sell crawled pages. */
-const EDITOR_WORDS = /\b(?:exposed|(?:not|never) expose|exposes no|publicly rendered|crawled (?:text|page|official)|in the crawl|crawlable (?:page|public)|parsed page|rendered page|placeholder|could not be verified|not reliably|at verification|documents checked|internally inconsistent)\b/i;
+   is filtered here. */
 test('no plan limit talks about how we read the page', () => {
-  assert.match('exact quota not exposed in the crawl', EDITOR_WORDS);
-  for (const s of ['20,000 crawled pages/month', '30,000 crawl pages/month', 'shared feeds expose up to 50 items', 'the credit amount is not published']) assert.doesNotMatch(s, EDITOR_WORDS);
   const { apps, plans } = dataset();
   const found = [
-    ...apps.filter((r) => EDITOR_WORDS.test(r.free_plan_limits ?? '')).map((r) => `${r.slug} (free plan): ${r.free_plan_limits}`),
-    ...plans.filter((r) => EDITOR_WORDS.test(r.limits ?? '')).map((r) => `${r.app}, ${r.plan}: ${r.limits}`),
+    ...apps.filter((r) => READING_NOTES.test(r.free_plan_limits ?? '')).map((r) => `${r.slug} (free plan): ${r.free_plan_limits}`),
+    ...plans.filter((r) => READING_NOTES.test(r.limits ?? '')).map((r) => `${r.app}, ${r.plan}: ${r.limits}`),
   ];
   assert.equal(found.length, 0, `${found.length} texts to rewrite in data/apps:\n${found.join('\n')}`);
 });
@@ -208,7 +250,7 @@ test('a free tool under two names counts once', () => {
   assert.deepEqual(tools.map((t) => [t.name, t.apps, t.open]), [['Suite Files', 2, true], ['Tool', 2, false], ['Suite Talk', 1, true]]);
   const real = freeTools(dataset().picks);
   const of = (name) => real.filter((t) => t.names.includes(name));
-  for (const [x, y] of [['Adobe Express', 'Adobe Express Free'], ['Activepieces', 'Activepieces Free Cloud'], ['Mixpost', 'Mixpost Lite'], ['NotebookLM', 'Gemini Notebook']]) {
+  for (const [x, y] of [['Activepieces', 'Activepieces Community Edition'], ['Lumi', 'Lumi H5P Desktop Editor'], ['Baserow', 'Baserow Free']]) {
     assert.deepEqual(of(x), of(y), x);
     assert.equal(of(x).length, 1, x);
   }
@@ -241,7 +283,7 @@ test('the numbers on the page can be counted again from the files', () => {
   assert.equal(d.free.yes + d.free.no + d.free.unknown, d.apps);
   assert.equal(d.withOpenSource, apps.filter((r) => r.open_source_picks > 0).length);
   assert.equal(d.oneShot, allApps().filter((a) => a.verifiedOneShot).length);
-  const off = plans.filter((r) => r.price_status !== 'last seen' && r.price_usd_month > 0 && r.price_usd_month_billed_yearly > 0).map((r) => 1 - r.price_usd_month_billed_yearly / r.price_usd_month).sort((a, b) => a - b);
+  const off = plans.filter((r) => r.price_status !== 'last seen' && r.kind === 'plan' && r.price_usd_month > 0 && r.price_usd_month_billed_yearly > 0).map((r) => 1 - r.price_usd_month_billed_yearly / r.price_usd_month).sort((a, b) => a - b);
   assert.equal(d.yearly.plans, off.length);
   assert.equal(d.yearly.off, Math.round(off[Math.floor(off.length / 2)] * 100));
   for (const [key, total] of [['prices', d.apps], ['plans', d.withPlans], ['picks', d.picks]]) assert.equal(d.months.reduce((s, m) => s + m[key], 0), total, key);

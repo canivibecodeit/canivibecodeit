@@ -45,6 +45,12 @@ const formatUsd = (n) => plainUsd(n, { grouped: true });
 const RESTRICTED_PLAN =
   /\b(?:(?<!hobby & )students?|teachers?|educators?|professors?|education|edu|educational|academic|nonprofits?|promotional|new customers|existing customers|legacy|add-?ons?|extra credits?|upgrade)\b/i;
 const BY_USE = /\bpay[- ]?as[- ]?you[- ]?go\b/i;
+const ADD_ON = /\badd-?ons?\b|\bextra credits?\b/i;
+
+/* What a row is, for a table without our sentences around it (the open data):
+   the recorded `kind`, else what the name says. */
+export const rowKind = (t) =>
+  t.kind ?? (ADD_ON.test(t.name ?? '') ? 'add-on' : BY_USE.test(t.name ?? '') ? 'usage' : RESTRICTED_PLAN.test(t.name ?? '') ? 'restricted' : 'plan');
 
 const same = (a, b) => a != null && b != null && Math.abs(a - b) < 0.011;
 const planTable = (app) => (Array.isArray(app.pricing?.tiers) ? app.pricing.tiers : []);
@@ -364,7 +370,7 @@ function cheaperPlan(app, head) {
 
 /* Bought once: the licences with a price. A product counts as sold that way
    when the data says so or when no plan is billed by the month or the year. */
-const licences = (app) => plansOf(app).filter((t) => t.once > 0 && isPlan(t)).sort((a, b) => a.once - b.once);
+export const licences = (app) => plansOf(app).filter((t) => t.once > 0 && isPlan(t)).sort((a, b) => a.once - b.once);
 export const soldOnce = (app) =>
   app.pricing?.unit === 'one-time' || (licences(app).length > 0 && headline(app) == null && pricedPlans(app).length === 0);
 
@@ -403,7 +409,7 @@ const NATIVE_ONCE = /^\$([\d,]+(?:\.\d+)?) once$/i;
 const NATIVE_OTHER = /^(?:[A-Z]{3} |[£€])\d[\d.,]*$/;
 const isCreditPack = (app) => /\bone-time credit packs?\b/i.test(app.pricing?.basis ?? '');
 // "one-time pass for 30 days"
-const daysOfPass = (app) => app.pricing?.passDays ?? (Number(app.pricing?.basis?.match(/\bpass for (\d+) days\b/i)?.[1]) || null);
+export const daysOfPass = (app) => app.pricing?.passDays ?? (Number(app.pricing?.basis?.match(/\bpass for (\d+) days\b/i)?.[1]) || null);
 
 // The same for the page's own text, where there is room for what is stored.
 function onceSentence(app) {
