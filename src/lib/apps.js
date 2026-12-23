@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { keptSlug } from './renamed-picks.js';
 
 // Resolved from the working directory (the project root in dev and under
 // systemd), because import.meta.url points inside dist/ after the build.
@@ -229,11 +230,25 @@ export function shareRepoNumbers(apps) {
   return apps;
 }
 
+/* A free pick whose vendor has set a closing day (closesOn) is listed, last
+   and with the date, until the end of that day (UTC), then never again. */
+const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+export const isOpenPick = (alt, now) => typeof alt.closesOn !== 'string' || today(now) <= alt.closesOn;
+
+export function dropClosedPicks(apps, now) {
+  for (const app of apps) if (app.alternatives) app.alternatives = app.alternatives.filter((a) => isOpenPick(a, now));
+  return apps;
+}
+
 let cache;
+// The first closing day among the listed picks: once it is over, a running
+// server reads the entries again without the pick.
+let nextClosing = null;
 
 export function allApps() {
+  if (cache && nextClosing && today() > nextClosing) cache = productCache = productLinkCache = undefined;
   if (!cache) {
-    cache = shareRepoNumbers(readdirSync(DATA_DIR)
+    cache = dropClosedPicks(shareRepoNumbers(readdirSync(DATA_DIR)
       .filter((f) => f.endsWith('.json'))
       .map((f) => {
         const app = JSON.parse(readFileSync(path.join(DATA_DIR, f), 'utf8'));
@@ -241,7 +256,8 @@ export function allApps() {
           throw new Error(`slug "${app.slug}" does not match filename ${f}`);
         }
         return app;
-      }));
+      })));
+    nextClosing = cache.flatMap((a) => a.alternatives ?? []).map((a) => a.closesOn).filter(Boolean).sort()[0] ?? null;
   }
   return cache;
 }
@@ -384,10 +400,13 @@ export function formatYearly(app, { grouped = false } = {}) {
 // Curated free/OSS alternatives, best first: stars decide where they exist,
 // seeded order breaks ties and places the star-less free tools. A pick that does
 // only a part of what the page reviews (partialFit) comes after the full fits,
-// however many stars it has.
+// however many stars it has; one that is about to close (closesOn) comes last.
 export function sortedAlternatives(app) {
   return [...(app.alternatives ?? [])].sort(
-    (a, b) => (a.partialFit === true) - (b.partialFit === true) || (b.stars ?? -1) - (a.stars ?? -1)
+    (a, b) =>
+      (typeof a.closesOn === 'string') - (typeof b.closesOn === 'string') ||
+      (a.partialFit === true) - (b.partialFit === true) ||
+      (b.stars ?? -1) - (a.stars ?? -1)
   );
 }
 
@@ -432,7 +451,11 @@ const PRODUCT_SLUG_BY_HOST = new Map([['www.onyx.app', 'onyx-app'], ['onyx.app',
 // own alternatives page already tells the whole story.
 export const ALT_PRODUCT_PAGE_MIN = 2;
 
+// Same product, one name, but no page of its own yet.
+const NO_PAGE_YET = new Set(['rss-com-free']);
+
 export function productSlug(name, url) {
+  if (keptSlug(name)) return keptSlug(name);
   try {
     const host = new URL(url).hostname;
     if (PRODUCT_SLUG_BY_HOST.has(host)) return PRODUCT_SLUG_BY_HOST.get(host);
@@ -452,6 +475,7 @@ export const verifiedText = (f) =>
 let productCache;
 
 export function alternativeProducts() {
+  allApps(); // empties the caches below when a pick has closed
   if (productCache) return productCache;
   const groups = new Map();
   for (const app of allApps()) {
@@ -500,6 +524,8 @@ export function alternativeProducts() {
         checkedOn: alts.flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn]).filter(Boolean).sort().at(-1),
         category: mode(pairings.map((p) => p.app.category)),
         facts,
+        closesOn: alts.map((a) => a.closesOn).filter(Boolean).sort()[0] ?? null,
+        closesSource: alts.find((a) => a.closesSource)?.closesSource ?? null,
         pairings,
         spendMonthly,
       };
@@ -509,7 +535,7 @@ export function alternativeProducts() {
 }
 
 export function productsWithPage() {
-  return alternativeProducts().filter((p) => p.pairings.length >= ALT_PRODUCT_PAGE_MIN);
+  return alternativeProducts().filter((p) => p.pairings.length >= ALT_PRODUCT_PAGE_MIN && !NO_PAGE_YET.has(p.slug));
 }
 
 export function getProduct(slug) {
@@ -519,6 +545,7 @@ export function getProduct(slug) {
 // For the alt cards: link an entry to its product page when one exists.
 let productLinkCache;
 export function productPageLink(name, url) {
+  allApps();
   if (!productLinkCache) {
     productLinkCache = new Map(productsWithPage().map((p) => [p.slug, p.pairings.length]));
   }
@@ -580,6 +607,10 @@ export function formatStars(n) {
   if (n == null) return null;
   return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n);
 }
+
+// "2027-06-30" → "June 30, 2027", the way the notes on closing apps write it.
+export const formatDay = (day) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 // "2026-07" → "jul 2026", for the activity signal on alternative cards.
 export function formatMonth(ym) {

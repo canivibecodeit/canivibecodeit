@@ -91,6 +91,7 @@ function makePick([name, vs], cat, bySlug, altPages, now) {
   const alt = (app?.alternatives ?? []).find((a) => a.name === name);
   const f = alt?.facts;
   if (!alt || !f || app.category !== cat || !isOnSale(app)) return null;
+  if (alt.closesOn) return null; // a guide does not send anyone to a tool that ends
   if (!['license', 'runs', 'install', 'gapVsPaid'].every((k) => f[k] != null)) return null;
   if (factCount(f) < GATE.minFacts || !(f.sources ?? []).length) return null;
   if (daysOld(f.checkedOn, now) === Infinity) return null; // no real check date
