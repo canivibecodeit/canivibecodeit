@@ -46,7 +46,7 @@ export function noVerdictDescription(app, { priceLine, altCount, shortName = app
   // out at the end first.
   return fitting(
     alts
-      ? [`${start} ${why} ${alts} to ${shortName}.`, `${start} ${why} ${alts}.`, `${start} ${short} ${alts}.`, `${start} ${short}`]
+      ? [`${start} ${why} ${alts} to ${shortName}.`, `${start} ${why} ${alts}.`, `${start} ${short} ${alts}.`, `${start} ${why}`, `${start} ${short}`]
       : [`${start} ${why}`, `${start} ${short}`],
   );
 }
