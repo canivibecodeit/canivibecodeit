@@ -507,7 +507,9 @@ export function priceSentence(app) {
     if (!head.plan) return `${from}${inBrackets(...planAndConditions(app, low), billedIn(app, low), tableDate)}.`;
     // Two readings, two days; one reading, one day at the end.
     const old = head.checked !== tableDay(app);
-    return `${from}${inBrackets(...planAndConditions(app, low), old && tableDate)}; ${head.plan} costs ${dated(app, head.prices, head.checked, [...head.conditions, billedIn(app, low)])}.`;
+    // One of the two may be a conversion and the other the vendor's own dollars.
+    const [lowIn, headIn] = [billedIn(app, low), billedIn(app, head.row)];
+    return `${from}${inBrackets(...planAndConditions(app, low), lowIn !== headIn && lowIn, old && tableDate)}; ${head.plan} costs ${dated(app, head.prices, head.checked, [...head.conditions, headIn])}.`;
   }
   // Closed to new customers and no price they still pay: nothing to start from.
   if (isClosedToNew(app)) return null;
