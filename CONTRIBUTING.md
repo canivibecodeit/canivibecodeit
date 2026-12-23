@@ -216,19 +216,35 @@ best first. Every entry must clear all four bars:
    adoption (rough bar: 500+ stars or active releases plus a real docs site).
 4. **An alternative to this app's core job**, not an adjacent tool.
 
-`type: "free"` means closed-source freeware or a genuinely sufficient free tier —
-`repo`, `stars` and `lastCommit` are `null` for those. `selfHost` is honest about
+`type: "free"` means closed-source freeware, a genuinely sufficient free tier, or
+public code whose license limits use (name it in `facts.license`) — `repo`,
+`stars` and `lastCommit` are `null` for those. `stars` may also be `null` when the
+code is on a host without stars. `selfHost` is honest about
 what "free" costs to run: `hosted` (they run it), `one-click` (installer or
 desktop app), `docker` (a container and a compose file), `ops` (a real stack —
 databases, proxies, upkeep). Write `desc` in site voice (dry, honest), never the
 vendor's marketing line.
+
+The same product can be an alternative to many apps. The site shows one pair of
+`stars` and `lastCommit` per repository: the pair of the entry with the newest
+`checkedOn` (same day: the later commit month). So read both again whenever you
+renew an entry's `checkedOn`; you don't have to touch the other files.
+
+Pages order the picks by stars. `"partialFit": true` on an entry puts it after
+the others, whatever its stars: use it when the product does only a part of what
+the page's app is for and the entry's own text says so (a workspace that also
+draws mind maps, on a mind map app). Leave it off otherwise. It adds no label.
 
 `facts` is optional per entry: verifiable facts checked against live primary
 sources (license file, repo, docs, pricing page), each block carrying its own
 `sources` and `checkedOn`. Inside it `null` is a finding, not a blank:
 `setupBlocker: null` means "verified to install clean", `engines: null` means
 "not an AI tool". Never guess a fact: leave the whole block off rather than
-padding it. `hosted` and `freePlan` say what the vendor's own hosting costs;
+padding it. The one exception is a block that only has `license`, `sources` and
+`checkedOn`: it records the license and says nothing about the rest. If you read
+only the license of a full block again, keep `checkedOn` and add
+`licenseCheckedOn`; the page prints both days. `hosted` and
+`freePlan` say what the vendor's own hosting costs;
 `"ownFreePlan": true` marks an entry that is the free plan of a paid product. A
 category page shows an entry that runs in the vendor's cloud only with `hosted`
 filled in.

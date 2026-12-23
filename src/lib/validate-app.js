@@ -2,7 +2,7 @@
    fields the pages actually read. scripts/validate-apps.mjs runs this over
    every file in data/apps (CI), and the submission pipeline runs it over
    AI-drafted entries before a PR is opened — one set of rules, two callers. */
-import { ALTERNATIVES_PAGE_MIN, CATEGORIES, MOAT_TAGS, VERDICTS } from './apps.js';
+import { ALTERNATIVES_PAGE_MIN, CATEGORIES, MOAT_TAGS, VERDICTS, isLicenseOnly } from './apps.js';
 import { PATH_REDIRECTS } from './path-redirects.js';
 
 const UNITS = ['flat', 'per-seat', 'usage', 'one-time', 'custom'];
@@ -11,6 +11,12 @@ export const READING_NOTES = /\b(?:(?:not|be|cleanly|publicly) exposed|exposed (
 const ALT_TYPES = ['open-source', 'free'];
 const ALT_PLATFORMS = ['web', 'macos', 'windows', 'linux', 'ios', 'android', 'self-hosted', 'cli', 'browser-extension'];
 const ALT_SELF_HOST = ['hosted', 'one-click', 'docker', 'ops'];
+// Public code under these terms is not open source: such an entry is "free".
+const LIMITED_LICENSE = /LicenseRef|Commons Clause|^(?:FSL|BUSL|SSPL|Elastic|PolyForm)|\b(?:Community|Open WebUI) License\b/i;
+// ... and a tool whose licence is open is not "free". The free plan of a hosted
+// service has the licence of the service (proprietary-free), whatever its code
+// is under; `desc` names that. Recordings in the public domain are not code.
+const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL(?:-\d|\b)|MPL-|BSD-|EPL-|EUPL-|OSL-|ISC|Unlicense|WTFPL|CC0)/;
 const FACT_RUNS = ['local', 'cloud', 'both', 'self-hosted'];
 const FACT_HOSTED = ['free', 'paid', 'trial', 'none'];
 const TIER_PER = ['user', 'workspace', 'flat'];
@@ -323,7 +329,9 @@ export function validateApp(app) {
       if (!ALT_TYPES.includes(a.type)) bad(`${where}.type must be ${ALT_TYPES.join(' | ')}`);
       if (a.type === 'open-source') {
         if (!isStr(a.repo) || !/^https?:\/\//.test(a.repo)) bad(`${where}.repo is required for open-source entries`);
-        if (typeof a.stars !== 'number' || a.stars < 0) bad(`${where}.stars is required for open-source entries`);
+        // not every code host counts stars; GitHub always does
+        const starless = a.stars === null && isStr(a.repo) && !/^https?:\/\/github\.com\//.test(a.repo);
+        if (!starless && (typeof a.stars !== 'number' || a.stars < 0)) bad(`${where}.stars is required for open-source entries`);
         if (!/^\d{4}-\d{2}$/.test(a.lastCommit ?? '')) bad(`${where}.lastCommit must be "YYYY-MM" for open-source entries`);
       } else if (a.type === 'free') {
         if (a.repo !== null) bad(`${where}.repo must be null for free entries`);
@@ -336,9 +344,11 @@ export function validateApp(app) {
       if (!isStr(a.desc)) bad(`${where}.desc is required`);
       if (!ALT_SELF_HOST.includes(a.selfHost)) bad(`${where}.selfHost must be ${ALT_SELF_HOST.join(' | ')}`);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(a.checkedOn ?? '')) bad(`${where}.checkedOn must be "YYYY-MM-DD"`);
+      if (a.partialFit !== undefined && a.partialFit !== true) bad(`${where}.partialFit must be true or left off`);
       // Optional verified fact block (license/runtime/install/data facts).
       // null inside it is data ("verified none"/"does not apply"), not "unknown":
-      // anything unverifiable stays null and claims no source.
+      // anything unverifiable stays null and claims no source. A block that only
+      // has the license says nothing about the rest: see isLicenseOnly.
       if (a.facts !== undefined) {
         const f = a.facts;
         const fw = `${where}.facts`;
@@ -346,9 +356,21 @@ export function validateApp(app) {
         if (!f || typeof f !== 'object' || Array.isArray(f)) bad(`${fw} must be an object`);
         else {
           if (!strOrNull(f.license)) bad(`${fw}.license must be a string (SPDX id or "proprietary-free") or null`);
-          if (!FACT_RUNS.includes(f.runs)) bad(`${fw}.runs must be ${FACT_RUNS.join(' | ')}`);
-          for (const k of ['install', 'engines', 'dataFormat', 'gapVsPaid', 'setupBlocker']) {
-            if (!strOrNull(f[k])) bad(`${fw}.${k} must be a string or null`);
+          if (a.type === 'open-source' && isStr(f.license) && LIMITED_LICENSE.test(f.license)) {
+            bad(`${fw}.license limits use, so type must be free, not open-source`);
+          }
+          if (a.type === 'free' && isStr(f.license) && OPEN_LICENSE.test(f.license) && !LIMITED_LICENSE.test(f.license)) {
+            bad(`${fw}.license is open, so type must be open-source; a hosted plan is proprietary-free`);
+          }
+          if (isLicenseOnly(f)) {
+            const extra = Object.keys(f).filter((k) => !['license', 'sources', 'checkedOn'].includes(k));
+            if (!isStr(f.license)) bad(`${fw} without runs needs a license`);
+            if (extra.length) bad(`${fw} with ${extra.join(', ')} needs runs too`);
+          } else {
+            if (!FACT_RUNS.includes(f.runs)) bad(`${fw}.runs must be ${FACT_RUNS.join(' | ')}`);
+            for (const k of ['install', 'engines', 'dataFormat', 'gapVsPaid', 'setupBlocker']) {
+              if (!strOrNull(f[k])) bad(`${fw}.${k} must be a string or null`);
+            }
           }
           // The vendor's own hosting: what it costs, and the limits of the
           // free plan. `ownFreePlan` marks the free plan of a paid product.
@@ -361,6 +383,9 @@ export function validateApp(app) {
             bad(`${fw}.sources must be a non-empty array of URLs`);
           }
           if (!/^\d{4}-\d{2}-\d{2}$/.test(f.checkedOn ?? '')) bad(`${fw}.checkedOn must be "YYYY-MM-DD"`);
+          if (f.licenseCheckedOn !== undefined && !(/^\d{4}-\d{2}-\d{2}$/.test(f.licenseCheckedOn) && f.licenseCheckedOn > (f.checkedOn ?? ''))) {
+            bad(`${fw}.licenseCheckedOn must be "YYYY-MM-DD" and later than checkedOn; leave it out otherwise`);
+          }
         }
       }
       if (a.url && urls.has(a.url)) bad(`${where}.url duplicates another entry`);
