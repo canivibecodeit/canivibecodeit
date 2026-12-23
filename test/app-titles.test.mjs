@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ALTERNATIVES_PAGE_MIN, allApps, getApp, sortedAlternatives } from '../src/lib/apps.js';
-import { TITLE_MAX, noVerdictDescription, noVerdictTitle } from '../src/lib/app-titles.js';
+import { DESCRIPTION_MAX, TITLE_MAX, fitting, noVerdictDescription, noVerdictTitle } from '../src/lib/app-titles.js';
 
 const noApps = allApps().filter((a) => a.verdict === 'no');
 
@@ -39,6 +39,11 @@ test('NOT REALLY descriptions: price, moat tags, free alternatives count', () =>
     noVerdictDescription(moz, { priceLine: 'costs $49/mo ($588/yr)', altCount: 4, shortName: 'Moz Pro' }),
     'NOT REALLY: Moz Pro costs $49/mo ($588/yr). Why it survives vibecoding: proprietary data. 4 free alternatives to Moz Pro.'
   );
+  // past 160 characters the name is not said twice, then the end gets shorter; never the price
+  const long = noVerdictDescription(moz, { priceLine: `costs $49/mo, or $468 billed yearly${' x'.repeat(16)}`, altCount: 4, shortName: 'Moz Pro' });
+  assert.match(long, /vibecoding: proprietary data\. 4 free alternatives\.$/);
+  const longer = noVerdictDescription(moz, { priceLine: `costs $49/mo, or $468 billed yearly${' x'.repeat(40)}`, altCount: 4, shortName: 'Moz Pro' });
+  assert.match(longer, /costs \$49\/mo, or \$468 billed yearly(?: x){40}\. Why it survives: proprietary data\.$/);
   assert.equal(
     noVerdictDescription({ ...moz, moatTags: ['brand-trust', 'integrations', 'switching-costs'] }, { priceLine: 'has usage-based pricing', altCount: 1 }),
     'NOT REALLY: Moz Pro has usage-based pricing. Why it survives vibecoding: brand & trust, integrations and switching costs. 1 free alternative to Moz Pro.'
@@ -52,6 +57,13 @@ test('NOT REALLY descriptions: price, moat tags, free alternatives count', () =>
     assert.doesNotMatch(d, /one AI prompt|recheck/i);
     assert.ok(d.length <= 220, `${app.slug}: ${d.length}`);
   }
+});
+
+test('fitting: the first wording that is short enough, else the shortest', () => {
+  const [a, b, c] = [200, 180, 170].map((n) => 'x'.repeat(n));
+  assert.equal(fitting(['y', 'z']), 'y');
+  assert.equal(fitting([a, 'y'.repeat(DESCRIPTION_MAX), 'z']), 'y'.repeat(DESCRIPTION_MAX));
+  assert.equal(fitting([a, b, c]), c);
 });
 
 test('pricing-led pages keep their title and share title', () => {

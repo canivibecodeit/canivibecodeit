@@ -1,5 +1,6 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
+import { fitting } from './app-titles.js';
 import { formatLicense, hasLivePrice, isOnSale, isOpenSource, pickLicense, priceLabel, priceRemark } from './apps.js';
 import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from './legacy-heads.js';
 import { listNames, monthlyText, needsPriceClause, priceClause, priceSubject, priceText } from './plan-facts.js';
@@ -56,7 +57,7 @@ export function sameProduct(paidApp, freePick, apps) {
    competitorSlugs in their order when it has them, otherwise its
    relatedSlugs in the same category. Nothing else fills the list; fewer
    picks (or none) is fine. Apps without a fixed monthly price are shown
-   (the page prints "varies"); discontinued apps, the app itself,
+   (the page says how they are sold); discontinued apps, the app itself,
    duplicates and products already among the free picks are skipped. */
 export function paidAlternatives(app, apps) {
   const bySlug = new Map(apps.map((a) => [a.slug, a]));
@@ -141,10 +142,17 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
     app.priceMonthly == null
       ? ''
       : app.paidExtra
-        ? ` ${name} itself is free; ${app.paidExtra} costs ${priceLabel(app)}.`
+        ? ` ${name} itself is free; ${app.paidExtra} costs ${priceLabel(app, { grouped: true })}.`
         : needsPriceClause(app)
           ? ` ${itself(app, name)}${priceClause(app)}.`
-          : ` ${itself(app, name)} ${hasLivePrice(app) ? `costs ${monthlyText(app)}` : priceLabel(app)}${priceRemark(app)}.`;
+          : ` ${itself(app, name)} ${hasLivePrice(app) ? `costs ${monthlyText(app)}` : priceLabel(app, { grouped: true })}${priceRemark(app)}.`;
+  // A price with more to it than "$15/mo" (its unit, a condition) takes the room
+  // of the words before it when the text gets too long.
+  const wordings = (texts) => (price !== '' && (needsPriceClause(app) || !/\/mo\b/.test(price)) ? fitting(texts) : texts[0]);
+  const withPaid = (picks) =>
+    wordings([' from the directory, each with its pricing and our verdict', ', each with its pricing and our verdict', ', with prices and verdicts'].map(
+      (what) => `${total} ${name} alternatives: ${picks} and ${count(paid, 'paid tool', 'paid tools')}${what}.${price}`,
+    ));
   if (!headSaysOpenSource(app)) {
     const picks = count(free, 'free pick', 'free picks');
     return {
@@ -152,7 +160,7 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
       h1: `${name} alternatives: ${paid > 0 ? `${free} free, ${paid} paid` : picks}`,
       description:
         paid > 0
-          ? `${total} ${name} alternatives: ${picks} and ${count(paid, 'paid tool', 'paid tools')} from the directory, each with its pricing and our verdict.${price}`
+          ? withPaid(picks)
           : `${total} ${name} alternatives: ${picks}, each checked by hand.${price}`,
     };
   }
@@ -163,8 +171,8 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
     h1: paid > 0 ? `${name} alternatives: ${free} free & open-source, ${paid} paid` : `${name} alternatives: ${count(free, 'free & open-source pick', 'free & open-source picks')}`,
     description:
       paid > 0
-        ? `${total} ${name} alternatives: ${freePicks} and ${count(paid, 'paid tool', 'paid tools')} from the directory, each with its pricing and our verdict.${price}`
-        : `${total} ${name} alternatives: ${freePicks}, with licence, stars and last activity checked.${price}`,
+        ? withPaid(freePicks)
+        : wordings(['with licence, stars and last activity checked', 'licence and last activity checked'].map((what) => `${total} ${name} alternatives: ${freePicks}, ${what}.${price}`)),
   };
 }
 

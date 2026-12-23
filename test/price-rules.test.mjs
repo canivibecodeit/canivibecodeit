@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { altHead, altIntro, altSearchName } from '../src/lib/alt-page.js';
-import { allApps, getApp, isOnSale } from '../src/lib/apps.js';
-import { cheapestPlan, costAnswer, freeAnswer, needsPriceClause, noFixedPriceClause, priceClause, priceText, soldOnce, yearlyText } from '../src/lib/plan-facts.js';
+import { allApps, getApp, hasLivePrice, isGone, isOnSale, isRepurposed } from '../src/lib/apps.js';
+import { cheapestPlan, costAnswer, freeAnswer, isConverted, listPrice, listSpend, monthlyText, needsPriceClause, noFixedPriceClause, priceClause, priceText, reportedBy, soldOnce, wholeUsd, yearlyText } from '../src/lib/plan-facts.js';
 import { saidMinimum, validateApp } from '../src/lib/validate-app.js';
 
 const cost = (slug) => costAnswer(getApp(slug));
@@ -14,7 +14,7 @@ const live = allApps().filter((a) => !a.discontinued && !a.productChangedOn);
 const texts = (app) => [costAnswer(app), freeAnswer(app) ?? '', priceClause(app)];
 
 test('a converted price says "about" and names the currency the vendor bills in', () => {
-  assert.match(cost('n8n-cloud'), /^n8n Cloud costs about \$25\.66 a month.*billed in euros/);
+  assert.match(cost('n8n-cloud'), /^n8n Cloud costs about \$26 a month.*billed in euros/);
   for (const slug of ['mullvad', 'postfast', 'superscribe', 'limesurvey-cloud']) {
     assert.match(cost(slug), /about \$.*billed in euros/, slug);
     assert.match(clause(slug), /about \$/, slug);
@@ -37,7 +37,7 @@ test('a middle plan is named as such, and never contradicts the start price', ()
     const low = cheapestPlan(app);
     if (soldOnce(app) || !(low?.monthly > 0) || /bills by usage/.test(costAnswer(app))) continue;
     const first = Number(costAnswer(app).match(/\$([\d,.]*\d)/)[1].replace(/,/g, ''));
-    assert.ok(first <= low.monthly + 0.011, `${app.slug}: ${costAnswer(app)}`);
+    assert.ok(first <= (isConverted(app) ? wholeUsd(low.monthly) : low.monthly) + 0.011, `${app.slug}: ${costAnswer(app)}`);
   }
 });
 
@@ -123,7 +123,9 @@ test('a limit the vendor does not state is left out of the free plan', () => {
 
 test('no page falls back to "usage-based" for a price it does not know', () => {
   assert.doesNotMatch(readFileSync('src/pages/alternative/[slug].astro', 'utf8'), /'usage-based'/);
-  assert.equal(noFixedPriceClause(getApp('sage-accounting')), 'has no US dollar price');
+  assert.equal(noFixedPriceClause({ pricing: { currency: 'GBP' } }), 'has no US dollar price');
+  assert.equal(noFixedPriceClause(getApp('make')), 'has no confirmed price on this page');
+  assert.equal(noFixedPriceClause(getApp('personio')), 'has no fixed price on this page');
   for (const app of live.filter((a) => a.priceMonthly == null)) {
     const says = /usage/.test(noFixedPriceClause(app));
     const billed = app.pricing?.unit === 'usage' || app.pricing?.tiers?.some((t) => t.kind === 'usage' || /pay[- ]?as/i.test(t.name));
@@ -290,4 +292,109 @@ test('a price that exists only with yearly billing says so, with the yearly amou
   assert.equal(priceText(app(24, { monthly: 24, annualPerMonth: 20 })), '$24/mo');
   // The meta description keeps its words.
   assert.equal(priceClause(app(8.25)), ' costs $8.25 a month billed yearly');
+});
+
+test('lists print the price text of the app page, never "varies"', () => {
+  for (const a of allApps()) {
+    const text = priceText(a);
+    assert.equal(listPrice(a), text === 'not confirmed' ? 'price not confirmed' : text, a.slug);
+    for (const t of [listPrice(a), listPrice(a, { short: true })]) assert.doesNotMatch(t, /varies|undefined|null|NaN|no fixed price/, a.slug);
+    if (a.priceMonthly == null) assert.equal(listPrice(a, { short: true }), listPrice(a), a.slug);
+  }
+  assert.equal(listPrice(getApp('bettertouchtool')), 'from $15 once');
+  assert.equal(listPrice(getApp('greenhouse')), 'price on request');
+  assert.equal(listPrice(getApp('customer-io')), 'charged by use');
+  for (const file of ['src/pages/[slug].astro', 'src/pages/alternative/[slug].astro', 'src/pages/account.astro', 'src/pages/post-a-build.astro', 'src/pages/builds/[user]/[slug].astro']) {
+    assert.match(readFileSync(file, 'utf8'), /listPrice\((?:app|r|a)\b/, file);
+  }
+});
+
+test('what a buyer has to know stands next to the price', () => {
+  assert.match(freeAnswer(getApp('litmaps')), /With an academic email it costs \$12\.50 a month/);
+  assert.match(freeAnswer(getApp('connecteam')), /for the first 30 users, then \$1 a user/);
+  assert.match(freeAnswer(getApp('genially')), /Paid plans start at about \$11 .*about \$6\.41 a month billed yearly \(Pro, price in Europe/);
+  assert.match(freeAnswer(getApp('formstack-forms')), /Paid plans start at \$99 a month.*\(Forms\)/);
+  assert.match(freeAnswer(getApp('tweet-hunter')), /the Entry plan at \$49 a month \(without AI writing\)/);
+  // only the plan that is a conversion says so
+  const mixed = structuredClone(getApp('pdf-expert'));
+  mixed.pricing.tiers[0].convertedFrom = 'EUR';
+  assert.match(costAnswer(mixed), /\(Essential, billed in euros\); Pro costs \$6\.67 a month, billed yearly at \$79\.99 \(checked /);
+  assert.match(costAnswer(getApp('macwhisper')), /^MacWhisper costs about \$74 once \(MacWhisper Pro direct, billed in euros, checked 2026-12-23\)/);
+});
+
+test('converted prices from $10 up are whole dollars after "about", the same on app pages, lists and guides', () => {
+  const jamie = getApp('jamie');
+  assert.match(costAnswer(jamie), /about \$27 a month, or about \$22 a month billed yearly/);
+  assert.equal(priceText(jamie), 'about $27/mo');
+  assert.equal(listPrice(jamie, { short: true }), 'about $27/mo');
+  assert.equal(monthlyText(jamie, { year: true }), 'about $27/mo, or about $22/mo billed yearly');
+  for (const a of allApps().filter((x) => !isGone(x) && !isRepurposed(x))) {
+    const said = [costAnswer(a), freeAnswer(a), priceText(a), priceClause(a), listPrice(a, { short: true }), hasLivePrice(a) ? monthlyText(a, { year: true }) : '', a.pricing?.convertedFrom ? (a.pricing.tiers ?? []).map((t) => t.limits).join(' ') : ''].join(' ');
+    assert.doesNotMatch(said, /about \$[\d,]*\d\d\.\d/, a.slug);
+    // Rounding may not make two different prices of one plan look the same.
+    for (const t of a.pricing?.tiers ?? []) {
+      if (!(t.convertedFrom ?? a.pricing.convertedFrom) || !(t.monthly > 0) || !(t.annualPerMonth > 0) || t.monthly === t.annualPerMonth) continue;
+      assert.notEqual(wholeUsd(t.monthly), wholeUsd(t.annualPerMonth), `${a.slug} ${t.name}`);
+    }
+  }
+});
+
+test('a longer price takes the room of the words before it on alternatives pages, never the other way round', () => {
+  const head = (slug) => altHead(getApp(slug), { name: 'Thing', seoName: 'Thing', free: 4, paid: 8, checked: null }).description;
+  assert.equal(head('airtable'), '12 Thing alternatives: 4 free and open-source picks and 8 paid tools, each with its pricing and our verdict. Airtable itself costs $24 per collaborator a month.'.replace('Airtable itself', 'Thing itself'));
+  assert.match(head('headspace'), /from the directory, each with its pricing and our verdict\. Thing itself costs \$12\.99\/mo\.$/);
+  assert.match(head('surveymonkey'), /8 paid tools, with prices and verdicts\. Thing itself costs \$149 a month \(the \$25\/mo yearly rate only in the US, UK and Australia\)\.$/);
+});
+
+test('a list sorts by the price its rows show', () => {
+  for (const a of allApps()) {
+    const text = listPrice(a, { short: true });
+    const spend = listSpend(a);
+    const shown = isGone(a) || isRepurposed(a) ? null : text.match(/^(?:from )?(?:about )?\$([\d,.]*\d)\/mo/)?.[1];
+    assert.equal(spend == null, shown == null, `${a.slug}: ${text}`);
+    if (shown) assert.ok(Math.abs(Number(shown.replace(/,/g, '')) - spend.amount) <= (/about /.test(text) ? 0.5 : 0.001), `${a.slug}: ${text}`);
+  }
+  assert.deepEqual(listSpend(getApp('auphonic')), { amount: 13, perSeat: false });
+  assert.deepEqual(listSpend(getApp('hiver')), { amount: 35, perSeat: true });
+  assert.equal(listSpend(getApp('bettertouchtool')), null);
+  assert.equal(listPrice(getApp('uservoice'), { short: true }), '$1,200/mo');
+});
+
+test('no plan table has two rows with the same name', () => {
+  for (const app of allApps()) {
+    const names = (app.pricing?.tiers ?? []).map((t) => t.name.trim().toLowerCase());
+    assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], app.slug);
+  }
+});
+
+test('a yearly amount in a condition is not repeated next to the yearly price', () => {
+  assert.match(cost('surveymonkey'), /costs \$149 a month \(Standard, yearly price only in the US, UK and Australia, checked [\d-]+\), or \$25 a month billed yearly/);
+  assert.match(clause('surveymonkey'), /\$149 a month \(the \$25\/mo yearly rate only in the US, UK and Australia\)/);
+  assert.equal((freeAnswer(getApp('surveymonkey')).match(/\$25\b/g) ?? []).length, 1);
+});
+
+test('a price list in euros with bills in the local currency is "listed in euros"', () => {
+  assert.match(cost('llm-pulse'), /listed in euros/);
+  assert.doesNotMatch(cost('llm-pulse') + freeAnswer(getApp('llm-pulse')), /billed in/);
+  const bad = structuredClone(getApp('llm-pulse'));
+  delete bad.pricing.convertedFrom;
+  assert.ok(validateApp(bad, 'llm-pulse').some((e) => /chargedLocally/.test(e)));
+});
+
+test('a price per member is multiplied by the team size', () => {
+  for (const slug of ['littlebird', 'meshy', 'letterboxd']) assert.equal(listSpend(getApp(slug)).perSeat, true, slug);
+});
+
+test('a price from somebody else\'s page says whose and links it', () => {
+  const reported = allApps().filter((a) => reportedBy(a));
+  assert.ok(reported.length >= 5);
+  for (const app of reported) {
+    const p = app.pricing;
+    const month = new Date(`${p.checkedOn}T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    assert.ok(p.priceNote.endsWith(` in ${month}.`), app.slug);
+    assert.ok(!new URL(p.source).hostname.endsWith(app.domain), app.slug);
+    assert.ok(costAnswer(app).includes(p.priceNote), app.slug);
+  }
+  assert.equal(reportedBy(getApp('sejda-web')), null);
+  assert.match(readFileSync('src/pages/[slug].astro', 'utf8'), /\{reportedBy\(app\)\}\{' '\}<a href=\{app\.pricing\.source\}/);
 });

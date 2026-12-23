@@ -2,6 +2,7 @@
    pages"). Unknown keys are refused, so research notes and vendor quotes never
    end up in a public file. */
 import { changedTables, daysSince, isAnswer, isLive, teamCost, teamMoney, WARN_TABLE_DAYS } from './compare.js';
+import { wholeUsd } from './plan-facts.js';
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.trim() === v && v.length > 0;
@@ -13,7 +14,7 @@ const CHECKER_WORDS = /could not be read|not readable|pages? read\b|read today|r
 // A page that does not mention something has not said "no".
 const NOT_LISTED = /\b(?:no|not) [\w -]{0,30}\b(?:listed|stated|shown|printed|given|named)\b/i;
 
-const TOP = ['a', 'b', 'names', 'reviewedOn', 'reviewedTables', 'liveSince', 'removedOn', 'about', 'description', 'team', 'example', 'questions', 'chooseA', 'chooseB', 'limits', 'moving', 'rebuild', 'picksFrom'];
+const TOP = ['a', 'b', 'names', 'reviewedOn', 'reviewedTables', 'liveSince', 'removedOn', 'about', 'description', 'team', 'example', 'priceScope', 'questions', 'chooseA', 'chooseB', 'limits', 'moving', 'rebuild', 'picksFrom'];
 
 // The sentences written per pair, with the length each may have.
 const WRITTEN = { about: [80, 340], description: [80, 165], rebuild: [60, 260] };
@@ -104,6 +105,11 @@ export function validatePair(pair, { file, slugs }) {
       }
     }
   }
+  if (pair.priceScope !== undefined) {
+    const x = pair.priceScope;
+    answer(x, 'priceScope');
+    if (!isStr(x?.value) || !x.value.endsWith('.') || x.value.length > 200 || JUDGES.test(x.value)) bad('priceScope.value must be at most 200 characters, end with a full stop and name no winner');
+  }
 
   if (!Array.isArray(pair.questions) || !pair.questions.length) return [...problems, 'questions must be a non-empty array'];
   pair.questions.forEach((q, i) => {
@@ -175,7 +181,7 @@ const NOT_A_PLAN = /^(?:Start|Team|Teams|Standard|Grow|Personal|Early|Medium|Cor
 const PRICE = /([$€£])(\d[\d,]*(?:\.\d+)?)/g;
 
 // Our conversion behind a vendor's own price: "€139 (about $149)".
-const CONVERTED = /[€£](\d[\d,]*(?:\.\d+)?) \(about \$(\d[\d,]*)\)/g;
+const CONVERTED = /[€£](\d[\d,]*(?:\.\d+)?) \(about \$(\d[\d,]*(?:\.\d+)?)\)/g;
 // A price that has no dollar amount to compare it with.
 const unlike = (text) => {
   const left = text.replace(CONVERTED, '');
@@ -214,9 +220,9 @@ export function checkAgainstTables(pair, pricing) {
   }
   const look = (said, sides, where, allowed = []) => {
     const tiers = sides.flatMap((s) => tables[s]);
-    // A conversion is the one of the plan table, in whole dollars.
+    // A conversion is the one of the plan table, rounded as everywhere (usdText).
     const text = said.replace(CONVERTED, (all, own, usd) => {
-      const right = tiers.some((t) => ['monthly', 'annualPerMonth'].some((k) => t.vendorPrice?.[k] === toNumber(own) && Math.round(t[k]) === toNumber(usd)));
+      const right = tiers.some((t) => ['monthly', 'annualPerMonth'].some((k) => t.vendorPrice?.[k] === toNumber(own) && Math.abs(wholeUsd(t[k]) - toNumber(usd)) < 0.006));
       if (!right) problems.push(`${where} converts "${all}", which is not the rate of the plan table`);
       return all.replace(/ \(about .*$/, '');
     });
@@ -240,6 +246,7 @@ export function checkAgainstTables(pair, pricing) {
   for (const s of ['a', 'b']) pair.limits[s].forEach((x, i) => look(x.value, [s], `limits.${s}[${i}]`, x.outsideTable));
   for (const k of ['aToB', 'bToA']) if (isAnswer(pair.moving[k])) look(pair.moving[k].value, ['a', 'b'], `moving.${k}`, pair.moving[k].outsideTable);
   for (const k of ['about', 'description', 'rebuild']) if (pair[k]) look(pair[k], ['a', 'b'], k);
+  if (isAnswer(pair.priceScope)) look(pair.priceScope.value, ['a', 'b'], 'priceScope', pair.priceScope.outsideTable);
   // The line for five people has to come out, and a sum in the example has to be right.
   const app = { a: { pricing: pricing.a }, b: { pricing: pricing.b } };
   (pair.team ?? []).forEach((t, i) => {

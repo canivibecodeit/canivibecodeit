@@ -9,7 +9,7 @@ import path from 'node:path';
 import { altSearchName } from './alt-page.js';
 import { formatUsd, getApp, isClosedToNew, isGone, isRepurposed, productSlug, sortedAlternatives } from './apps.js';
 import { newestDay } from './freshness.js';
-import { conditions as priceConditions, planPriceWord, priceInWords, yearlySteps, yearTotal } from './plan-facts.js';
+import { conditions as priceConditions, planPriceWord, priceInWords, rowConverted, usdText, yearlySteps, yearTotal } from './plan-facts.js';
 
 const DATA_DIR = process.env.COMPARE_DIR || path.resolve('data/compare');
 
@@ -143,11 +143,12 @@ export function pairHead(pair) {
 export const conditions = (pair, side) => (side === 'a' ? pair.chooseA : pair.chooseB).map((c) => c.condition);
 
 /* The answer as the page prints it, in one piece, for the FAQPage data: what
-   each app is for, what a team pays, the example, the reasons. */
+   each app is for, what a team pays, the example, which product the prices are
+   for, the reasons. */
 export function pickAnswer(pair) {
   const names = pairNames(pair);
   const reasons = ['a', 'b'].map((s) => `Pick ${names[s]} if: ${conditions(pair, s).join('; ')}.`);
-  return [pair.about, ...teamLines(pair), seatStepLine(pair), pair.example?.text, ...reasons].filter(Boolean).join(' ');
+  return [pair.about, ...teamLines(pair), seatStepLine(pair), pair.example?.text, pair.priceScope?.value, ...reasons].filter(Boolean).join(' ');
 }
 
 /* ---------- sources, moving, rebuilding ---------- */
@@ -194,7 +195,7 @@ export function ownCurrency(app) {
 /* One cell of the plan table, in words a visitor understands. `field` is
    'monthly' or 'annualPerMonth'. */
 export function planPrice(app, t, field) {
-  if (t.once > 0) return field === 'monthly' ? `$${formatUsd(t.once, { grouped: true })} once` : 'one payment';
+  if (t.once > 0) return field === 'monthly' ? `${usdText(t.once, rowConverted(app, t))} once` : 'one payment';
   if (t.kind === 'usage') return 'billed by use';
   if (t[field] === 0 || (t.monthly === 0 && t[field] == null)) return 'free';
   if (t.monthly == null && t.annualPerMonth == null) return planPriceWord(t);
@@ -257,7 +258,7 @@ export const teamMoney = (cost, n) => `${cost.sign}${formatUsd(n, { grouped: tru
    the plan table: "€24 (about $26)". */
 const inDollars = (app, n) => {
   const t = app.pricing.tiers.find((x) => x.monthly > 0 && x.vendorPrice?.monthly > 0);
-  return t ? ` (about $${formatUsd(Math.round((n * t.monthly) / t.vendorPrice.monthly), { grouped: true })})` : '';
+  return t ? ` (${usdText((n * t.monthly) / t.vendorPrice.monthly, true)})` : '';
 };
 
 /* The lines under the opening: "For five people, Asana Starter costs $67.45 a
@@ -376,6 +377,7 @@ const answerDays = (pair) =>
     ...pair.limits.b,
     pair.moving.aToB,
     pair.moving.bToA,
+    pair.priceScope,
   ].filter(Boolean).map((x) => x.checkedOn);
 
 export const answersLastChecked = (pair, now) => newestDay(answerDays(pair), now);
