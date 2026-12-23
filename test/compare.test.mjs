@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, getApp } from '../src/lib/apps.js';
 import {
-  allPairs, changedTables, comparisonLinks, conditions, confirmed, differences, findPair, freePicks, freePicksTitle, isAnswer, isLive, livePairs,
+  allPairs, answersLastChecked, changedTables, comparisonLinks, conditions, confirmed, differences, findPair, freePicks, freePicksTitle, isAnswer, isLive, livePairs,
   movingLines, oldTableDay, pairHead, pairLabel, pairLastChecked, pairNames, pairPath, pairSlug, pickAnswer, planConditions, planPrice, priceCells, rebuildLinks, seatStepLine, sourceLinks, tablePrint, teamCost, teamLines, wasRemoved,
 } from '../src/lib/compare.js';
 import { validateApp } from '../src/lib/validate-app.js';
@@ -93,6 +93,8 @@ test('validator: the made-up pair passes, planted mistakes do not', () => {
     'a description too long for a result': { description: `${make().description} ${make().description}` },
     'an example on no row': { example: { text: 'Six people pay $30.', questions: [99] } },
     'a sum the example does not name': { example: { text: 'Six people pay $30.', questions: [1], sums: [{ text: '$36', side: 'a', plan: 'Pro', people: 6 }] } },
+    'a price scope without a source': { priceScope: { value: 'The prices are for Tool Classic.', checkedOn: '2026-12-20' } },
+    'a price scope that is no sentence': { priceScope: ans('Tool Classic') },
     'the same page twice': { questions: q({ a: { ...ans('x'), alsoAt: 'https://example.com/help' } }) },
     'our search in place of an answer': { moving: { aToB: ans('No importer found'), bToA: null } },
   };
@@ -386,6 +388,17 @@ test('a conversion has to be the one of the plan table', () => {
   assert.deepEqual(picked('one person pays yearly: \u20ac69 (about $74) a month'), []);
   assert.match(picked('one person pays yearly: \u20ac69 a month').join(), /different currencies/);
   assert.match(picked('one person pays $5 a month').join(), /different currencies/);
+});
+
+test('the opening says which product the prices are for', () => {
+  const pricing = { tiers: TIERS };
+  const scope = { ...ans('The prices are for Tool Classic. Tool AI costs $100 a month.'), checkedOn: '2026-12-22' };
+  const pair = make({ priceScope: { ...scope, outsideTable: ['$100'] } });
+  assert.deepEqual(check(pair), []);
+  assert.deepEqual(checkAgainstTables(pair, { a: pricing, b: pricing }), []);
+  assert.match(checkAgainstTables(make({ priceScope: scope }), { a: pricing, b: pricing }).join(), /priceScope names \$100/);
+  assert.match(pickAnswer(pair), /The prices are for Tool Classic\. Tool AI costs \$100 a month\. Pick /);
+  assert.equal(answersLastChecked(pair, new Date('2026-12-31')), '2026-12-22');
 });
 
 test('a sum in the example has to come out of the plan table', () => {
