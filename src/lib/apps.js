@@ -355,12 +355,12 @@ export const hasLivePrice = (app) => !isGone(app) && !isRepurposed(app) && app.p
 
 // An app's price as text, the one way pages print it: "$24/mo", in the past
 // tense when the product is gone or no longer what the vendor sells ("was
-// $24/mo", or "gone" when it is gone and never had a fixed price). `none` is
+// $24/mo", or "gone" and "no longer sold" when there is no last price). `none` is
 // the text for a live app without a fixed price.
 export function priceLabel(app, { grouped = false, none = 'varies' } = {}) {
   const price = app.priceMonthly != null ? `$${formatUsd(app.priceMonthly, { grouped })}/mo` : null;
   if (isGone(app)) return price ? `was ${price}` : 'gone';
-  if (isRepurposed(app) && price) return `was ${price}`;
+  if (isRepurposed(app)) return price ? `was ${price}` : 'no longer sold';
   return price ?? none;
 }
 
