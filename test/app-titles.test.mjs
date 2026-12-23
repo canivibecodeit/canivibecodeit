@@ -39,6 +39,9 @@ test('NOT REALLY descriptions: price, moat tags, free alternatives count', () =>
     noVerdictDescription(moz, { priceLine: 'costs $49/mo ($588/yr)', altCount: 4, shortName: 'Moz Pro' }),
     'NOT REALLY: Moz Pro costs $49/mo ($588/yr). Why it survives vibecoding: proprietary data. 4 free alternatives to Moz Pro.'
   );
+  // past 160 characters the name is not said twice
+  const long = noVerdictDescription(moz, { priceLine: `costs $49/mo, or $468 a year billed yearly${' x'.repeat(30)}`, altCount: 4, shortName: 'Moz Pro' });
+  assert.match(long, /proprietary data\. 4 free alternatives\.$/);
   assert.equal(
     noVerdictDescription({ ...moz, moatTags: ['brand-trust', 'integrations', 'switching-costs'] }, { priceLine: 'has usage-based pricing', altCount: 1 }),
     'NOT REALLY: Moz Pro has usage-based pricing. Why it survives vibecoding: brand & trust, integrations and switching costs. 1 free alternative to Moz Pro.'

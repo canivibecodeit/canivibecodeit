@@ -14,6 +14,9 @@ export function moatLabels(app) {
 // which drops the verdict.
 export const TITLE_MAX = 70;
 
+// What search results show of a description.
+export const DESCRIPTION_MAX = 160;
+
 /* The start is the query people type and never changes; the tail is the free
    alternatives count when the app has an alternatives page (pass 0 when it
    has none), else "why it survives". A tail that would take the title past
@@ -30,6 +33,10 @@ export function noVerdictTitle(app, altPageCount) {
 export function noVerdictDescription(app, { priceLine, altCount, shortName = app.name, subject = app.name }) {
   const moat = moatLabels(app);
   const why = moat.length > 0 ? `Why it survives vibecoding: ${listJoin(moat)}.` : "Here's why it survives vibecoding.";
-  const alts = altCount > 0 ? ` ${altCount} free alternative${altCount === 1 ? '' : 's'} to ${shortName}.` : '';
-  return `NOT REALLY: ${subject} ${priceLine}. ${why}${alts}`;
+  const text = `NOT REALLY: ${subject} ${priceLine}. ${why}`;
+  if (!(altCount > 0)) return text;
+  const alts = `${altCount} free alternative${altCount === 1 ? '' : 's'}`;
+  const full = `${text} ${alts} to ${shortName}.`;
+  // The name stands at the start already: a text that is too long leaves it out here.
+  return full.length <= DESCRIPTION_MAX ? full : `${text} ${alts}.`;
 }
