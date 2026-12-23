@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { ALT_PRODUCT_PAGE_MIN, appsWithAlternativesPage, CATEGORIES, getApp, getProduct } from '../src/lib/apps.js';
-import { PATH_REDIRECTS, pathRedirectTarget } from '../src/lib/path-redirects.js';
+import { CLOSING_REDIRECTS, OWN_PLAN_REDIRECTS, PATH_REDIRECTS, pathRedirectTarget } from '../src/lib/path-redirects.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 const u = (p) => new URL(p, 'https://canivibecodeit.com');
@@ -42,8 +42,9 @@ test('Scite has one page: the second one leads to it', () => {
 
 test('a fixed redirect can never hide an app page', () => {
   for (const from of Object.keys(PATH_REDIRECTS)) assert.equal(getApp(from.slice(1)), undefined, from);
-  // one hop: no redirect points at another one
-  for (const to of Object.values(PATH_REDIRECTS)) assert.ok(!(to in PATH_REDIRECTS), to);
+  // one hop: no redirect of any kind points at another one
+  const targets = [...Object.values(PATH_REDIRECTS), ...Object.values(CLOSING_REDIRECTS).map((r) => r.to), ...Object.values(OWN_PLAN_REDIRECTS)];
+  for (const to of targets) for (const list of [PATH_REDIRECTS, CLOSING_REDIRECTS, OWN_PLAN_REDIRECTS]) assert.ok(!Object.hasOwn(list, to), to);
   assert.ok(validateApp({ ...getApp('notion'), slug: 'security' }).some((p) => p.includes('fixed redirect')));
 });
 
