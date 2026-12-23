@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { allApps, getApp, isGone, isRepurposed, licenseKind, sortedAlternatives } from '../src/lib/apps.js';
 import { newestDay } from '../src/lib/freshness.js';
+import { priceText } from '../src/lib/plan-facts.js';
 import {
   FILES, FILE_NAMES, dataFile, dataset, datasetLd, freeTools, hasFreePlan, lastChecked, mainPrice, numbers,
   pageDescription, pageTitle, planPrices, statements, toCsv,
@@ -16,8 +17,8 @@ import { TIER_KINDS, READING_NOTES } from '../src/lib/validate-app.js';
    here: is it meant for readers? Notes, confidence marks, and anything about
    sponsors, votes or visitors never are. */
 const ALLOWED = {
-  apps: ['slug', 'name', 'page', 'website', 'category', 'verdict', 'verdict_reason', 'verified_in_one_shot', 'product_status', 'price_usd_month', 'price_usd_once', 'price_plan', 'price_unit', 'price_billing', 'price_note', 'price_status', 'original_currency', 'original_price_month', 'original_price_once', 'price_checked_on', 'price_source', 'free_plan', 'free_plan_limits', 'free_picks', 'open_source_picks'],
-  plans: ['app', 'app_name', 'plan', 'kind', 'price_usd_month', 'price_usd_month_billed_yearly', 'price_usd_once', 'priced_per', 'price_note', 'limits', 'price_status', 'original_currency', 'original_price_month', 'original_price_month_billed_yearly', 'original_price_once', 'checked_on', 'source'],
+  apps: ['slug', 'name', 'page', 'website', 'category', 'verdict', 'verdict_reason', 'verified_in_one_shot', 'product_status', 'price_usd_month', 'price_usd_once', 'price_plan', 'price_unit', 'price_billing', 'price_terms', 'price_note', 'price_from_article', 'price_status', 'original_currency', 'original_price_month', 'original_price_once', 'price_checked_on', 'price_source', 'free_plan', 'free_plan_limits', 'free_picks', 'open_source_picks'],
+  plans: ['app', 'app_name', 'plan', 'kind', 'price_usd_month', 'price_usd_month_billed_yearly', 'price_usd_once', 'priced_per', 'price_terms', 'price_note', 'price_from_article', 'limits', 'price_status', 'original_currency', 'original_price_month', 'original_price_month_billed_yearly', 'original_price_once', 'checked_on', 'source'],
   picks: ['app', 'app_name', 'pick', 'pick_url', 'type', 'license', 'repository', 'platforms', 'hosting', 'runs', 'what_it_lacks', 'closes_on', 'checked_on'],
 };
 const JSON_HEAD = ['name', 'source', 'license', 'license_url', 'newest_check', 'rows', 'data'];
@@ -137,13 +138,15 @@ test('a converted price carries the vendor’s own amount, or is left out', () =
   const yearly = (convertedFrom, annualPerMonth, limits) => planPrices({ ...at, pricing: { convertedFrom } }, tier({ monthly: null, annualPerMonth, limits })).own;
   assert.deepEqual(yearly('EUR', 7.22, '€81 billed yearly; 1 user'), [null, 6.75]);
   assert.deepEqual(yearly('EUR', 31, '€29 a month, billed yearly; 3 admins'), [null, 29]);
+  assert.deepEqual(yearly('EUR', 21.38, '€20 a month billed yearly in Europe; 25 GB'), [null, 20]);
+  assert.deepEqual(planPrices({ ...at, pricing: { convertedFrom: 'EUR' } }, tier({ monthly: 5.34, annualPerMonth: 5.34, limits: '€5 a month, for any length of time' })).own, [5, 5]);
   assert.deepEqual(yearly('SGD', 57.51, 'S$898 billed yearly, for revenue up to S$30,000 a year'), [null, 74.83]);
   assert.deepEqual(planPrices({ ...at, pricing: { convertedFrom: 'EUR' } }, tier({ limits: '1 user' })), { month: null, yearly: null, currency: null, own: [null, null] });
   assert.equal(planPrices(at, tier({ notes: 'Published in EUR; converted at the ECB rate.' })).month, null);
   assert.equal(planPrices(at, tier({ notes: 'Annual price converted to a monthly equivalent.' })).month, 25.66);
   assert.deepEqual(planPrices({ ...at, pricing: { convertedFrom: 'EUR' } }, tier({ vendorPrice: { monthly: 24 } })).own, [24, null]);
   assert.equal(mainPrice({ slug: 'x', priceMonthly: 11, pricing: { notes: 'Approximate USD equivalent.' } }).price, null);
-  assert.deepEqual(mainPrice({ slug: 'x', priceMonthly: 17.57, pricing: { native: '79,90 RON' } }), { price: 17.57, once: null, plan: null, billing: null, currency: 'RON', own: 79.9, note: null });
+  assert.deepEqual(mainPrice({ slug: 'x', priceMonthly: 17.57, pricing: { native: '79,90 RON' } }), { price: 17.57, once: null, plan: null, billing: null, currency: 'RON', own: 79.9, terms: null });
   assert.equal(mainPrice({ slug: 'x', priceMonthly: 57.51, pricing: { native: '898 SGD per year' } }).own, 74.83);
   // Paid once: the same rule.
   const once = (limits) => FILES.plans.rows([{ slug: 'x', name: 'X', pricing: { convertedFrom: 'EUR', tiers: [tier({ monthly: null, once: 73.76, limits })] } }])[0];
@@ -168,8 +171,33 @@ test('a converted price carries the vendor’s own amount, or is left out', () =
     }
   }
   assert.ok(rates.size > 30);
-  // Weglot's dollar amounts are the vendor's own estimates, in whole dollars.
-  for (const [app, list] of rates) assert.ok(Math.max(...list) / Math.min(...list) < (app === 'weglot' ? 1.04 : 1.01), `${app}: ${list}`);
+  // The dollar amounts of these two are the vendor's own estimates, in whole dollars.
+  const WHOLE = ['weglot', 'llm-pulse'];
+  for (const [app, list] of rates) assert.ok(Math.max(...list) / Math.min(...list) < (WHOLE.includes(app) ? 1.04 : 1.01), `${app}: ${list}`);
+});
+
+test('a price from an article says so, with the article as its source, and is never called the vendor’s', () => {
+  const { apps, plans } = dataset();
+  const from = apps.filter((r) => r.price_from_article);
+  for (const r of from) {
+    assert.match(r.price_note, /^Price as reported by .+ in [A-Z][a-z]+ 20\d\d\.$/, r.slug);
+    assert.ok(!new URL(r.price_source).hostname.endsWith(r.website.replace(/^www\./, '')), `${r.slug}: ${r.price_source}`);
+    assert.ok(r.price_checked_on, r.slug);
+    // The plans of such an app rest on the same page, or the flag would be wrong for them.
+    for (const p of plans.filter((x) => x.app === r.slug)) assert.deepEqual([p.price_from_article, p.price_note, p.source], [true, r.price_note, r.price_source], `${p.app} ${p.plan}`);
+  }
+  const flagged = new Set(from.map((r) => r.slug));
+  for (const p of plans) assert.equal(p.price_from_article, flagged.has(p.app), p.app);
+  // The other notes of the site stand in the apps file only.
+  assert.equal(apps.find((r) => r.slug === 'ticktick').price_note, getApp('ticktick').pricing.priceNote);
+  assert.ok(plans.filter((p) => !p.price_from_article).every((p) => p.price_note === null));
+  assert.equal(numbers().fromArticle, from.length);
+  // No price that the site can confirm: the row is empty and says so.
+  const open = apps.filter((r) => r.price_status === 'not confirmed');
+  assert.equal(numbers().notConfirmed, open.length);
+  for (const r of open) assert.deepEqual([r.price_usd_month, r.price_usd_once, priceText(getApp(r.slug))], [null, null, 'not confirmed'], r.slug);
+  // Nothing on the page or in the head claims that every price was read on the vendor's page.
+  for (const t of [pageDescription(), datasetLd().description, ...Object.values(FILES).flatMap((f) => Object.values(f.columns))]) assert.doesNotMatch(t, /\b(?:each|every|all) (?:row|price)s?\b[^.]*\b(?:checked|vendor)/i, t);
 });
 
 test('the main price says how it is billed, as its plan row does', () => {
@@ -209,11 +237,11 @@ test('a row says what a reader has to know with its price', () => {
     { name: 'Standard', monthly: 9.7, annualPerMonth: null, per: 'user', yearlyTotal: { price: 950, upTo: 10 }, unit: null },
     { name: 'Student', monthly: 5, annualPerMonth: 4, per: 'user', unit: 'device' },
   ] } }]);
-  assert.deepEqual([seats.kind, seats.price_note], ['plan', 'at least 3 seats; promotional price']);
+  assert.deepEqual([seats.kind, seats.price_terms], ['plan', 'at least 3 seats; promotional price']);
   // "$0" on a plan billed by use would read as free.
-  assert.deepEqual([usage.kind, usage.price_usd_month, usage.price_note], ['usage', null, '$1 per credit; billed by use']);
-  assert.deepEqual([steps.priced_per, steps.price_note], ['flat', '$950 a year for 1 to 10 users']);
-  assert.deepEqual([plain.kind, plain.priced_per, plain.price_note], ['restricted', 'device', null]);
+  assert.deepEqual([usage.kind, usage.price_usd_month, usage.price_terms], ['usage', null, '$1 per credit; billed by use']);
+  assert.deepEqual([steps.priced_per, steps.price_terms], ['flat', '$950 a year for 1 to 10 users']);
+  assert.deepEqual([plain.kind, plain.priced_per, plain.price_terms], ['restricted', 'device', null]);
   for (const r of dataset().plans) assert.ok(TIER_KINDS.includes(r.kind), r.app);
 });
 

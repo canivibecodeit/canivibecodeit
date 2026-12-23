@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { allApps, isClosedToNew, isGone, isOpenSource, isRepurposed, pickLicense, productSlug } from './apps.js';
 import { appLastChecked, newestDay } from './freshness.js';
-import { conditions, daysOfPass, freePlan, licences, listNames, rowKind, soldOnce, yearlySteps } from './plan-facts.js';
+import { conditions, daysOfPass, freePlan, licences, listNames, priceText, reportedBy, rowKind, soldOnce, yearlySteps } from './plan-facts.js';
 /* The vendor's own amounts where an entry records them only in an editor's
    note: [monthly, a month when a year is paid], next to the dollar prices they
    belong to. Only amounts the note states go in, or that follow from what it
@@ -73,7 +73,7 @@ const positive = (n) => typeof n === 'number' && n > 0;
 const appCurrency = (p) => p.convertedFrom ?? (p.currency && p.currency !== 'USD' ? p.currency : null);
 
 /* "€24 a month, or €20 billed yearly", "£33 a month, or £330 a year", "€29 a
-   month, billed yearly". The amount before "billed yearly" is a month's or the
+   month, billed yearly", "€20 a month billed yearly". The amount before "billed yearly" is a month's or the
    whole year's ("€81 billed yearly"); `perMonth`, our dollar price, tells which:
    no currency here is worth so little that a month could look like a year. */
 function printedAmounts(limits, currency, perMonth) {
@@ -82,16 +82,16 @@ function printedAmounts(limits, currency, perMonth) {
     const m = sign && new RegExp(`${sign}([\\d.,]*\\d)${tail}\\b`).exec(limits ?? '');
     return m ? amount(m[1]) : null;
   };
-  const billed = find(' a month, billed yearly') ?? find(' billed yearly');
+  const billed = find(' a month,? billed yearly') ?? find(' billed yearly');
   const year = billed == null ? find(' a year') : billed > perMonth * 4 ? billed : null;
-  return [find(' a month(?!, billed yearly)'), year ? cents(year / 12) : billed];
+  return [find(' a month(?!,? billed yearly)'), year ? cents(year / 12) : billed];
 }
 
 const billedByUse = (tier) => tier.kind === 'usage' && tier.monthly === 0 && !tier.annualPerMonth;
 
-/* What a reader has to know with a plan's price, in the site's own words: "at
-   least 3 seats", "promotional price", "$950 a year for 1 to 10 users". */
-function priceNote(app, tier) {
+/* What a plan's price depends on, in the site's own words: "at least 3 seats",
+   "promotional price", "$950 a year for 1 to 10 users". */
+function priceTerms(app, tier) {
   const said = [
     ...conditions(app, tier),
     tier.rate,
@@ -119,6 +119,8 @@ export function planPrices(app, tier) {
   const own = [tier.monthly, tier.annualPerMonth].map((n, i) =>
     positive(n) ? tier.vendorPrice?.[i ? 'annualPerMonth' : 'monthly'] ?? noted?.own[i] ?? printed[i] : null
   );
+  // One price for any length of time ("€5 a month"): the year has the same.
+  if (own[1] == null && tier.annualPerMonth === tier.monthly) own[1] = own[0];
   const keep = (n, i) => (positive(n) && own[i] == null ? null : usd(n));
   const month = keep(tier.monthly, 0);
   const yearly = keep(tier.annualPerMonth, 1);
@@ -139,7 +141,7 @@ function oncePrice(app, tier) {
    (pricing.basis, which can hold an editor's remark and is never printed). */
 export function mainPrice(app) {
   const p = app.pricing ?? {};
-  const none = { price: null, once: null, plan: null, billing: null, currency: null, own: null, note: null };
+  const none = { price: null, once: null, plan: null, billing: null, currency: null, own: null, terms: null };
   const price = usd(app.priceMonthly);
   // A single payment ("30-day pass") is no monthly price. The plan the entry
   // names, else the cheapest license.
@@ -148,8 +150,8 @@ export function mainPrice(app) {
     const row = list.find((t) => t.name === p.plan) ?? (p.once ? null : list[0]);
     const { price: once, currency, own } = row ? oncePrice(app, row) : { price: usd(p.once ?? app.priceMonthly), currency: null, own: null };
     const days = daysOfPass(app);
-    const note = [row && priceNote(app, row), days && `for ${days} days`].filter(Boolean).join('; ') || null;
-    return once == null ? none : { ...none, once, plan: row?.name ?? p.plan ?? null, billing: 'once', currency, own, note };
+    const terms = [row && priceTerms(app, row), days && `for ${days} days`].filter(Boolean).join('; ') || null;
+    return once == null ? none : { ...none, once, plan: row?.name ?? p.plan ?? null, billing: 'once', currency, own, terms };
   }
   if (price == null) return none;
 
@@ -164,14 +166,14 @@ export function mainPrice(app) {
 
   const plan = tier?.name ?? p.plan ?? null;
 
-  const note = tier ? priceNote(app, tier) : null;
+  const terms = tier ? priceTerms(app, tier) : null;
 
   const row = tier && planPrices(app, tier);
   const native = /(\d[\d.,]*)\s*(EUR|GBP|RON|IDR|SGD)\b( (?:a|per) year\b)?/.exec(p.native ?? '');
-  if (native && row?.own[yearly ? 1 : 0] == null) return { ...none, price, plan, billing, currency: native[2], own: cents(amount(native[1]) / (native[3] ? 12 : 1)), note };
+  if (native && row?.own[yearly ? 1 : 0] == null) return { ...none, price, plan, billing, currency: native[2], own: cents(amount(native[1]) / (native[3] ? 12 : 1)), terms };
   if (tier) {
     const kept = yearly ? row.yearly : row.month;
-    return kept == null ? none : { ...none, price, plan, billing, currency: row.currency, own: row.own[yearly ? 1 : 0], note };
+    return kept == null ? none : { ...none, price, plan, billing, currency: row.currency, own: row.own[yearly ? 1 : 0], terms };
   }
   return appCurrency(p) || SAYS_CONVERTED.test(p.notes ?? '') ? none : { ...none, price, plan, billing };
 }
@@ -184,7 +186,8 @@ function billingInWords(basis) {
 }
 
 /* 'last seen': the product is gone, or the name now belongs to another one.
-   'existing customers only': no longer sold to new ones. */
+   'existing customers only': no longer sold to new ones. 'not confirmed': the
+   site says that it has no confirmed price today. */
 const priceStatus = (app) => (isGone(app) || isRepurposed(app) ? 'last seen' : isClosedToNew(app) ? 'existing customers only' : 'for new customers');
 // A plan of a product that is on sale, but that a new customer cannot take.
 const CLOSED_PLAN = /\b(?:not (?:available|sold|generally available) to new\b|existing customers only\b|available only to accounts created before\b|only offered as an upgrade for existing\b|available as an upgrade in eligible accounts\b)/i;
@@ -203,7 +206,7 @@ const freePicks = (app) => (app.alternatives ?? []).filter((a) => !a.ownFreePlan
 const pageUrl = (app) => `https://canivibecodeit.com/${app.slug}`;
 function appRow(app) {
   const p = app.pricing ?? {};
-  const { price, once, plan, billing, currency, own, note } = mainPrice(app);
+  const { price, once, plan, billing, currency, own, terms } = mainPrice(app);
   const free = hasFreePlan(app);
   const picks = freePicks(app);
   return {
@@ -221,8 +224,10 @@ function appRow(app) {
     price_plan: plan,
     price_unit: p.unit ?? null,
     price_billing: billing,
-    price_note: note,
-    price_status: price == null && once == null ? null : priceStatus(app),
+    price_terms: terms,
+    price_note: p.priceNote ?? null,
+    price_from_article: reportedBy(app) != null,
+    price_status: price != null || once != null ? priceStatus(app) : priceText(app) === 'not confirmed' ? 'not confirmed' : null,
     original_currency: currency,
     original_price_month: once == null ? own : null,
     original_price_once: once == null ? null : own,
@@ -248,7 +253,9 @@ function planRow(app, tier) {
     price_usd_month_billed_yearly: yearly,
     price_usd_once: once.price,
     priced_per: 'unit' in tier ? tier.unit ?? 'flat' : tier.per ?? null,
-    price_note: priceNote(app, tier),
+    price_terms: priceTerms(app, tier),
+    price_note: reportedBy(app),
+    price_from_article: reportedBy(app) != null,
     limits: tier.limits ?? null,
     price_status: priceStatus(app) === 'for new customers' && isClosedPlan(tier) ? 'existing customers only' : priceStatus(app),
     original_currency: currency ?? once.currency,
@@ -300,13 +307,15 @@ export const FILES = {
       price_plan: 'the plan that price belongs to',
       price_unit: 'flat, per-seat, usage, one-time or custom',
       price_billing: 'monthly, yearly (shown per month) or once; empty when not recorded',
-      price_note: 'what to know with that price, such as a minimum of seats or an offer; empty when we have recorded nothing',
-      price_status: 'for new customers, existing customers only, or last seen (the product is gone)',
-      original_currency: 'filled when the vendor sells in another currency and the dollar price is a conversion',
+      price_terms: 'what that price depends on, such as a minimum of seats or an offer; empty when we have recorded nothing',
+      price_note: 'the note next to the price on this site; it names the article when the price comes from one',
+      price_from_article: 'true when the price comes from an article by somebody else, because the vendor’s site does not let our tool read it',
+      price_status: 'for new customers, existing customers only, last seen (the product is gone), or not confirmed (we have no price we can stand behind); empty when the vendor gives no fixed price',
+      original_currency: 'filled when the price list is in another currency and the dollar price is a conversion, by us or by the vendor',
       original_price_month: 'the vendor’s own amount in that currency',
       original_price_once: 'the same for a product that is paid once',
-      price_checked_on: 'the day the price was last read',
-      price_source: 'the page it was read on',
+      price_checked_on: 'the day we last read the price; for a price from an article, the date of the article',
+      price_source: 'the page the price comes from: the vendor’s own, its page in an app store, or the article',
       free_plan: 'yes, no or unknown',
       free_plan_limits: 'what the free plan allows',
       free_picks: 'free tools we list for this app; its own free plan is left out',
@@ -320,21 +329,23 @@ export const FILES = {
     columns: {
       app: 'slug of the app',
       app_name: 'the app',
-      plan: 'the plan, as the vendor names it',
+      plan: 'the name of the plan',
       kind: 'plan, add-on, usage (billed by use), term (several months paid at once), volume (a price for larger numbers), or restricted (for some buyers only, or for one part of the product)',
       price_usd_month: 'US dollars a month when not paid by the year; a plan paid every 3 or 6 months is shown per month; empty when not offered or not published',
       price_usd_month_billed_yearly: 'US dollars a month when a year is paid',
       price_usd_once: 'US dollars, paid once',
       priced_per: 'user, workspace, flat, or the unit the vendor names, such as location',
-      price_note: 'what to know with the price, such as a minimum of seats or an offer; empty when we have recorded nothing',
-      limits: 'the limits the vendor prints',
+      price_terms: 'what the price depends on, such as a minimum of seats or an offer; empty when we have recorded nothing',
+      price_note: 'names the article when the prices of the app come from one',
+      price_from_article: 'true when the prices come from an article by somebody else',
+      limits: 'the limits of the plan, as given on the source page',
       price_status: 'for new customers, existing customers only, or last seen (the product is gone)',
-      original_currency: 'filled when the dollar prices are conversions',
+      original_currency: 'filled when the dollar prices are conversions, by us or by the vendor',
       original_price_month: 'the vendor’s own monthly amount',
       original_price_month_billed_yearly: 'the vendor’s own amount a month when a year is paid',
       original_price_once: 'the vendor’s own amount, paid once',
-      checked_on: 'the day the plan table was last read',
-      source: 'the page it was read on',
+      checked_on: 'the day we last read the plans; for plans from an article, the date of the article',
+      source: 'the page the plans come from: the vendor’s own, its page in an app store, or the article',
     },
   },
   picks: {
@@ -462,6 +473,8 @@ function countAll() {
     top: tools.filter((t) => t.apps >= (tools[4]?.apps ?? 0)),
     months: [...new Set(Object.values(months).flatMap((m) => Object.keys(m)))].sort().reverse().map((ym) => ({ ym, prices: months.prices[ym] ?? 0, plans: months.plans[ym] ?? 0, picks: months.picks[ym] ?? 0 })),
     withPlans: new Set(plans.map((r) => r.app)).size,
+    fromArticle: apps.filter((r) => r.price_from_article).length,
+    notConfirmed: count('price_status', 'not confirmed'),
     lastSeen: new Set([...apps, ...plans].filter((r) => r.price_status === 'last seen' && (r.price_usd_month > 0 || r.price_usd_month_billed_yearly > 0)).map((r) => r.slug ?? r.app)).size,
     converted: new Set([...apps, ...plans].filter((r) => r.original_currency).map((r) => r.slug ?? r.app)).size,
   };
@@ -520,7 +533,7 @@ export function statements() {
 
 export const pageTitle = () => `Open data: prices and free alternatives of ${n(numbers().apps)} paid apps`;
 export const pageDescription = () =>
-  `Prices, plans, free alternatives and an AI rebuild verdict for ${n(numbers().apps)} paid apps, as CSV and JSON. MIT license, each row with the date it was checked.`;
+  `Prices, plans, free alternatives and an AI rebuild verdict for ${n(numbers().apps)} paid apps, as CSV and JSON. MIT license, with the source and date of each price.`;
 
 /* schema.org Dataset for the page. */
 export function datasetLd() {
@@ -529,7 +542,7 @@ export function datasetLd() {
     '@context': 'https://schema.org',
     '@type': 'Dataset',
     name: pageTitle(),
-    description: `${n(d.apps)} paid apps with a verdict on whether an AI coding agent can rebuild them, ${n(d.plans)} plans with monthly and yearly prices, and ${n(d.picks)} pairs of a paid app and a free tool. Each row carries the date it was last checked.`,
+    description: `${n(d.apps)} paid apps with a verdict on whether an AI coding agent can rebuild them, ${n(d.plans)} plans with monthly and yearly prices, and ${n(d.picks)} pairs of a paid app and a free tool. Prices come with their source and date.`,
     url: DATA_URL,
     license: 'https://opensource.org/license/mit',
     isAccessibleForFree: true,
