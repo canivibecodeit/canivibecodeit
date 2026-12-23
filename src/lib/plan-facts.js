@@ -110,6 +110,9 @@ const QUOTED_ROW =
   /\b(?:custom (?:\w+ )?(?:quote|pric\w+|contract|terms|plan|annual|business|cost|billing)|quot(?:e|es|ed|ation)|(?:contact|talk to|by|through)[- ](?:sales|vendor)|sales contact|contact \w+ for|price on request|contracted|(?:annual|multi-year) contracts?)\b|(?:^|[;.] )custom\b/i;
 const QUOTED_NAME = /\b(?:enterprise|custom)\b/i;
 
+// "Prime renews at $33/year after year 1" is no price of the plan itself.
+const withoutRenewal = (text) => text.split(/(?<=[.;])\s+/).filter((part) => !/\brenew(?:s|al)\b (?:at |for |is |costs )?[$€£]\d/i.test(part)).join(' ');
+
 /* What a table prints for a plan without a monthly and a yearly price. The
    notes are read here and never printed: they say which of these it is.
    - "$49 once": bought once, and the amount is on file
@@ -117,10 +120,11 @@ const QUOTED_NAME = /\b(?:enterprise|custom)\b/i;
      text ("$0.08/hour", "IDR 25.000 once"), or so far only in a note
    - "one-time": bought once, and only a note has the amount
    - "billed by use", "included" (part of another plan), "custom" (a quote)
-   - "not published": none of these. Never next to an amount, in limits or notes */
+   - "not confirmed": none of these, whether the vendor hides the price or we
+     could not read it. Never next to a price, in limits or notes */
 export function planPriceWord(t) {
   const limits = t.limits ?? '';
-  const notes = t.notes ?? '';
+  const notes = withoutRenewal(t.notes ?? '');
   if (t.once > 0) return `$${formatUsd(t.once)} once`;
   if (OPENS_WITH_AMOUNT.test(limits)) return '—';
   if (t.kind === 'usage') return 'billed by use';
@@ -128,7 +132,7 @@ export function planPriceWord(t) {
   const once = ONE_TIME.test(`${limits}\n${notes}`);
   if (once && AMOUNT.test(notes) && !AMOUNT.test(limits)) return 'one-time';
   if (!(once && AMOUNT.test(limits)) && (QUOTED_NAME.test(t.name) || QUOTED_ROW.test(limits) || QUOTED_ROW.test(notes))) return 'custom';
-  return AMOUNT.test(limits) || AMOUNT.test(notes) || SHOWS_OFFER.test(`${limits} ${notes}`) ? '—' : 'not published';
+  return AMOUNT.test(limits) || AMOUNT.test(notes) || SHOWS_OFFER.test(`${limits} ${notes}`) ? '—' : 'not confirmed';
 }
 
 /* ---------- the unit and the currency of a price ---------- */

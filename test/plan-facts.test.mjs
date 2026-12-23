@@ -167,9 +167,13 @@ test('a plan without a monthly or yearly price: the cell says why', () => {
     ['Family', 'Up to 5 members'], ['Pro', '2 TB; analytics and custom domain.'], ['Ultra', '20,000 credits/month; up to 100 custom domains.'],
     ['Business', '30-day Enterprise trial includes Business features'], ['Pro', 'Unlimited clients, proposals, contracts and invoices'],
     ['One-time 250 hours', '250 processed hours', 'The price could not be read.'], ['Plus'],
-  ]) assert.equal(word(...row), 'not published', row.join(' | '));
+  ]) assert.equal(word(...row), 'not confirmed', row.join(' | '));
   assert.equal(word('Included with Datadog', null, 'No extra cost with any Datadog subscription.'), 'included');
-  // A price we have is never called unpublished.
+  // The price of a renewal is no price of the plan.
+  assert.equal(word('Desktop Only', 'Perpetual licence', 'Prime renews at $33/year after year 1.'), 'not confirmed');
+  assert.equal(word('Premium', 'All features', 'An offer below $24/year is shown, but no standard renewal price.'), '—');
+  assert.equal(word('Basic', 'Perpetual licence', 'One-time purchase: $35; optional renewal is $19/year.'), 'one-time');
+  // A price we have is never called unconfirmed.
   assert.equal(word('Lifetime', null, null, { once: 49.99 }), '$49.99 once');
   assert.equal(word('Bulk', null, null, { once: 6500 }), '$6,500 once');
   assert.equal(word('Lifetime', 'All features', 'One-time purchase: $49.'), 'one-time');
@@ -186,20 +190,20 @@ test('a plan without a monthly or yearly price: the cell says why', () => {
   assert.equal(word('Enterprise', 'Quote; some contracts start at $20,000 a year'), 'custom');
   // So far only a note has it.
   for (const notes of ['IDR 25.000 a week.', 'Upgrades from $12.', '20% of each sale.', '$0.10 per page.', 'Sold at a promotional price; the regular price is not confirmed.']) assert.equal(word('Pro', '15 clips', notes), '—', notes);
-  for (const limits of ['99.95% uptime', '50% more credits than Pro', '3 projects']) assert.equal(word('Pro', limits), 'not published', limits);
+  for (const limits of ['99.95% uptime', '50% more credits than Pro', '3 projects']) assert.equal(word('Pro', limits), 'not confirmed', limits);
   assert.equal(word('Pay as you go', 'Per-second billing', null, { kind: 'usage' }), 'billed by use');
   assert.equal(word('Quarterly', 'All features', '$57 every three months.'), '—');
 });
 
-test('no plan on the site is called unpublished next to an amount, or custom without a reason', () => {
+test('no plan on the site is called unconfirmed next to its price, or custom without a reason', () => {
   const words = new Set();
   for (const a of allApps()) for (const t of a.pricing?.tiers ?? []) {
     if (t.monthly != null || t.annualPerMonth != null) continue;
     const word = planPriceWord(t);
     const said = `${t.limits ?? ''} ${t.notes ?? ''}`;
     words.add(word.replace(/^\$[\d,.]+/, '$'));
-    if (word === 'not published') assert.doesNotMatch(said, /[$€£¥₹]\s?\d|\b(?:IDR|EUR|GBP|USD|INR|RON) ?\d|\d% of\b|promotional price|contact sales|custom (?:quote|price)/i, `${a.slug}, ${t.name}`);
+    if (word === 'not confirmed') assert.doesNotMatch(said.replace(/[^.;]*\brenews at \$\d[^.;]*/g, ''), /[$€£¥₹]\s?\d|\b(?:IDR|EUR|GBP|USD|INR|RON) ?\d|\d% of\b|promotional price|contact sales|custom (?:quote|price)/i, `${a.slug}, ${t.name}`);
     if (word === 'custom') assert.match(`${t.name} ${said}`, /enterprise|custom|quot|contact|contract|request/i, `${a.slug}, ${t.name}`);
   }
-  for (const w of words) assert.ok(['$ once', 'one-time', 'billed by use', 'included', 'custom', '—', 'not published'].includes(w), w);
+  for (const w of words) assert.ok(['$ once', 'one-time', 'billed by use', 'included', 'custom', '—', 'not confirmed'].includes(w), w);
 });
