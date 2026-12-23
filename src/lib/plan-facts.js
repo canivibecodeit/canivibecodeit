@@ -92,6 +92,38 @@ export function cheapestPlan(app) {
 }
 const topPlan = (app) => pricedPlans(app).reduce((top, t) => (top == null || amount(t) > amount(top) ? t : top), null);
 
+/* ---------- the cell of a plan that has no monthly or yearly price ---------- */
+
+const ONE_TIME = /\b(?:(?<!or )one[- ]time|pay once|(?:one|single) (?:non-recurring )?payment|(?<=\d )once)\b/i;
+const AMOUNT = /[$€£]\d|\b(?:USD|EUR|GBP|IDR|INR) ?\d|\b\d+(?:\.\d+)?% (?:of|substack)\b/i;
+const INCLUDED = /^included (?:with|in)\b/i;
+// A price the vendor makes for the customer. "Custom" also describes features
+// ("up to 100 custom domains"), so that word counts only as the plan's name, at
+// the start of a clause, or before what is agreed.
+const QUOTED_ROW =
+  /\b(?:custom (?:\w+ )?(?:quote|pric\w+|contract|terms|plan|annual|business|cost|billing)|quot(?:e|es|ed|ation)|(?:contact|talk to|by|through)[- ](?:sales|vendor)|sales contact|contact \w+ for|price on request|contracted|(?:annual|multi-year) contracts?)\b|(?:^|[;.] )custom\b/i;
+const QUOTED_NAME = /\b(?:enterprise|custom)\b/i;
+
+/* What a table prints for a plan without a monthly and a yearly price. The
+   notes are read here and never printed: they say which of these it is.
+   - "$49 once": bought once, and the amount is on file
+   - "one-time": bought once, the amount is only in the text
+   - "billed by use", "included" (part of another plan), "custom" (a quote)
+   - "see details": the price is in the row's own text ("$0.08/hour")
+   - "—": only a note has the price, for a term the table has no column for
+   - "not published": none of these */
+export function planPriceWord(t) {
+  const limits = t.limits ?? '';
+  const text = `${limits}\n${t.notes ?? ''}`;
+  if (t.once > 0) return `$${formatUsd(t.once)} once`;
+  if (t.kind === 'usage') return 'billed by use';
+  if (INCLUDED.test(t.name) || INCLUDED.test(limits)) return 'included';
+  if (ONE_TIME.test(text) && AMOUNT.test(text)) return 'one-time';
+  if (QUOTED_NAME.test(t.name) || QUOTED_ROW.test(limits) || QUOTED_ROW.test(t.notes ?? '')) return 'custom';
+  if (AMOUNT.test(limits)) return 'see details';
+  return AMOUNT.test(text) ? '—' : 'not published';
+}
+
 /* ---------- the unit and the currency of a price ---------- */
 
 // Priced for one person whatever the table calls the seat.

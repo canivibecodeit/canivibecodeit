@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allApps, formatUsd, getApp } from '../src/lib/apps.js';
-import { agreedFreePlan, costAnswer, freeAnswer, FREE_ANSWER_SINCE, priceSentence } from '../src/lib/plan-facts.js';
+import { agreedFreePlan, costAnswer, freeAnswer, FREE_ANSWER_SINCE, planPriceWord, priceSentence } from '../src/lib/plan-facts.js';
 
 const plan = (name, monthly, annualPerMonth = null, per = 'workspace') => ({ name, monthly, annualPerMonth, per });
 const make = (caps, tiers, more = {}, pricing = {}) => ({
@@ -153,4 +153,43 @@ test('cost, all apps: whole sentences, the headline price named, no plan table l
   }
   // A figure instead of "usage-based or varies".
   assert.match(costAnswer(getApp('gitkraken')), /^GitKraken has paid plans from \$/);
+});
+
+test('a plan without a monthly or yearly price: the cell says why', () => {
+  const word = (name, limits = null, notes = null, more = {}) => planPriceWord({ name, monthly: null, annualPerMonth: null, limits, notes, ...more });
+  for (const row of [
+    ['Enterprise'], ['Enterprise', '10 users; 100 GB'], ['Custom module bundle'],
+    ['Teams', 'Custom seats, onboarding and team controls.'], ['Business', '25+ users; custom contract'], ['Growth', '1 project', 'Quote only.'],
+    ['Plus', '1 TB storage', 'Contact sales.'], ['Corporate', null, 'Contact Alfred for volume licensing.'], ['Lab plans', 'Price on request.'],
+    ['Enterprise', '$0.01/minute overage.', 'Quote required.'],
+  ]) assert.equal(word(...row), 'custom', row.join(' | '));
+  for (const row of [
+    ['Family', 'Up to 5 members'], ['Pro', '2 TB; analytics and custom domain.'], ['Ultra', '20,000 credits/month; up to 100 custom domains.'],
+    ['Business', '30-day Enterprise trial includes Business features'], ['Pro', 'Unlimited clients, proposals, contracts and invoices'],
+    ['One-time 250 hours', '250 processed hours', 'The price could not be read.'], ['Plus'],
+  ]) assert.equal(word(...row), 'not published', row.join(' | '));
+  assert.equal(word('Included with Datadog', null, 'No extra cost with any Datadog subscription.'), 'included');
+  // A price we have is never called unpublished.
+  assert.equal(word('Lifetime', null, null, { once: 49.99 }), '$49.99 once');
+  assert.equal(word('Bulk', null, null, { once: 6500 }), '$6,500 once');
+  assert.equal(word('Lifetime', 'All features', 'One-time purchase: $49.'), 'one-time');
+  assert.equal(word('Boost', '15 clips', 'IDR 25.000 once; credits never expire.'), 'one-time');
+  assert.equal(word('Agency Lifetime (Enterprise)', null, 'One-time $990 purchase.'), 'one-time');
+  assert.equal(word('Standard', 'Package price shown as $199', 'The page does not say monthly, annual, or one-time.'), 'see details');
+  assert.equal(word('M10', 'Starting at $0.08/hour'), 'see details');
+  assert.equal(word('Pay as you go', 'Per-second billing', null, { kind: 'usage' }), 'billed by use');
+  assert.equal(word('Quarterly', 'All features', '$57 every three months.'), '—');
+});
+
+test('no plan on the site is called unpublished next to an amount, or custom without a reason', () => {
+  const words = new Set();
+  for (const a of allApps()) for (const t of a.pricing?.tiers ?? []) {
+    if (t.monthly != null || t.annualPerMonth != null) continue;
+    const word = planPriceWord(t);
+    const said = `${t.limits ?? ''} ${t.notes ?? ''}`;
+    words.add(word.replace(/^\$[\d,.]+/, '$'));
+    if (word === 'not published') assert.doesNotMatch(said, /[$€£]\d|contact sales|custom (?:quote|price)/i, `${a.slug}, ${t.name}`);
+    if (word === 'custom') assert.match(`${t.name} ${said}`, /enterprise|custom|quot|contact|contract|request/i, `${a.slug}, ${t.name}`);
+  }
+  for (const w of words) assert.ok(['$ once', 'one-time', 'billed by use', 'included', 'custom', 'see details', '—', 'not published'].includes(w), w);
 });
