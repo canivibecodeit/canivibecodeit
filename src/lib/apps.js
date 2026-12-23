@@ -368,8 +368,9 @@ export const monthlySpend = (app) => (hasLivePrice(app) ? app.priceMonthly : 0);
 const yearlyPrice = (app) => (app.priceMonthly != null ? Math.round(app.priceMonthly * 1200) / 100 : null);
 
 // What a reader saves a year by not buying the app. Null when a new customer
-// cannot buy it: every "you'd save" on the site depends on this.
-export const yearlySaving = (app) => (isOnSale(app) ? yearlyPrice(app) : null);
+// cannot buy it, or when the app itself is free and only an extra costs money
+// (paidExtra): every "you'd save" on the site depends on this.
+export const yearlySaving = (app) => (isOnSale(app) && !app.paidExtra ? yearlyPrice(app) : null);
 
 // The yearly figure as text: whole dollars, or cents when the monthly price
 // has cents ("588", "179.40"). `grouped` adds thousands separators.
@@ -400,11 +401,10 @@ export const ALTERNATIVES_PAGE_MIN = 3;
 export const COMMON_NOUN_SLUGS = new Set(['granola', 'timing', 'tower', 'factory']);
 
 // Dataset apps featured on /best-vibe-coding-tools; their pages link back to
-// the roundup (two-way). Keep in sync with that page's groups.
+// the page (two-way). Same slugs as src/data/vibe-tools.json (tested).
 export const VIBE_CODING_TOOL_SLUGS = new Set([
   'cursor', 'windsurf', 'lovable', 'bolt-new', 'v0', 'replit',
-  'github-copilot', 'sourcegraph-cody', 'blackbox-ai',
-  'devin', 'factory',
+  'github-copilot', 'devin', 'factory', 'softr',
 ]);
 
 export function appsWithAlternativesPage() {

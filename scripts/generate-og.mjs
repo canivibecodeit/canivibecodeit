@@ -139,7 +139,7 @@ function appCard(app) {
           mono(28, COLORS.muted),
           yearlySaving(app) != null
             ? `${priceLabel(app)} · save $${formatYearly(app, { grouped: true })}/yr`
-            : `${priceLabel(app, { none: 'pricing varies' })}${priceRemark(app)}`
+            : `${app.paidExtra ? `${app.paidExtra} ` : ''}${priceLabel(app, { none: 'pricing varies' })}${priceRemark(app)}`
         ),
       ]),
     ]),
