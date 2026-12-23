@@ -20,7 +20,7 @@ directly.
   "category": "meeting-notes",   // one of the keys in src/lib/apps.js CATEGORIES
   "subcategory": "meeting transcription + AI notes",  // optional, freeform
   "tagline": "AI meeting notepad ...",                // one line, what the app is
-  "priceMonthly": 14,            // typical paid tier, USD/month; null if it varies
+  "priceMonthly": 14,            // typical paid tier, USD billed monthly; null if it varies
   "discontinued": null,          // optional: if the product is dead, a fragment that
                                  // reads as "{name} {discontinued}." e.g. "shut down on
                                  // September 24, 2025". The page keeps the verdict but
@@ -163,8 +163,19 @@ valuable PRs you can send.
 site multiplies it by the team size you type in. Pick the unit that matches how the
 vendor actually charges: `flat` (one price per month), `per-seat` (per user),
 `usage` (metered credits/events), `one-time` (a single purchase), `custom` ("contact
-sales"). If a plan is billed yearly, convert to the monthly equivalent and say so in
-`pricing.basis`.
+sales").
+
+If the vendor sells the plan by the month, `priceMonthly` is that monthly price, and the
+lower yearly-billed rate goes in the plan table (`annualPerMonth`). Only when there is no
+monthly price, divide the yearly price by twelve and say "billed yearly" in
+`pricing.basis`. A cheap first month or a sale price is not a monthly price.
+
+`pricing.plan` names the plan the price belongs to. If that plan is in the table, one of its rows must carry
+`priceMonthly`. Pick the cheapest plan that does what the page reviews.
+
+Plan limits, billing terms and extra costs are printed on the app's page. State the fact
+a reader needs, such as "10 projects" or "the limit is not published", and leave out how
+the price page was read.
 
 Also add the app's favicon as `public/icons/<slug>.png` (64px; a favicon service export
 is fine).
@@ -264,7 +275,9 @@ draws mind maps, on a mind map app). Leave it off otherwise. It adds no label.
 A pick whose vendor has announced its last day carries `"closesOn": "2027-06-30"`
 and `"closesSource"` (the vendor's page that says so, https). Put it at the end of
 the list: the pages show it last with the date and the source, and leave it out
-once that day is over. It cannot be a pick in a category guide.
+once that day is over. It cannot be a pick in a category guide. If the product
+has a page of its own (`/alternative/<name>`), say in `CLOSING_REDIRECTS`
+(`src/lib/path-redirects.js`) where that address leads afterwards.
 
 Use the name the vendor uses today. When a pick is renamed, add the old name to
 `src/lib/renamed-picks.js`: the validator then refuses it in every list, and the

@@ -373,9 +373,11 @@ function oncePrice(app) {
     return once > 0 ? { text: `costs ${usd(app, null, once)} ${what}`, plan: p.passDays ? null : p.plan } : { text: 'is sold as a one-time purchase', plan: p.plan };
   }
   const [low, top] = [list[0], list.at(-1)];
+  // A pass runs out: nobody buys the product for good with one.
+  const bought = list.every((t) => /\bpass$/i.test(t.name)) ? 'is sold as passes' : 'is bought once';
   return same(low.once, top.once)
     ? { text: `costs ${usd(app, low, low.once)} once`, plan: list.length === 1 ? planAndConditions(app, low).filter(Boolean).join(', ') : null }
-    : { text: `is bought once, from ${usd(app, low, low.once)}${inBrackets(...planAndConditions(app, low))} to ${usd(app, top, top.once)}${inBrackets(...planAndConditions(app, top))}`, plan: null };
+    : { text: `${bought}, from ${usd(app, low, low.once)}${inBrackets(...planAndConditions(app, low))} to ${usd(app, top, top.once)}${inBrackets(...planAndConditions(app, top))}`, plan: null };
 }
 
 /* What `pricing.native` says when the product is bought once and no field has
@@ -633,7 +635,10 @@ export function costAnswer(app) {
     }
     if (app.pricing?.unit === 'usage' && !byUseSentence(app)) out.push('What you pay also depends on usage.');
   }
-  if (app.pricing?.priceNote) out.push(app.pricing.priceNote);
+  // A note whose prices the sentences above give already says nothing new.
+  const note = app.pricing?.priceNote;
+  const said = note?.match(/\$[\d,.]*\d/g) ?? [];
+  if (note && !(said.length && said.every((x) => new RegExp(`\\${x.replaceAll('.', '\\.')}(?![\\d.,]*\\d)`).test(out.join(' '))))) out.push(note);
   return out.join(' ');
 }
 

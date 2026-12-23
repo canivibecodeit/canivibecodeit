@@ -8,6 +8,8 @@ import { CONVERTED_CURRENCIES } from './plan-facts.js';
 import { newNameFor } from './renamed-picks.js';
 
 const UNITS = ['flat', 'per-seat', 'usage', 'one-time', 'custom'];
+// Remarks about how a price page was read. Readers need the plan, not our notes.
+export const READING_NOTES = /\b(?:(?:not|be|cleanly|publicly) exposed|exposed (?:in|on|by) |(?:not|never) exposes?|exposes no|publicly rendered|crawled (?:text|page|official)|crawlable|in the crawl|parsed page|rendered page|did not render|placeholders?|not be (?:verified|read|stated)|not (?:independently |yet )?(?:verified|verifiable|confirmed|inferred)|not reliably|not safely|at verification|(?:documents?|page|pages|card) checked|(?:tier|plan|caps|allowance|commitment|only) verified|JavaScript-only|(?:live|official|accessible) (?:\w+ ){0,2}pages?|first-party (?:copy|pages?)|numeric(?:ally)?|(?:figure|description) on file|internally (?:inconsistent|contradictory)|requires review|recheck(?:ed)?)\b/i;
 const ALT_TYPES = ['open-source', 'free'];
 const ALT_PLATFORMS = ['web', 'macos', 'windows', 'linux', 'ios', 'android', 'self-hosted', 'cli', 'browser-extension'];
 const ALT_SELF_HOST = ['hosted', 'one-click', 'docker', 'ops'];
@@ -114,6 +116,8 @@ const REQUIRED = {
 // price of the row is then one that nobody can have yet, or not for long.
 const NOT_ON_SALE = /\bcoming soon\b|\bnot (?:yet )?(?:purchasable|on sale)\b/i;
 const IS_AN_OFFER = /(?:, |licen[cs]e, )regular price \$|\bdiscount from a \$|\bcampaign(?:\/\w+)? checkout\b|\bstrikes through\b|%-off price is\b|\bcurrent purchase price\b/i;
+// "regular price $259" on a row that costs $259 is the usual price, no offer.
+const isAnOffer = (t) => IS_AN_OFFER.test(t.notes ?? '') && ![t.monthly, t.annualPerMonth, t.once].includes(Number(t.notes.match(/regular price \$([\d.,]*\d)/i)?.[1].replace(/,/g, '')));
 // "The code is open under MIT", "the plugin is open source"; not "deliberately not open source".
 const SAYS_OPEN_CODE = /(?<!\bnot |\bthan )\bopen[- ]source\b|\b(?:is|are) open under\b|\bcode is (?:open|public)\b/i;
 function openCodeErrors(o, more = []) {
@@ -190,6 +194,15 @@ export function validateApp(app) {
     // facts. The fields travel together: a tiers array without the caps and
     // billing lines renders a half-empty pricing section.
     const p = app.pricing;
+    // Printed texts state facts about the plan, never how we read the page.
+    for (const [where, text] of [
+      ['basis', p.basis], ['billingTerms', p.billingTerms], ['hiddenCosts', p.hiddenCosts], ['freeTierCaps', p.freeTierCaps],
+      ...(Array.isArray(p.tiers) ? p.tiers.map((t, i) => [`tiers[${i}].limits`, t?.limits]) : []),
+    ]) {
+      const hit = isStr(text) && text.match(READING_NOTES);
+      if (hit) bad(`pricing.${where} says "${hit[0]}"; state the fact a reader needs, or leave the part out`);
+    }
+
     // Optional: the currency the vendor bills in when our dollar prices are
     // conversions, and the price of a product without a table bought once.
     if (p.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(p.convertedFrom)) {
@@ -240,7 +253,7 @@ export function validateApp(app) {
         if (t.condition !== undefined && !(isStr(t.condition) && t.condition.length <= 60 && !/[().]$/.test(t.condition))) bad(`${w}.condition must be a few words ("can renew at a higher price")`);
         // What our own note says about a price has to be on the row: only that is printed.
         if (priced && t.kind === undefined && NOT_ON_SALE.test(t.notes ?? '')) bad(`${w}: the note says it is not on sale yet: set kind "restricted"`);
-        if (priced && t.kind === undefined && !t.promo && !t.condition && IS_AN_OFFER.test(t.notes ?? '')) bad(`${w}: the note says the price is an offer: set promo`);
+        if (priced && t.kind === undefined && !t.promo && !t.condition && isAnOffer(t)) bad(`${w}: the note says the price is an offer: set promo`);
         if (t.yearlyPromo !== undefined && !(t.yearlyPromo === true && t.monthly > 0)) bad(`${w}.yearlyPromo must be true, on a row with a monthly price`);
         if (t.unit !== undefined && t.unit !== null && !(isStr(t.unit) && t.unit.length <= 30)) bad(`${w}.unit must be a short string ("LinkedIn account") or null for a flat price`);
         // Optional: what a row without a monthly price costs by use, as it reads after "costs".
@@ -250,6 +263,27 @@ export function validateApp(app) {
         }
         if (t.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(t.convertedFrom)) bad(`${w}.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
       });
+      // The headline is the monthly price when the plan is sold by the month.
+      if (typeof app.priceMonthly === 'number' && Array.isArray(p.tiers)) {
+        const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
+        const row = p.tiers.find((t) => same(t?.annualPerMonth) && t.monthly > app.priceMonthly + 0.02);
+        if (row && !p.tiers.some((t) => same(t?.monthly))) {
+          bad(`priceMonthly is the yearly-billed rate of "${row.name}"; use its monthly price, ${row.monthly}`);
+        }
+      }
+      // The headline names a plan. When that plan is in the table, one of its rows
+      // carries the headline price: "Starter" also finds "Starter, 50,000 hits".
+      if (typeof app.priceMonthly === 'number' && Array.isArray(p.tiers) && isStr(p.plan)) {
+        const plan = p.plan.trim().toLowerCase();
+        const rows = p.tiers.filter((t) => {
+          const name = String(t?.name ?? '').trim().toLowerCase();
+          return name === plan || (name.startsWith(plan) && /^\s*[,(:/–-]/.test(name.slice(plan.length)));
+        });
+        const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
+        if (rows.length && !rows.some((t) => same(t.monthly) || same(t.annualPerMonth))) {
+          bad(`priceMonthly is named "${p.plan}", but no row of that plan in pricing.tiers has that price`);
+        }
+      }
       if (!isStr(p.freeTierCaps)) bad('pricing.freeTierCaps is required alongside pricing.tiers');
       if (!isStr(p.billingTerms)) bad('pricing.billingTerms is required alongside pricing.tiers');
       if (!Array.isArray(p.priceChanges)) bad('pricing.priceChanges must be an array (empty when unsourceable)');

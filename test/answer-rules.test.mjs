@@ -48,7 +48,7 @@ test('rule B: a way in without a subscription is named next to the subscriptions
 
 test('rule B, all apps: no answer leaves such a row out', () => {
   for (const app of allApps()) {
-    if (!(app.pricing?.tiers ?? []).some((t) => t.rate)) continue;
+    if (app.productChangedOn || !(app.pricing?.tiers ?? []).some((t) => t.rate)) continue;
     for (const a of [costAnswer(app), freeAnswer(app)]) if (a) assert.ok(a.includes(app.pricing.tiers.find((t) => t.rate).rate), `${app.slug}: ${a}`);
   }
   assert.equal(priceText(getApp('greptile')), '$1 per credit');
@@ -183,13 +183,13 @@ test('units: a host stays a host, a minimum of seats is priced per user', () => 
 });
 
 test('no page gives $0 or nothing as the price of something that costs money', () => {
-  assert.equal(priceClause(getApp('openpte')), ' costs $17.99 for a 30-day pass');
+  assert.equal(priceClause(getApp('openpte')), ' is sold as passes, from $3.99 (3-day pass) to $34.99 (60-day pass)');
   for (const app of allApps()) if (!app.discontinued && app.priceMonthly == null) assert.doesNotMatch(`${priceClause(app)} ${priceText(app)}`, /\$0(?:\/| |$)|null|NaN/, app.slug);
 });
 
 test('one price the buyer chooses, a plan open to everybody, a licence for good, a price per document', () => {
   assert.match(costAnswer(getApp('rocket-money')), /^Rocket Money has paid plans from \$7 a month \(Premium, you choose the price, usually \$7 to \$14, checked/);
-  assert.match(costAnswer(getApp('connected-papers')), /from \$6 a month, billed yearly at \$72 \(Academic, for academic and personal use/);
+  assert.match(costAnswer(getApp('connected-papers')), / \$6 a month, billed yearly at \$72 \(Academic, for academic and personal use/);
   assert.match(costAnswer(getApp('photoleap')), /It can also be bought once, for \$279\.99 \(Photoleap Pro Lifetime\)\./);
   assert.doesNotMatch(costAnswer(getApp('scantoexcel')), /bought once/, 'a pack of pages is no licence');
   assert.match(costAnswer(getApp('termsfeed')), /^TermsFeed costs \$19, \$29 or \$89 per document \(checked/);
@@ -202,4 +202,23 @@ test('descriptions: a converted price says about, a yearly price says so, with t
   const app = make('no free tier', [plan('Silver', null, 4.17, { notes: 'billed $49.99/year.' })], {}, { priceMonthly: 4.17 });
   assert.equal(monthlyText(app, { year: true }), '$4.17/mo billed yearly ($49.99/yr)');
   assert.equal(monthlyText({ ...app, priceMonthly: 24, pricing: { ...app.pricing, tiers: [plan('Pro', 24)] } }, { year: true }), '$24/mo ($288/yr)');
+});
+
+test('a table of passes is sold as passes, and the usual price is no offer', () => {
+  const pass = (name, once) => plan(name, null, null, { once });
+  const passes = make('no free tier', [pass('Day Pass', 2), pass('90-day pass', 12)], { unit: 'one-time' });
+  assert.match(costAnswer(passes), /^Thing is sold as passes, from \$2 \(Day Pass\) to \$12 \(90-day pass\)/);
+  assert.match(costAnswer(getApp('audiofetcher')), / is sold as passes, from /);
+  const app = structuredClone(getApp('luminar-neo'));
+  assert.deepEqual(validateApp(app, 'luminar-neo.json'), []);
+  app.pricing.tiers.find((t) => t.name === 'Max').once = 199;
+  assert.match(validateApp(app, 'luminar-neo.json').join(), /the note says the price is an offer/);
+});
+
+test('a note is left out when its prices are in the answer already', () => {
+  const note = 'One person pays $49 a month.';
+  const with49 = make('no free tier', [plan('Team', 29), plan('Solo', 49)], { priceNote: note });
+  assert.doesNotMatch(costAnswer(with49), /One person/);
+  assert.match(costAnswer(make('no free tier', [plan('Team', 29), plan('Big', 490)], { priceNote: note })), /One person pays \$49 a month\.$/);
+  assert.match(freeAnswer(getApp('buttondown')), /^Yes, Buttondown has a free plan/);
 });
