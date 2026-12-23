@@ -3,12 +3,12 @@
    listing every paid app on the death list it replaces. Exists only when a
    product replaces 2+ apps (a one-app product is already fully told on that
    app's own alternatives page). */
-import { existsSync } from 'node:fs';
 import Base from '../../layouts/Base.astro';
 import DigestCard from '../../components/DigestCard.astro';
 import VerdictBadge from '../../components/VerdictBadge.astro';
 import RecModule from '../../components/RecModule.astro';
 import PickNote from '../../components/PickNote.astro';
+import { altIconPath } from '../../lib/alt-icon.js';
 import {
   priceLabel,
   listRemark,
@@ -37,8 +37,8 @@ const host = (() => {
     return null;
   }
 })();
-const iconFile = host ? `/icons/alt/${host}.png` : null;
-const hasIcon = iconFile && existsSync(`public${iconFile}`);
+const iconFile = altIconPath(p.url);
+const hasIcon = iconFile != null;
 const TINTS = ['#A78BFA', '#7DD3FC', '#F87171', '#FBBF24', '#34D399', '#F472B6'];
 const tint = TINTS[[...p.name].reduce((s, c) => s + c.charCodeAt(0), 0) % TINTS.length];
 
@@ -223,14 +223,7 @@ const jsonld = [
           <span class="microlabel">more one-tool escape hatches{cat ? ` in ${cat.label.toLowerCase()}` : ''}</span>
           <div class="related-grid">
             {siblings.map((s) => {
-              const sHost = (() => {
-                try {
-                  return new URL(s.url).hostname.replace(/^www\./, '');
-                } catch {
-                  return null;
-                }
-              })();
-              const sIcon = sHost && existsSync(`public/icons/alt/${sHost}.png`) ? `/icons/alt/${sHost}.png` : null;
+              const sIcon = altIconPath(s.url);
               return (
                 <a class="mini-card" href={`/alternative/${s.slug}`}>
                   {sIcon ? (
