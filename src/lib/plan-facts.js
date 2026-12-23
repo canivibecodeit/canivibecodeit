@@ -113,6 +113,8 @@ const OPENS_WITH_AMOUNT = new RegExp(String.raw`^\s*(?:(?:from|about|around|appr
 // The vendor shows a price that we do not repeat: "sold at a promotional price".
 const SHOWS_OFFER = /\b(?:promotional price|limited offer|sale price)\b/i;
 const INCLUDED = /^included (?:with|in)\b/i;
+// A seat or a feature set that only comes with a paid plan: "$0" would read as free.
+export const withPaidPlan = (t) => !(t.monthly > 0 || t.annualPerMonth > 0) && /^included with a paid\b/i.test(t.limits ?? '');
 // A price the vendor makes for the customer. "Custom" also describes features
 // ("up to 100 custom domains"), so that word counts only as the plan's name, at
 // the start of a clause, or before what is agreed.
@@ -138,6 +140,7 @@ export function planPriceWord(t, converted = false) {
   if (t.once > 0) return `${usdText(t.once, converted)} once`;
   if (OPENS_WITH_AMOUNT.test(limits)) return '—';
   if (t.kind === 'usage') return 'billed by use';
+  if (withPaidPlan(t)) return 'included with a paid plan';
   if (INCLUDED.test(t.name) || INCLUDED.test(limits)) return 'included';
   const once = ONE_TIME.test(`${limits}\n${notes}`);
   if (once && AMOUNT.test(notes) && !AMOUNT.test(limits)) return 'one-time';
@@ -527,10 +530,12 @@ function byUse(app) {
 const NO_SUBSCRIPTION = /\bpay[- ]?(?:as[- ]?you[- ]?go|per[- ]use)\b|\bno monthly fee\b/i;
 // "5% platform fee on all payment types": a cut of the customer's own income, not a price for the use.
 const CUT_OF_SALES = /^[\d.]+% (?:platform )?fee\b/i;
+// Billed by use, but no other way to buy the app itself.
+const NOT_FOR_ALL = /\bseparate product\b|\beligible enterprises only\b/i;
 function rowByUse(app) {
   if (byUse(app) || soldOnce(app) || isClosedToNew(app) || !cheapestPlan(app)) return null;
   const rows = planTable(app).filter((t) => {
-    if (t.monthly > 0 || t.annualPerMonth > 0 || RESTRICTED_PLAN.test(t.name ?? '') || CUT_OF_SALES.test(t.limits ?? '')) return false;
+    if (t.monthly > 0 || t.annualPerMonth > 0 || RESTRICTED_PLAN.test(t.name ?? '') || CUT_OF_SALES.test(t.limits ?? '') || NOT_FOR_ALL.test(t.limits ?? '')) return false;
     if (t.kind !== undefined && t.kind !== 'usage') return false;
     if (t.rate || t.kind === 'usage') return true;
     return t.monthly !== 0 && (NO_SUBSCRIPTION.test(t.name ?? '') || NO_SUBSCRIPTION.test(t.limits ?? ''));

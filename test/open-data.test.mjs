@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { allApps, getApp, isGone, isRepurposed, licenseKind, sortedAlternatives } from '../src/lib/apps.js';
 import { newestDay } from '../src/lib/freshness.js';
-import { costAnswer, isItFree, priceText, tableDays } from '../src/lib/plan-facts.js';
+import { costAnswer, isItFree, planPriceWord, priceText, tableDays } from '../src/lib/plan-facts.js';
 import {
   FILES, FILE_NAMES, dataFile, dataset, datasetLd, freeTools, hasFreePlan, lastChecked, mainPrice, numbers,
   pageDescription, pageTitle, planPrices, statements, toCsv,
@@ -170,6 +170,23 @@ test('a plan price read after its table has its own day, the one under the table
   // Every table with such a line has a row that carries the day.
   assert.deepEqual([...seen].sort(), allApps().filter((a) => a.pricing.tiersPricesUpdatedOn && !isGone(a) && !isRepurposed(a)).map((a) => a.slug).sort());
   assert.ok(seen.size > 0);
+});
+
+test('a plan paid by use or with a paid plan never stands at $0', () => {
+  const { plans } = dataset();
+  const row = (app, plan) => plans.find((r) => r.app === app && r.plan === plan);
+  const rows = [['paddle', 'Pay-as-you-go'], ['buy-me-a-coffee', 'Creator account'], ['gumroad', 'Creator account'], ['lemon-squeezy', 'Ecommerce'], ['patreon', 'Standard'], ['whop', 'Standard Pricing'], ['ko-fi', 'Contributor'], ['warp', 'Factories Start'], ['github-copilot', 'Copilot access']];
+  for (const [app, plan] of rows) {
+    const r = row(app, plan);
+    assert.deepEqual([r.kind, r.price_usd_month, r.price_usd_month_billed_yearly, r.price_terms], ['usage', null, null, 'billed by use'], app);
+    assert.match(r.limits, /^\$?\d/, `${app}: the fee stands first`);
+  }
+  for (const [app, plan] of [['gitlab-duo', 'Duo Core'], ['iconik', 'Collaborator user']]) {
+    const r = row(app, plan);
+    assert.deepEqual([r.price_usd_month, r.price_usd_month_billed_yearly, r.price_terms], [null, null, 'included with a paid plan'], app);
+    assert.equal(planPriceWord(getApp(app).pricing.tiers.find((t) => t.name === plan)), 'included with a paid plan');
+  }
+  assert.ok(plans.every((r) => r.kind !== 'usage' || r.price_usd_month !== 0));
 });
 
 test('a converted price carries the vendor’s own amount, or is left out', () => {

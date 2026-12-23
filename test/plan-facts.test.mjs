@@ -205,5 +205,5 @@ test('no plan on the site is called unconfirmed next to its price, or custom wit
     if (word === 'not confirmed') assert.doesNotMatch(said.replace(/[^.;]*\brenews at \$\d[^.;]*/g, ''), /[$€£¥₹]\s?\d|\b(?:IDR|EUR|GBP|USD|INR|RON) ?\d|\d% of\b|promotional price|contact sales|custom (?:quote|price)/i, `${a.slug}, ${t.name}`);
     if (word === 'custom') assert.match(`${t.name} ${said}`, /enterprise|custom|quot|contact|contract|request/i, `${a.slug}, ${t.name}`);
   }
-  for (const w of words) assert.ok(['$ once', 'one-time', 'billed by use', 'included', 'custom', '—', 'not confirmed'].includes(w), w);
+  for (const w of words) assert.ok(['$ once', 'one-time', 'billed by use', 'included', 'included with a paid plan', 'custom', '—', 'not confirmed'].includes(w), w);
 });

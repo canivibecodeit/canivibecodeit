@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { allApps, isClosedToNew, isGone, isOpenSource, isRepurposed, pickLicense, productSlug } from './apps.js';
 import { appLastChecked, newestDay } from './freshness.js';
-import { conditions, daysOfPass, freePlan, freePlanOnPage, licences, listNames, mainPriceDay, noteOnPage, priceText, reportedBy, rowKind, soldOnce, yearlySteps } from './plan-facts.js';
+import { conditions, daysOfPass, freePlan, freePlanOnPage, licences, listNames, mainPriceDay, noteOnPage, priceText, reportedBy, rowKind, soldOnce, withPaidPlan, yearlySteps } from './plan-facts.js';
 /* The vendor's own amounts where an entry records them only in an editor's
    note: [monthly, a month when a year is paid], next to the dollar prices they
    belong to. Only amounts the note states go in, or that follow from what it
@@ -95,7 +95,7 @@ function printedAmounts(limits, currency, perMonth) {
   return [find(' a month(?!,? billed yearly)'), year ? cents(year / 12) : billed];
 }
 
-const billedByUse = (tier) => rowKind(tier) === 'usage' && tier.monthly === 0 && !tier.annualPerMonth;
+const billedByUse = (tier) => rowKind(tier) === 'usage' && !tier.monthly && !tier.annualPerMonth && !tier.once;
 
 /* What a plan's price depends on, in the site's own words: "at least 3 seats",
    "promotional price", "$950 a year for 1 to 10 users". */
@@ -105,7 +105,8 @@ function priceTerms(app, tier) {
     tier.rate,
     yearlySteps(tier),
     tier.yearlyPromo ? 'the yearly price is an offer' : null,
-    billedByUse(tier) ? 'billed by use' : null,
+    billedByUse(tier) && (tier.monthly === 0 || (tier.kind && !tier.rate)) ? 'billed by use' : null,
+    withPaidPlan(tier) ? 'included with a paid plan' : null,
   ].filter(Boolean);
   return said.length ? said.join('; ') : null;
 }
