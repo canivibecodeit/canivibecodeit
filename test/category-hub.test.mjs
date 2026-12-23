@@ -92,6 +92,7 @@ test('time alone never changes a title, an H1 or the picks', () => {
     // left-out reasons, free plans and prices do go with age
     assert.deepEqual(later.leftOut, []);
     assert.deepEqual(later.freePlans, []);
+    assert.equal(later.freePlanTable, null, h.cat);
     assert.ok(later.rebuild.every((r) => !r.price || r.price === 'varies'), h.cat);
   }
 });

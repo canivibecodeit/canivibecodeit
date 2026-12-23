@@ -1,0 +1,181 @@
+---
+/* The free plans of a category's paid products, compared (lib/free-limits.js):
+   the same questions for every row, sorted by name, each row with the day and
+   the vendor's page it was read on. A row is a block of label and value lines
+   on narrow screens. */
+import { formatUsd } from '../lib/apps.js';
+import { checkedRange } from '../lib/category-hub.js';
+
+const { table } = Astro.props;
+const all = [...table.rows, ...table.short, ...table.none];
+
+const price = (paid) => {
+  if (!paid) return null;
+  const user = paid.per === 'user' ? ' per user' : '';
+  if (!(paid.monthly > 0)) return `$${formatUsd(paid.yearly)}/mo${user}, billed yearly`;
+  return `$${formatUsd(paid.monthly)}/mo${user}${paid.yearly > 0 ? `, or $${formatUsd(paid.yearly)} billed yearly` : ''}`;
+};
+const from = (paid) => (paid ? ` (from $${formatUsd(paid.monthly > 0 ? paid.monthly : paid.yearly)}/mo)` : '');
+const day = (iso) => checkedRange([iso]);
+---
+
+<section class="hub-sec seg" id="free-plans">
+  <div class="list-head">
+    <h2>What the free plans of paid products give you</h2>
+    <span class="note">checked {checkedRange(all.map((r) => r.checkedOn))}</span>
+  </div>
+  <p class="fp-lead">{table.lead}</p>
+  <table class="alt-table fp-table">
+    <thead>
+      <tr>
+        <th scope="col">product</th>
+        {table.heads.map((h) => <th scope="col">{h}</th>)}
+        <th scope="col">first paid plan</th>
+        <th scope="col">read on</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        table.rows.map((r) => (
+          <tr>
+            <th scope="row"><a href={`/${r.slug}`}>{r.name}</a></th>
+            {r.answers.map((a, i) => (
+              <td data-label={table.heads[i]} class:list={{ 'fp-none': a.limit === null }}>{a.text}</td>
+            ))}
+            <td data-label="first paid plan">{r.paid ? `${r.paid.name}: ${price(r.paid)}` : 'not stated'}</td>
+            <td data-label="read on" class="fp-day"><a href={r.url} target="_blank" rel="nofollow noopener">{day(r.checkedOn)} ↗</a></td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+  {
+    table.short.length > 0 && (
+      <p class="fp-line">
+        <b>Free plan, but only one of these answers on the page:</b>
+        {table.short.map((r, i) => (
+          <Fragment>{i > 0 ? ' · ' : ' '}<a href={`/${r.slug}`}>{r.name}</a>{`: ${r.text} (`}<a href={r.url} target="_blank" rel="nofollow noopener">{day(r.checkedOn)} ↗</a>)</Fragment>
+        ))}
+      </p>
+    )
+  }
+  {
+    table.none.length > 0 && (
+      <p class="fp-line">
+        <b>No free plan:</b>
+        {table.none.map((r, i) => (
+          <Fragment>{i > 0 ? ' · ' : ' '}<a href={`/${r.slug}`}>{r.name}</a>{from(r.paid)}</Fragment>
+        ))}
+      </p>
+    )
+  }
+</section>
+
+<style>
+  .hub-sec .list-head {
+    padding-top: 0;
+  }
+
+  .hub-sec .list-head h2 {
+    font-size: 22px;
+    text-wrap: balance;
+  }
+
+  .hub-sec .list-head .note {
+    flex-shrink: 0;
+  }
+
+  .fp-lead {
+    padding-top: 14px;
+    max-width: 68ch;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  .fp-table th,
+  .fp-table td {
+    vertical-align: top;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+  }
+
+  .fp-table tbody th {
+    font-size: inherit;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    padding: 9px 14px 9px 0;
+  }
+
+  .fp-table tbody th a {
+    color: var(--primary);
+  }
+
+  .fp-table .fp-none {
+    color: var(--muted);
+  }
+
+  .fp-table .fp-day {
+    white-space: nowrap;
+    padding-right: 0;
+  }
+
+  .fp-line {
+    padding-top: 16px;
+    font-size: 13.5px;
+    line-height: 1.7;
+  }
+
+  .fp-line a {
+    color: var(--fg);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  @media (max-width: 900px) {
+    .fp-table,
+    .fp-table tbody,
+    .fp-table tr,
+    .fp-table tbody th,
+    .fp-table td {
+      display: block;
+    }
+
+    .fp-table thead {
+      display: none;
+    }
+
+    .fp-table tr {
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .fp-table tbody th,
+    .fp-table td {
+      padding: 2px 0;
+      border-bottom: 0;
+    }
+
+    .fp-table tbody th {
+      font-size: 15px;
+    }
+
+    .fp-table td {
+      display: grid;
+      grid-template-columns: 128px minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .fp-table td::before {
+      content: attr(data-label);
+      color: var(--muted);
+    }
+  }
+
+  @media (max-width: 760px) {
+    .hub-sec .list-head {
+      flex-direction: column;
+      gap: 4px;
+    }
+  }
+</style>

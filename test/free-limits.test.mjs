@@ -1,0 +1,176 @@
+/* The free plans of paid products as numbers (lib/free-limits.js) and the
+   table of a category guide made from them. Run: npm test */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { allApps, appsByCategory, getApp, isOnSale } from '../src/lib/apps.js';
+import { allHubs, buildHub, GATE, hubText, staleParts } from '../src/lib/category-hub.js';
+import { capsProblems, FREE_QUESTIONS, FREE_TABLES, freeLimitsProblems, freeTable, limitText, MIN_ANSWERS, MIN_ROWS, NOT_STATED, paidPlan, plural } from '../src/lib/free-limits.js';
+import { freePlan } from '../src/lib/plan-facts.js';
+import { validateApp } from '../src/lib/validate-app.js';
+
+const DAY = 86_400_000;
+const withLimits = allApps().filter((a) => a.pricing?.freeLimits);
+const newest = withLimits.map((a) => a.pricing.freeLimits.checkedOn).sort().at(-1);
+const now = Date.parse(`${newest}T12:00:00Z`);
+const cats = Object.keys(FREE_TABLES);
+const tables = Object.fromEntries(cats.map((c) => [c, buildHub(c, { now }).freePlanTable]));
+
+// a copy of an entry with other values under pricing
+const change = (slug, edit) => {
+  const app = structuredClone(getApp(slug));
+  edit(app.pricing, app);
+  return app;
+};
+
+test('the sentence and the numbers of a free plan say the same, in every entry', () => {
+  assert.ok(withLimits.length >= 60);
+  for (const app of withLimits) assert.deepEqual(freeLimitsProblems(app), [], app.slug);
+});
+
+test('a number changed on one side only is a problem', () => {
+  const one = (slug, edit) => validateApp(change(slug, edit)).filter((p) => p.includes('freeLimits says'));
+  assert.deepEqual(one('typeform', () => {}), []);
+  // the numbers change, the sentence does not
+  assert.ok(one('typeform', (p) => { p.freeLimits.limits.responses.number = 100; }).length > 0);
+  assert.ok(one('calendly', (p) => { p.freeLimits.limits.links.number = 2; }).length > 0);
+  assert.ok(one('jotform', (p) => { p.freeLimits.limits.forms = { number: 'unlimited' }; }).length > 0);
+  // the sentence changes, the numbers do not
+  assert.ok(one('youcanbookme', (p) => { p.freeTierCaps = p.freeTierCaps.replace('30 bookings', '50 bookings'); }).length > 0);
+  // every number is tied to the sentence, where the entry has one
+  for (const app of withLimits.filter((a) => a.pricing.freeTierCaps)) {
+    for (const [key, l] of Object.entries(app.pricing.freeLimits.limits ?? {})) {
+      if (typeof l.number !== 'number') continue;
+      const other = change(app.slug, (p) => { p.freeLimits.limits[key].number = 987654; });
+      assert.ok(capsProblems(other).length > 0, `${app.slug}: ${key}`);
+    }
+  }
+});
+
+test('the validator refuses a field it cannot print', () => {
+  const bad = (edit) => freeLimitsProblems(change('calendly', edit));
+  assert.deepEqual(bad(() => {}), []);
+  assert.ok(bad((p) => { p.freeLimits.checkedOn = '22 Dec'; }).some((x) => x.includes('checkedOn')));
+  assert.ok(bad((p) => { p.freeLimits.url = 'calendly.com'; }).some((x) => x.includes('url')));
+  assert.ok(bad((p) => { p.freeLimits.paidPlan = 'Gold'; }).some((x) => x.includes('is not a plan')));
+  assert.ok(bad((p) => { p.freeLimits.limits.seats = { number: 1, unit: 'seat' }; }).some((x) => x.includes('is not one of')));
+  assert.ok(bad((p) => { p.freeLimits.limits.links = { number: 1 }; }).some((x) => x.includes('unit is required')));
+  assert.ok(bad((p) => { p.freeLimits.limits.links.period = 'week'; }).some((x) => x.includes('period must be')));
+  assert.ok(bad((p) => { p.freeLimits.limits = null; }).some((x) => x.includes('the plan table has a free plan')));
+  assert.ok(freeLimitsProblems(change('savvycal', (p) => { p.freeLimits.limits = { links: { number: 1, unit: 'link' } }; })).some((x) => x.includes('says there is none')));
+  assert.deepEqual(freeLimitsProblems({ pricing: {} }), []);
+});
+
+test('each table asks the same questions of every row, sorted by name', () => {
+  for (const cat of cats) {
+    const t = tables[cat];
+    assert.ok(t && t.rows.length >= MIN_ROWS, cat);
+    assert.ok(FREE_TABLES[cat].ask.length >= 3 && FREE_TABLES[cat].ask.length <= 4, cat);
+    assert.deepEqual(t.heads, FREE_TABLES[cat].ask.map((k) => FREE_QUESTIONS[k].head));
+    for (const list of [t.rows, t.short, t.none]) {
+      const names = list.map((r) => r.name);
+      assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en')), cat);
+    }
+    for (const r of t.rows) {
+      assert.deepEqual(r.answers.map((a) => a.key), FREE_TABLES[cat].ask, r.slug);
+      assert.ok(r.answers.filter((a) => a.limit !== null).length >= MIN_ANSWERS, r.slug);
+      for (const a of r.answers) assert.equal(a.text === NOT_STATED, a.limit === null, r.slug);
+    }
+  }
+});
+
+test('a row is the entry: its limits, its first paid plan, its page and its day', () => {
+  for (const cat of cats) {
+    const t = tables[cat];
+    for (const r of [...t.rows, ...t.short, ...t.none]) {
+      const app = getApp(r.slug);
+      const f = app.pricing.freeLimits;
+      assert.equal(app.category, cat);
+      assert.ok(isOnSale(app), r.slug);
+      assert.equal(r.url, f.url);
+      assert.match(r.url, /^https:\/\//);
+      assert.equal(r.checkedOn, f.checkedOn);
+      if (r.paid) {
+        const tier = app.pricing.tiers?.find((x) => x.name === f.paidPlan);
+        if (tier) assert.deepEqual([r.paid.monthly, r.paid.yearly], [tier.monthly, tier.annualPerMonth], r.slug);
+        else assert.equal(r.paid.monthly, app.priceMonthly, r.slug);
+      }
+      for (const a of r.answers ?? []) if (a.limit) assert.equal(a.text, limitText(f.limits[a.key]));
+    }
+    // "no free plan" is what the entry says too
+    for (const r of t.none) assert.notEqual(freePlan(getApp(r.slug)), 'yes', r.slug);
+    for (const r of [...t.rows, ...t.short]) assert.notEqual(freePlan(getApp(r.slug)), 'no', r.slug);
+    for (const r of t.rows) assert.ok(r.paid, `${r.slug} needs freeLimits.paidPlan`);
+  }
+});
+
+test('the first paid plan is the cheapest one a single customer can buy', () => {
+  for (const app of withLimits) {
+    const first = paidPlan(app);
+    if (!first) continue;
+    const sameBilling = first.monthly > 0 ? (x) => x.monthly : (x) => (x.monthly > 0 ? null : x.annualPerMonth);
+    const price = first.monthly > 0 ? first.monthly : first.yearly;
+    for (const x of app.pricing.tiers ?? []) {
+      if (!(sameBilling(x) > 0) || sameBilling(x) >= price) continue;
+      assert.match(`${x.name} ${x.limits} ${x.notes ?? ''}`, /minimum \d+ seats|credits|add-on/i, `${app.slug}: ${x.name} is cheaper than ${first.name}`);
+    }
+  }
+});
+
+test('the sentence above a table counts its rows', () => {
+  const capped = (t, key) => t.rows.filter((r) => typeof r.answers.find((a) => a.key === key).limit?.number === 'number' || r.answers.find((a) => a.key === key).limit?.number === 'limited');
+  const s = tables.scheduling;
+  assert.ok(s.lead.startsWith(`${capped(s, 'links').length} of these ${s.rows.length} free plans limit how many booking pages or types you can have`), s.lead);
+  assert.ok(s.lead.includes(`${capped(s, 'bookings').length} limit how many bookings or clients you can take`), s.lead);
+  const f = tables.forms;
+  assert.ok(f.lead.startsWith(`${capped(f, 'responses').length} of these ${f.rows.length} free plans limit how many responses you can collect`), f.lead);
+  assert.ok(f.lead.includes(`${f.rows.filter((r) => r.answers.at(-1).limit === 'stays').length} keep the vendor's badge`), f.lead);
+  const m = tables['meeting-notes'];
+  assert.ok(m.lead.startsWith(`${capped(m, 'recordings').length} of these ${m.rows.length} free plans limit how much you can record`), m.lead);
+  assert.ok(m.lead.includes(`${capped(m, 'history').length} limit how long or how much is kept`), m.lead);
+  for (const cat of cats) assert.ok(hubText(buildHub(cat, { now })).includes(tables[cat].lead), cat);
+});
+
+test('an old check drops the row, too few rows drop the table, and the check script hears of it', () => {
+  const t = tables.scheduling;
+  const old = new Date(now - (GATE.priceMaxDays + 1) * DAY).toISOString().slice(0, 10);
+  const aged = (slugs) => allApps().map((a) => (slugs.includes(a.slug) ? change(a.slug, (p) => { p.freeLimits.checkedOn = old; }) : a));
+  const one = buildHub('scheduling', { now, apps: aged([t.rows[0].slug]) });
+  assert.deepEqual(one.freePlanTable.rows.map((r) => r.slug), t.rows.slice(1).map((r) => r.slug));
+  assert.ok(one.freePlanTable.lead.includes(`of these ${t.rows.length - 1} free plans`));
+  assert.deepEqual(staleParts(one, aged([t.rows[0].slug]), now).freePlans.map((x) => x.name ?? x), [t.rows[0].name]);
+  const most = t.rows.slice(MIN_ROWS - 1).map((r) => r.slug);
+  assert.equal(buildHub('scheduling', { now, apps: aged(most) }).freePlanTable, null);
+  for (const cat of cats) {
+    assert.equal(buildHub(cat, { now: now + 1000 * DAY }).freePlanTable, null, cat);
+  }
+  // a day in the future is no check
+  assert.equal(freeTable('forms', appsByCategory('forms'), { maxDays: GATE.priceMaxDays, now: Date.parse('2026-01-01') }), null);
+});
+
+test('a guide has the table or the list of sentences, not both', () => {
+  for (const cat of cats) assert.deepEqual(buildHub(cat, { now }).freePlans, [], cat);
+  const others = allHubs({ now }).filter((h) => !cats.includes(h.cat));
+  for (const h of others) assert.equal(h.freePlanTable, null, h.cat);
+  assert.ok(others.some((h) => h.freePlans.length > 0));
+});
+
+test('how a limit reads', () => {
+  assert.equal(limitText(undefined), 'not stated');
+  assert.equal(limitText({ number: 'unlimited' }), 'unlimited');
+  assert.equal(limitText({ number: 'limited' }), 'limited, no number given');
+  assert.equal(limitText({ number: 'unclear' }), 'their pages disagree');
+  assert.equal(limitText({ number: 1, unit: 'event type' }), '1 event type');
+  assert.equal(limitText({ number: 1000, unit: 'response', period: 'month' }), '1,000 responses a month');
+  assert.equal(limitText({ number: 10, unit: 'result', per: 'form' }), '10 results per form');
+  assert.equal(limitText({ number: 0, unit: 'published form' }), 'no published forms');
+  assert.equal(limitText({ number: 5, unit: 'hour', period: 'unknown' }), '5 hours (period not stated)');
+  assert.equal(plural('AI query'), 'AI queries');
+  assert.equal(plural('minute of live suggestions'), 'minutes of live suggestions');
+});
+
+test('every row of the page carries the vendor link and the day', () => {
+  const src = readFileSync('src/components/FreePlanTable.astro', 'utf8');
+  assert.match(src, /class="fp-day"><a href=\{r\.url\} target="_blank" rel="nofollow noopener">\{day\(r\.checkedOn\)\}/);
+  assert.match(readFileSync('src/components/CategoryHub.astro', 'utf8'), /\{hub\.freePlanTable && <FreePlanTable table=\{hub\.freePlanTable\} \/>\}/);
+});

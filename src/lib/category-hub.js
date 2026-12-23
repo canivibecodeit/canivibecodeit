@@ -19,6 +19,7 @@ import {
   runsText,
 } from './apps.js';
 import { HUB_GROUPS } from './category-hub-groups.js';
+import { FREE_TABLES, freeTable, staleFreeLimits } from './free-limits.js';
 import { newestDay } from './freshness.js';
 
 export const GATE = {
@@ -204,7 +205,10 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     .filter(Boolean)
     .slice(0, LEFT_OUT_MAX);
   const leftOut = allLeftOut.filter((r) => daysOld(r.checkedOn, now) <= GATE.priceMaxDays);
-  const freePlans = paid
+  // Where the free plans are stored as numbers they are compared in one table
+  // (lib/free-limits.js); elsewhere each app's sentence is listed.
+  const freePlanTable = freeTable(cat, paid, { maxDays: GATE.priceMaxDays, now, name: shortName });
+  const freePlans = (Object.hasOwn(FREE_TABLES, cat) ? [] : paid)
     .map((a) => ({ slug: a.slug, name: shortName(a), text: freePlanText(a, now), checkedOn: a.pricing?.tiersCheckedOn }))
     .filter((r) => r.text)
     .sort((a, b) => a.name.localeCompare(b.name, 'en'));
@@ -224,6 +228,7 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     leftOutOld: allLeftOut.filter((r) => !leftOut.includes(r)).map((r) => r.name),
     freePlans,
     freePlansChecked: checkedRange(freePlans.map((r) => r.checkedOn)),
+    freePlanTable,
     rebuild,
     rebuildChecked: checkedRange(rebuild.map((r) => r.checkedOn)),
     // the newest check behind the picks: dateModified and the sitemap
@@ -236,7 +241,7 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
    sections that are gone because their data is past priceMaxDays. */
 export function staleParts(hub, apps = allApps(), now = Date.now()) {
   const paid = apps.filter((a) => a.category === hub.cat && isOnSale(a));
-  const oldPlans = paid.filter((a) => {
+  const oldPlans = Object.hasOwn(FREE_TABLES, hub.cat) ? staleFreeLimits(paid, GATE.priceMaxDays, now) : paid.filter((a) => {
     const day = a.pricing?.tiersCheckedOn;
     return day >= FREE_PLANS_SINCE && !freePlanText(a, now) && freePlanText(a, Date.parse(`${day}T12:00:00Z`));
   });
@@ -273,6 +278,9 @@ export function hubText(hub) {
     ...hub.sections.flatMap((g) => [g.title, ...g.picks.flatMap((p) => [p.name, p.license, p.runs, p.freePlan ?? '', p.install, p.vs.name, p.gap])]),
     ...hub.leftOut.flatMap((r) => [r.name, r.vs.name, r.reason]),
     ...hub.freePlans.flatMap((r) => [r.name, r.text]),
+    ...(hub.freePlanTable
+      ? [hub.freePlanTable.lead, ...hub.freePlanTable.rows.flatMap((r) => [r.name, ...r.answers.map((a) => a.text)]), ...hub.freePlanTable.short.flatMap((r) => [r.name, r.text])]
+      : []),
     ...hub.rebuild.map((r) => r.name),
   ].join(' ');
 }
