@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allApps, getApp, hasLivePrice, isRepurposed, monthlySpend, priceLabel, priceRemark } from '../src/lib/apps.js';
 import { altHead, paidAlternatives } from '../src/lib/alt-page.js';
+import { priceClause } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 const statusNote = { text: 'Moz now sells a calendar.', date: '2026-12-22', url: 'https://moz.com/products/pro/pricing' };
@@ -18,6 +19,11 @@ test('the price is the last one seen, with its date, and counts in no total', ()
   const text = altHead(app, { name: 'Moz', seoName: 'Moz', free: 4, paid: 2, checked: '2026-08-14' }).description;
   assert.ok(text.endsWith(` Moz itself was $49/mo, last seen ${app.pricing.checkedOn}.`), text);
   // Without a price only the fact is left.
+  // converted by us: "about", also when the product is gone
+  const pounds = { ...app, priceMonthly: 53, pricing: { ...app.pricing, convertedFrom: 'GBP' } };
+  assert.equal(priceLabel(pounds), 'was about $53/mo');
+  assert.equal(priceLabel({ ...pounds, productChangedOn: undefined, discontinued: 'was closed' }), 'was about $53/mo');
+  assert.equal(priceClause(pounds), ' was last seen at about $53 a month');
   assert.equal(priceLabel({ ...app, priceMonthly: null }) + priceRemark({ ...app, priceMonthly: null }), 'no longer sold');
   // Other apps are untouched.
   assert.equal(priceRemark(getApp('moz-pro')), '');

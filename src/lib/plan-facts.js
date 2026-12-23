@@ -2,7 +2,7 @@
    pricing fields only (tiers, freeTierCaps, plan, unit, priceMonthly), never
    from prose or notes. Every sentence is a fixed pattern; when the fields do
    not carry it, the function returns null and the page leaves it out. */
-import { formatUsd as plainUsd, formatYearly, hasLivePrice, isClosedToNew, isGone, isRepurposed, ownFreePlanPick, pickText, priceLabel } from './apps.js';
+import { formatUsd as plainUsd, formatYearly, hasLivePrice, isClosedToNew, isGone, isRepurposed, lastPrice, ownFreePlanPick, pickText, priceLabel } from './apps.js';
 
 // "no free tier; 14-day trial", "no permanent free tier; ...". The leading
 // "no" is how the field says it; "no numeric cap" further on does not count.
@@ -725,8 +725,8 @@ export function costAnswer(app) {
 export function priceClause(app) {
   // Without a past price there is nothing to add to the page's own line on how
   // the product ended (one retired in the US only is still sold elsewhere).
-  if (isGone(app)) return app.priceMonthly != null ? `, once $${formatUsd(app.priceMonthly)} a month, is no longer available` : '';
-  if (isRepurposed(app)) return app.priceMonthly != null ? ` was last seen at $${formatUsd(app.priceMonthly)} a month` : '';
+  if (isGone(app)) return app.priceMonthly != null ? `, once ${lastPrice(app)} a month, is no longer available` : '';
+  if (isRepurposed(app)) return app.priceMonthly != null ? ` was last seen at ${lastPrice(app)} a month` : '';
   if (soldOnce(app)) return ` ${oncePrice(app).text}`;
   const head = headline(app);
   if (head && app.paidExtra) return ` is free; ${app.paidExtra} costs ${head.short}`;
