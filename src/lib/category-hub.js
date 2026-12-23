@@ -10,6 +10,7 @@ import {
   allApps,
   ALTERNATIVES_PAGE_MIN,
   CATEGORIES,
+  formatUsd,
   formatLicense,
   isOnSale,
   productPageLink,
@@ -18,6 +19,7 @@ import {
   runsText,
 } from './apps.js';
 import { HUB_GROUPS } from './category-hub-groups.js';
+import { FREE_TABLES, freeTable, staleFreeLimits } from './free-limits.js';
 import { newestDay } from './freshness.js';
 import { listPrice } from './plan-facts.js';
 
@@ -146,26 +148,48 @@ export function freePlanText(app, now = Date.now()) {
   return text[0].toUpperCase() + text.slice(1);
 }
 
+/* A guide with the free plans table prints one price per product, the one of
+   the first paid plan: in the table, in the YES section and in the list of
+   paid apps. A price we converted to dollars is rounded and says "about". */
+export const mainPrice = (paid) => (paid.monthly > 0 ? paid.monthly : paid.yearly);
+export const usdText = (amount, converted) => (converted ? `about $${Math.round(amount)}` : `$${formatUsd(amount)}`);
+const guidePrices = (table) =>
+  new Map(
+    [...table.rows, ...table.short, ...table.none, ...table.unread]
+      .filter((r) => r.paid)
+      .map((r) => [r.slug, { amount: mainPrice(r.paid), text: `${usdText(mainPrice(r.paid), r.paid.converted)}/mo`, checkedOn: r.checkedOn }]),
+  );
+
 // The day behind the price of a paid app: null when its text has no figure
 // ("price on request"). A price that is not by the month comes from the table.
 function priceDay(a) {
   if (a.priceMonthly != null) return a.pricing?.checkedOn;
   return /\d/.test(listPrice(a, { short: true })) ? (a.pricing?.tiersCheckedOn ?? a.pricing?.checkedOn) : null;
 }
-const priceIsOld = (a, now) => priceDay(a) !== null && daysOld(priceDay(a), now) > GATE.priceMaxDays;
 
 /* Paid apps with a YES verdict. The monthly prices are printed only when every
    one of them was checked recently, so the section carries one honest date; an
    older price of another kind is left out by itself. */
-function rebuildRows(apps, now) {
-  const yes = apps.filter((a) => a.verdict === 'yes').sort((a, b) => a.name.localeCompare(b.name, 'en'));
-  const priced = yes.every((a) => a.priceMonthly == null || daysOld(a.pricing?.checkedOn, now) <= GATE.priceMaxDays);
-  return yes.map((a) => ({
-    slug: a.slug,
-    name: shortName(a),
-    price: !priced || priceIsOld(a, now) ? null : listPrice(a, { short: true }),
-    checkedOn: priced && !priceIsOld(a, now) ? priceDay(a) : null,
-  }));
+function rebuildRows(apps, now, prices) {
+  const isOld = (day) => day !== null && daysOld(day, now) > GATE.priceMaxDays;
+  const yes = apps
+    .filter((a) => a.verdict === 'yes')
+    .sort((a, b) => a.name.localeCompare(b.name, 'en'))
+    .map((a) => {
+      const guide = prices.get(a.slug);
+      const price = guide ?? { text: listPrice(a, { short: true }), checkedOn: priceDay(a) };
+      return { slug: a.slug, name: shortName(a), price, byMonth: guide != null || a.priceMonthly != null };
+    });
+  const priced = yes.every(({ price, byMonth }) => !byMonth || !isOld(price.checkedOn ?? undefined));
+  return yes.map(({ slug, name, price }) => {
+    const shown = priced && !isOld(price.checkedOn);
+    return {
+      slug,
+      name,
+      price: shown ? price.text : null,
+      checkedOn: shown ? price.checkedOn : null,
+    };
+  });
 }
 
 /* ---------- the hub ---------- */
@@ -214,11 +238,15 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     .filter(Boolean)
     .slice(0, LEFT_OUT_MAX);
   const leftOut = allLeftOut.filter((r) => daysOld(r.checkedOn, now) <= GATE.priceMaxDays);
-  const freePlans = paid
+  // Where the free plans are stored as numbers they are compared in one table
+  // (lib/free-limits.js); elsewhere each app's sentence is listed.
+  const freePlanTable = freeTable(cat, paid, { maxDays: GATE.priceMaxDays, now, name: shortName });
+  const freePlans = (Object.hasOwn(FREE_TABLES, cat) ? [] : paid)
     .map((a) => ({ slug: a.slug, name: shortName(a), text: freePlanText(a, now), checkedOn: a.pricing?.tiersCheckedOn }))
     .filter((r) => r.text)
     .sort((a, b) => a.name.localeCompare(b.name, 'en'));
-  const rebuild = rebuildRows(paid, now);
+  const prices = freePlanTable ? guidePrices(freePlanTable) : new Map();
+  const rebuild = rebuildRows(paid, now, prices);
   const open = picks.filter((p) => p.openSource).length;
   const title = hubTitle(def.noun, picks.length);
 
@@ -226,7 +254,7 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     cat,
     title,
     description: `Free and open-source ${def.noun}, ${plural(picks.length, 'pick', 'picks')} by job: licence, how each one runs and what it lacks against a paid app. Plus ${plural(paid.length, 'paid app', 'paid apps')} with a verdict on each.`,
-    counts: { picks: picks.length, open, paid: paid.length, closed: inCat.length - paid.length, yes: rebuild.length },
+    counts: { picks: picks.length, open, plans: freePlanTable?.rows.length ?? 0, paid: paid.length, closed: inCat.length - paid.length, yes: rebuild.length },
     sections,
     picks,
     leftOut,
@@ -234,6 +262,8 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     leftOutOld: allLeftOut.filter((r) => !leftOut.includes(r)).map((r) => r.name),
     freePlans,
     freePlansChecked: checkedRange(freePlans.map((r) => r.checkedOn)),
+    freePlanTable,
+    prices,
     rebuild,
     rebuildChecked: checkedRange(rebuild.map((r) => r.checkedOn)),
     // the newest check behind the picks: dateModified and the sitemap
@@ -246,7 +276,7 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
    sections that are gone because their data is past priceMaxDays. */
 export function staleParts(hub, apps = allApps(), now = Date.now()) {
   const paid = apps.filter((a) => a.category === hub.cat && isOnSale(a));
-  const oldPlans = paid.filter((a) => {
+  const oldPlans = Object.hasOwn(FREE_TABLES, hub.cat) ? staleFreeLimits(paid, GATE.priceMaxDays, now) : paid.filter((a) => {
     const day = a.pricing?.tiersCheckedOn;
     return day >= FREE_PLANS_SINCE && !freePlanText(a, now) && freePlanText(a, Date.parse(`${day}T12:00:00Z`));
   });
@@ -259,8 +289,21 @@ export function staleParts(hub, apps = allApps(), now = Date.now()) {
   };
 }
 
-/* The summary under the H1, in three parts so the page can link the middle. */
-export function hubSummary({ counts: c }) {
+/* The summary under the H1, in parts so the page can link to its sections.
+   Where every pick is software to install and the free plans are compared
+   further down, the summary says so: that table starts far below on a phone. */
+export function hubSummary({ cat, counts: c }) {
+  if (Object.hasOwn(FREE_TABLES, cat) && c.open === c.picks) {
+    return {
+      picks: `${c.picks} free, open-source picks, each compared with a paid app.`,
+      ...(c.plans && { ask: 'Rather not install anything?', plans: `See what the free plans of ${c.plans} paid products give you.` }),
+      then: 'Below that,',
+      paid: `all ${c.paid} paid apps`,
+      rebuild: c.yes
+        ? `; ${c.yes} of them ${c.yes === 1 ? 'gets' : 'get'} a YES: an AI agent can set up a personal replacement.`
+        : '; none of them gets a YES on this site.',
+    };
+  }
   return {
     picks: `${plural(c.picks, 'free pick', 'free picks')}, ${c.open} of them marked open source, each compared with a paid app, and`,
     paid: `all ${c.paid} paid apps`,
@@ -278,11 +321,16 @@ export function hubText(hub) {
   return [
     hub.title,
     s.picks,
+    s.ask ?? '',
+    s.plans ?? '',
     s.paid,
     s.rebuild,
     ...hub.sections.flatMap((g) => [g.title, ...g.picks.flatMap((p) => [p.name, p.license, p.runs, p.freePlan ?? '', p.install, p.vs.name, p.gap])]),
     ...hub.leftOut.flatMap((r) => [r.name, r.vs.name, r.reason]),
     ...hub.freePlans.flatMap((r) => [r.name, r.text]),
+    ...(hub.freePlanTable
+      ? [hub.freePlanTable.lead, ...hub.freePlanTable.rows.flatMap((r) => [r.name, ...r.answers.map((a) => a.text)]), ...hub.freePlanTable.short.flatMap((r) => [r.name, r.text])]
+      : []),
     ...hub.rebuild.map((r) => r.name),
   ].join(' ');
 }

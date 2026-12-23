@@ -84,8 +84,8 @@ test('lists say whose price it is when new customers cannot get it', () => {
   assert.equal(listRemark(getApp('groove')), 'existing customers');
   assert.equal(listRemark(getApp('lemon-squeezy')), ''); // no price to label
   assert.equal(listRemark(getApp('notion')), '');
-  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /data-amount>\{price\}<\/span>\{listRemark\(app\)/);
-  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /const price = listPrice\(app, \{ short: true \}\);/);
+  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /data-amount>\{priceText\}<\/span>\{listRemark\(app\)/);
+  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /const priceText = price\?\.text \?\? listPrice\(app, \{ short: true \}\);/);
   assert.match(readFileSync('public/js/app.js', 'utf8'), /\.c-price \[data-amount\]/);
 });
 
