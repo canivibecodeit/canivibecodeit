@@ -1,0 +1,61 @@
+---
+/* The list of comparison pages that pass the data gate (lib/compare.js). */
+import Base from '../../layouts/Base.astro';
+import DigestCard from '../../components/DigestCard.astro';
+import { changedTables, differences, livePairs, pairLabel, pairLastChecked, pairPath } from '../../lib/compare.js';
+
+const pairs = livePairs().sort((x, y) => pairLabel(x).localeCompare(pairLabel(y), 'en', { sensitivity: 'base' }));
+if (pairs.length === 0) return new Response(null, { status: 404 });
+
+const count = `${pairs.length} ${pairs.length === 1 ? 'pair' : 'pairs'}`;
+const title = 'Compare apps: two at a time, with a source for every answer';
+const description = `${count} of rival apps side by side: what each is for, what a team of five pays, where they differ and the limits. Each answer links to the vendor's page.`;
+const jsonld = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'The Death List', item: 'https://canivibecodeit.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Compare', item: 'https://canivibecodeit.com/compare' },
+    ],
+  },
+];
+---
+
+<Base {title} {description} {jsonld}>
+  <main class="wrap">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="/">the death list</a> / <span class="here">compare</span>
+    </nav>
+
+    <div class="list-head" style="padding-top: 20px;">
+      <h1>Compare apps</h1>
+      <span class="note">{count}</span>
+    </div>
+
+    <p class="alt-intro">
+      Two rival apps side by side: what each is for, what a team of five pays, where they differ, and the limits. Each answer links to the vendor's page.
+    </p>
+    <p class="alt-intro">
+      We count a difference only when we found both answers on the vendors' own pages. If we could not confirm one, the table says so.
+    </p>
+
+    <section class="alt-hub-group">
+      <div class="related-grid">
+        {pairs.map((p) => (
+          <a class="mini-card" href={pairPath(p)}>
+            <img src={`/icons/${p.a}.png`} alt="" width="26" height="26" loading="lazy" />
+            <img src={`/icons/${p.b}.png`} alt="" width="26" height="26" loading="lazy" />
+            <span>
+              <span class="m-name">{pairLabel(p)}</span>
+              <br />
+              <span class="m-meta">{differences(p).length} differences · checked {changedTables(p).length ? p.reviewedOn : pairLastChecked(p)}</span>
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
+  </main>
+
+  <DigestCard source="alternatives_hub" />
+</Base>

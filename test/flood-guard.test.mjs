@@ -10,7 +10,7 @@ const apps = (slug) => ['notion', 'granola', '1password'].includes(slug);
 const cfg = floodConfig();
 
 test('hot pages are the public directory pages and nothing else', () => {
-  for (const p of ['/', '/categories', '/alternatives', '/category/meeting-notes', '/alternative/appflowy', '/notion', '/notion/alternatives', '/1password']) {
+  for (const p of ['/', '/categories', '/alternatives', '/category/meeting-notes', '/alternative/appflowy', '/compare', '/compare/asana-vs-clickup', '/notion', '/notion/alternatives', '/1password']) {
     assert.equal(isHotPage(p, apps), true, p);
   }
   for (const p of ['/admin/sponsors', '/admin/tap-ad', '/sponsor', '/sponsor/stats', '/sponsor/details', '/account', '/signin', '/submit', '/post-a-build',

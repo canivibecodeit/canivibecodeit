@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, formatUnitUsd, formatUsd, formatYearly, getApp, yearlySaving } from '../src/lib/apps.js';
+import { costAnswer, yearlySteps } from '../src/lib/plan-facts.js';
+import { validateApp } from '../src/lib/validate-app.js';
 
 test('rounded figures, no floating-point noise', () => {
   assert.equal(yearlySaving({ priceMonthly: 14.95 }), 179.4);
@@ -85,4 +87,23 @@ test('no template, client script or share image prints a price without the forma
   for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), raw, f);
   assert.match('$${app.priceMonthly}/mo', raw);
   assert.match('>${app.priceMonthly}/mo', raw);
+});
+
+test('a yearly plan sold in steps has one price for the step, never one per user', () => {
+  for (const [slug, standard, premium] of [['jira', '$950', '$1,950'], ['confluence', '$720', '$1,400']]) {
+    const app = getApp(slug);
+    const row = (name) => app.pricing.tiers.find((t) => t.name === name);
+    assert.equal(yearlySteps(row('Standard')), `${standard} a year for 1 to 10 users`);
+    assert.equal(yearlySteps(row('Premium')), `${premium} a year for 1 to 10 users`);
+    assert.match(costAnswer(app), new RegExp(`per user a month.*, or \\${standard} a year for 1 to 10 users`));
+    assert.doesNotMatch(costAnswer(app), /billed yearly/);
+  }
+  assert.equal(yearlySteps({ name: 'Pro', monthly: 5, annualPerMonth: 4 }), null);
+  const app = structuredClone(getApp('jira'));
+  const problems = () => validateApp(app).filter((p) => p.includes('yearlyTotal'));
+  assert.deepEqual(problems(), []);
+  app.pricing.tiers[1].annualPerMonth = 7.92;
+  assert.equal(problems().length, 1);
+  Object.assign(app.pricing.tiers[1], { annualPerMonth: null, yearlyTotal: { price: 950 } });
+  assert.equal(problems().length, 1);
 });
