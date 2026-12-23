@@ -719,6 +719,10 @@ export function costAnswer(app) {
   return out.join(' ');
 }
 
+/* The price comes from somebody else's page: the sentence that says whose and
+   from which month. Null when the vendor's own page is the source. */
+export const reportedBy = (app) => (/^Price as reported by /.test(app.pricing?.priceNote ?? '') ? app.pricing.priceNote : null);
+
 /* The price as the end of "X itself ...", for a sentence on another subject:
    " costs $15 per user a month", " has paid plans from $39 a month", ", once
    $24 a month, is no longer available". Empty when there is nothing to say. */
