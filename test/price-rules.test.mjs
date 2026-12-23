@@ -23,7 +23,7 @@ test('a converted price says "about" and names the currency the vendor bills in'
   // a vendor with dollar prices of its own is not converted
   for (const slug of ['zenkit', 'zeeg', 'fibery', 'heyflow', 'proton-drive-plus']) assert.doesNotMatch(cost(slug), /about|euros/, slug);
   for (const app of live.filter((a) => a.pricing?.convertedFrom)) {
-    for (const t of texts(app)) assert.doesNotMatch(t, /(?<!about )\$[1-9]/, `${app.slug}: ${t}`);
+    for (const t of [...texts(app), priceText(app)]) assert.doesNotMatch(t, /(?<!about )\$[1-9]/, `${app.slug}: ${t}`);
   }
 });
 
@@ -258,7 +258,7 @@ test('a price that exists only with yearly billing says so, with the yearly amou
     // Not known to the cent, and fields that disagree: no amount.
     [app(4.13), '$4.13/mo, billed yearly', '$4.13 a month, billed yearly (Pro,'],
     [app(4.7, { notes: '$56 a year.' }), '$4.70/mo, billed yearly', '$4.70 a month, billed yearly (Pro,'],
-    [app(9.22, {}, { convertedFrom: 'EUR' }), '$9.22/mo, billed yearly', 'about $9.22 a month, billed yearly (Pro, billed in euros,'],
+    [app(9.22, {}, { convertedFrom: 'EUR' }), 'about $9.22/mo, billed yearly', 'about $9.22 a month, billed yearly (Pro, billed in euros,'],
   ];
   for (const [a, text, answer] of cases) {
     assert.equal(priceText(a), text);

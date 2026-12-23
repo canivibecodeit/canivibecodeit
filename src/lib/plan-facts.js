@@ -470,8 +470,9 @@ export function priceText(app) {
     return `, billed yearly${total ? ` ($${formatUsd(total)})` : ''}`;
   };
   const head = headline(app);
-  if (head) return `${priceLabel(app, { grouped: true })}${head.yearly ? billedYearly(head.row, app.priceMonthly) : ''}`;
-  if (app.priceMonthly != null) return priceLabel(app);
+  const about = convertedFrom(app, head?.row) ? 'about ' : '';
+  if (head) return `${about}${priceLabel(app, { grouped: true })}${head.yearly ? billedYearly(head.row, app.priceMonthly) : ''}`;
+  if (app.priceMonthly != null) return `${about}${priceLabel(app)}`;
   if (isClosedToNew(app)) return 'closed to new customers';
   const fee = saleFee(app)?.replace(/^charges /, '');
   if (byUse(app)) return useRate(app) ?? fee ?? 'charged by use';
