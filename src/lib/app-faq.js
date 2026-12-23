@@ -66,6 +66,16 @@ export function noVerdictAnswer(app) {
    free pick under an open licence (neither counted nor to be called closed),
    there is nothing true to say about the picks, and the answer is null. */
 const CODE_HOST = /^https?:\/\/(?:[\w-]+\.)*(?:github|gitlab|codeberg|sr|sourceforge)\.(?:com|org|ht|net)\b/;
+/* priorArt projects with public code under a licence that limits use, read in
+   the repositories. Such a project never carries a "Yes". */
+const NOT_OPEN_REPOS = new Set([
+  'github.com/open-webui/open-webui', // Open WebUI License
+  'github.com/n8n-io/n8n', // Sustainable Use License
+  'github.com/invoiceninja/invoiceninja', // Elastic License 2.0
+  'github.com/baptistearno/typebot.io', // FSL-1.1-Apache-2.0
+  'github.com/nocodb/nocodb', // Sustainable Use License
+]);
+const openRepo = (p) => !NOT_OPEN_REPOS.has(p.url.toLowerCase().replace(/^https?:\/\/(?:www\.)?|\/$/g, ''));
 const nameAndText = (p) => `${p.name} (${/[.!?]$/.test(p.desc) ? p.desc : `${p.desc}.`})`;
 // The same as whole sentences: "Appsmith (Open-source low-code platform)."
 const sentences = (list) => list.map((p) => `${p.name} (${p.desc.replace(/\.$/, '')}).`).join(' ');
@@ -94,7 +104,11 @@ export function openSourceAnswer(app, { picks, hasAltPage }) {
     ];
     return `Not among the picks on this page. ${why.filter(Boolean).join(' ')}`;
   }
-  return publicCode.length > 0
-    ? `Yes: ${sentences(publicCode)} Using prior art is also vibecoding; the prompt is for when you want it exactly your way.`
+  const openCode = publicCode.filter(openRepo);
+  if (publicCode.length > 0 && openCode.length === 0) {
+    return `None under an open-source licence. The code of ${listNames(publicCode.map((p) => p.name))} is public, under a licence that limits how it may be used.`;
+  }
+  return openCode.length > 0
+    ? `Yes: ${sentences(openCode)} Using prior art is also vibecoding; the prompt is for when you want it exactly your way.`
     : 'No mature open-source alternative worth pointing at, which is exactly why the one-shot prompt on this page exists.';
 }

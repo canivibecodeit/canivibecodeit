@@ -3,7 +3,8 @@
    full = the dedicated-page card with platform icons, repo link and, when the
    entry carries a verified `facts` block, the fact rows. */
 import { existsSync } from 'node:fs';
-import { formatStars, formatMonth, formatLicense, isOpenSource, productPageLink, SELF_HOST_LABELS, FACT_RUNS_LABELS } from '../lib/apps.js';
+import PickNote from './PickNote.astro';
+import { formatStars, formatMonth, formatLicense, isLicenseOnly, isOpenSource, productPageLink, runsText, SELF_HOST_LABELS, verifiedText } from '../lib/apps.js';
 
 const { alt, compact = false, i = 0, appName = null } = Astro.props;
 
@@ -16,11 +17,12 @@ const prod = compact ? null : productPageLink(alt.name, alt.url);
 // prose facts (the catch, a real setup blocker) render as left-bar callouts.
 const f = alt.facts;
 const open = isOpenSource(alt);
-const setupClean = f ? f.setupBlocker == null : false;
+const licenseOnly = isLicenseOnly(f);
+const setupClean = f && !licenseOnly ? f.setupBlocker == null : false;
 const ledgerRows = f
   ? [
       ['license', formatLicense(f.license)],
-      ['runs', FACT_RUNS_LABELS[f.runs]],
+      ['runs', runsText(f)],
       ['install', f.install],
       ['engines', f.engines],
       ['data', f.dataFormat],
@@ -92,6 +94,7 @@ const ICONS = {
       )}
       <span class="alt-main">
         <span class="alt-name">{alt.name}</span>
+        <PickNote pick={alt} plain />
         <span class="alt-desc">{alt.desc}</span>
       </span>
       <span class="alt-meta">
@@ -139,6 +142,7 @@ const ICONS = {
             )}
           </span>
         </div>
+        <PickNote pick={alt} />
         <p class="alt-desc">{alt.desc}</p>
         {(ledgerRows.length > 0 || proseRows.length > 0) && (
           <div class="alt-facts">
@@ -158,7 +162,7 @@ const ICONS = {
                 <span class="af-cv">{v}</span>
               </p>
             ))}
-            <p class="af-verified">facts verified {f.checkedOn}</p>
+            <p class="af-verified">{verifiedText(f)}</p>
           </div>
         )}
       </div>
@@ -172,7 +176,7 @@ const ICONS = {
             <span class="alt-active"><i class="alt-dot" />active {active}</span>
           </>
         ) : (
-          <span class="alt-stars"><b class="alt-zero">$0 forever</b></span>
+          <span class="alt-stars"><b class="alt-zero">{alt.closesOn ? '$0' : '$0 forever'}</b></span>
         )}
         <span class="alt-links">
           <a href={alt.url} target="_blank" rel="noopener">{host} ↗</a>

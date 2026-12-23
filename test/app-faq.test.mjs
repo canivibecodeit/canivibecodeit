@@ -136,6 +136,10 @@ test('open-source answer: "Yes" only with an open-source pick, "closed source" o
   assert.equal(say([pick('A', 'free')], out), 'We looked at this project with public code and left it out: P (Stopped in 2024).');
   assert.match(say([], { priorArt: [{ name: 'P', url: 'https://github.com/x/p', desc: 'a project' }] }), /^Yes: P \(a project\)\. /);
   assert.match(say([], { priorArt: [{ name: 'P', url: 'https://docs.example.com/', desc: 'an API' }] }), /^No mature open-source alternative /);
+  // public code under a licence that limits use is no "Yes", in whatever way its link is written
+  const n8n = { name: 'n8n', url: 'https://github.com/n8n-io/n8n/', desc: 'a workflow engine' };
+  assert.match(say([], { priorArt: [n8n, { name: 'P', url: 'https://github.com/x/p', desc: 'a project' }] }), /^Yes: P \(a project\)\. Using/);
+  assert.equal(say([], { priorArt: [n8n] }), 'None under an open-source licence. The code of n8n is public, under a licence that limits how it may be used.');
 });
 
 test('open-source answer, all apps', () => {

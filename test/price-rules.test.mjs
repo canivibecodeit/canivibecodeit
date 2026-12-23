@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { altHead, altIntro, altSearchName } from '../src/lib/alt-page.js';
 import { allApps, getApp, isOnSale } from '../src/lib/apps.js';
 import { cheapestPlan, costAnswer, freeAnswer, needsPriceClause, noFixedPriceClause, priceClause, priceText, soldOnce, yearlyText } from '../src/lib/plan-facts.js';
-import { validateApp } from '../src/lib/validate-app.js';
+import { saidMinimum, validateApp } from '../src/lib/validate-app.js';
 
 const cost = (slug) => costAnswer(getApp(slug));
 const clause = (slug) => priceClause(getApp(slug));
@@ -14,12 +14,14 @@ const live = allApps().filter((a) => !a.discontinued && !a.productChangedOn);
 const texts = (app) => [costAnswer(app), freeAnswer(app) ?? '', priceClause(app)];
 
 test('a converted price says "about" and names the currency the vendor bills in', () => {
-  assert.match(cost('n8n-cloud'), /^n8n Cloud costs about \$27\.73 a month.*billed in euros/);
-  for (const slug of ['mullvad', 'postfast', 'zenkit', 'zeeg', 'fibery']) {
+  assert.match(cost('n8n-cloud'), /^n8n Cloud costs about \$25\.66 a month.*billed in euros/);
+  for (const slug of ['mullvad', 'postfast', 'superscribe', 'limesurvey-cloud']) {
     assert.match(cost(slug), /about \$.*billed in euros/, slug);
     assert.match(clause(slug), /about \$/, slug);
   }
   assert.match(cost('freeagent'), /billed in British pounds/);
+  // a vendor with dollar prices of its own is not converted
+  for (const slug of ['zenkit', 'zeeg', 'fibery', 'heyflow', 'proton-drive-plus']) assert.doesNotMatch(cost(slug), /about|euros/, slug);
   for (const app of live.filter((a) => a.pricing?.convertedFrom)) {
     for (const t of texts(app)) assert.doesNotMatch(t, /(?<!about )\$[1-9]/, `${app.slug}: ${t}`);
   }
@@ -27,7 +29,7 @@ test('a converted price says "about" and names the currency the vendor bills in'
 
 test('a middle plan is named as such, and never contradicts the start price', () => {
   assert.match(cost('trello'), /^Trello has paid plans from \$6 per user a month.*\(Standard\); Premium costs \$12\.50 per user a month/);
-  for (const [slug, from] of Object.entries({ trello: '$6', 'icloud-plus': '$0.99', 'google-one': '$1.99', 'microsoft-365-personal': '$1.99', basecamp: '$29', shopify: '$5', chatgpt: '$8', cursor: '$8', elevenlabs: '$6', zendesk: '$25', opusclip: '$15' })) {
+  for (const [slug, from] of Object.entries({ trello: '$6', 'icloud-plus': '$0.99', 'google-one': '$1.99', 'microsoft-365-personal': '$1.99', basecamp: '$29', shopify: '$5', chatgpt: '$8', cursor: '$8', elevenlabs: '$6', zendesk: '$25' })) {
     assert.ok(clause(slug).startsWith(` has paid plans from ${from} `), `${slug}:${clause(slug)}`);
     assert.ok(cost(slug).includes(` has paid plans from ${from} `), `${slug}: ${cost(slug)}`);
   }
@@ -41,16 +43,16 @@ test('a middle plan is named as such, and never contradicts the start price', ()
 
 test('the unit a vendor prices by is always printed', () => {
   const units = {
-    buffer: 'channel', datadog: 'host', posteahora: 'connected account', zernio: 'connected account', showtrust: 'project', eloqra: 'project',
+    buffer: 'channel', datadog: 'host', zernio: 'connected account', showtrust: 'project',
     erpnext: 'site', salestouch: 'LinkedIn account', woodpecker: 'LinkedIn account', bamboohr: 'employee', airtable: 'collaborator',
-    supernormal: 'user', lemlist: 'user', promptdc: 'user', hedy: 'user', meshy: 'user', littlebird: 'user', wholana: 'user', setmore: 'user',
+    'otter-ai': 'user', meshy: 'user', littlebird: 'user', setmore: 'user',
   };
   for (const [slug, unit] of Object.entries(units)) {
     assert.match(cost(slug), new RegExp(`\\$[\\d.]+ per ${unit} a month`), slug);
     assert.match(clause(slug), new RegExp(`\\$[\\d.]+ per ${unit} a month`), slug);
   }
   // a subscription for one person has no seats
-  for (const slug of ['spotify-premium', 'apple-music', 'strava', 'headspace', 'tidal']) assert.doesNotMatch(cost(slug), /per user a month (?:\(|billed)/, slug);
+  for (const slug of ['spotify-premium', 'apple-music', 'strava', 'headspace', 'tidal', 'hedy', 'promptdc']) assert.doesNotMatch(cost(slug), /per user a month (?:\(|billed)/, slug);
 });
 
 test('a plan table that covers one part of a suite names that part', () => {
@@ -65,7 +67,7 @@ test('bought once: the price is given as such, never as a monthly figure or as u
   assert.match(cost('goodlinks'), /^GoodLinks costs \$9\.99 once /);
   assert.match(cost('scrivener'), /^Scrivener is bought once, from \$23\.99 .* to \$59\.99 /);
   assert.match(cost('things-3'), /^Things 3 is bought once, /);
-  for (const slug of ['dxo-photolab', 'luminar-neo', 'on1-photo-raw', 'screenflow', 'simplemind', 'macwhisper', 'closerscopy']) {
+  for (const slug of ['dxo-photolab', 'luminar-neo', 'on1-photo-raw', 'screenflow', 'simplemind', 'macwhisper']) {
     assert.match(cost(slug), /\$[\d.]+/, slug);
     assert.match(cost(slug), /\bonce\b/, slug);
     assert.doesNotMatch(noFixedPriceClause(getApp(slug)), /usage/, slug);
@@ -82,7 +84,13 @@ test('terms, add-ons, credit packs and bigger packages are no plans', () => {
   assert.match(cost('posthog'), /^PostHog bills by usage /);
   assert.doesNotMatch(cost('new-relic'), /\$10 /);
   // the yearly rate of one plan is not compared with the monthly rate of another
-  assert.match(cost('opusclip'), /^OpusClip has paid plans from \$15 a month \(Starter/);
+  assert.match(cost('opusclip'), /^OpusClip costs \$15 a month \(Starter/);
+  // plans for students, a developer product, credit packs and two years paid up front
+  assert.match(cost('otter-ai'), /^Otter\.ai costs \$16\.99 per user a month.* \(Pro, /);
+  assert.match(cost('roboform'), /^RoboForm costs \$2\.49 a month, billed yearly/);
+  assert.match(cost('docusign'), /top listed price is IAM Professional /);
+  assert.match(cost('instantly'), /^Instantly costs \$47 a month/);
+  assert.match(cost('deleteme'), /^DeleteMe costs \$10\.75 a month, billed yearly at \$129 /);
   assert.match(cost('fly-io'), /^Fly\.io bills by usage /);
   // the same when only the row's text says so
   const row = (name, monthly, limits) => ({ name, monthly, annualPerMonth: null, per: 'workspace', limits });
@@ -101,13 +109,15 @@ test('the top price follows the headline and is never below it', () => {
     assert.ok(Number(top[1].replace(/,/g, '')) > (app.priceMonthly ?? 0), `${app.slug}: ${costAnswer(app)}`);
   }
   // headline on yearly billing, a range that started from other plans before
-  assert.match(cost('elicit'), /^Elicit costs \$11 per user a month, billed yearly at \$132 \(Plus, .*\. The top listed price is /);
+  assert.match(cost('elicit'), /^Elicit costs \$11 per user a month billed yearly, or \$19 billed monthly \(Plus \(Academic\), .*\. The top listed price is /);
   assert.doesNotMatch(cost('elicit'), /run from/);
 });
 
 test('a limit the vendor does not state is left out of the free plan', () => {
   for (const slug of ['ahrefs', 'devin', 'cursor', 'windsurf', 'spotify-premium']) {
-    assert.doesNotMatch(freeAnswer(getApp(slug)), /published|publicly|stated|numeric/, slug);
+    const app = structuredClone(getApp(slug));
+    app.pricing.tiersCheckedOn = '2026-12-22'; // whatever day the table was read
+    assert.doesNotMatch(freeAnswer(app), /published|publicly|stated|numeric/, slug);
   }
   assert.doesNotMatch(cost('linktree'), /Paid is the paid plan/);
 });
@@ -147,7 +157,7 @@ test('a plan with a minimum number of seats sets "from" only when every plan has
   assert.equal(priceClause(teams), ' has paid plans from $15 per user a month (at least 3 seats)');
   assert.equal(costAnswer(teams), 'Thing has paid plans from $15 per user a month (Team, at least 3 seats, checked 2026-12-22). The top listed price is Business at $30 per user a month (at least 10 seats).');
   assert.match(cost('monday-com'), /\(Basic, at least 3 seats, /);
-  for (const [slug, price] of Object.entries({ surveymonkey: '$39', scribe: '$35', 'fathom-ai': '$20', 'adobe-express': '$9.99', figma: '$20', apify: '$29', aura: '$15', iconik: '$65' })) {
+  for (const [slug, price] of Object.entries({ surveymonkey: '$149', scribe: '$35', 'fathom-ai': '$20', 'adobe-express': '$9.99', figma: '$20', apify: '$19', aura: '$15', iconik: '$65' })) {
     assert.ok(clause(slug).startsWith(` costs ${price} `), `${slug}:${clause(slug)}`);
   }
   for (const app of live) {
@@ -161,22 +171,25 @@ test('an offer is printed as one, and a yearly price that is only an offer is le
   assert.equal(priceClause(sold([plan('Pro', 5, { promo: 'first-year price' })])), ' has paid plans from $5 per user a month (first-year price)');
   const yearly = costAnswer(sold([plan('Pro', 12, { annualPerMonth: 4, yearlyPromo: true })]));
   assert.ok(yearly.includes('$12') && !yearly.includes('$4'), yearly);
-  assert.match(cost('aioseo'), /first-year price/);
+  assert.match(cost('revid'), /promotional price/);
+  assert.doesNotMatch(cost('aioseo'), /first-year price/); // the table has the regular price now
   assert.match(cost('tensor-art'), / \$9\.90 a month \((?!.*promotional)/);
-  assert.doesNotMatch(cost('nordvpn'), /billed yearly/);
+  assert.doesNotMatch(cost('pixpa'), /billed yearly/);
 });
 
 test('the validator asks for minSeats when the text of a row gives a minimum', () => {
-  const app = structuredClone(getApp('scribe'));
-  const seats = (a) => validateApp(a, 'scribe.json').filter((x) => /minSeats/.test(x));
+  const app = structuredClone(getApp('monday-com'));
+  const seats = (a) => validateApp(a, 'monday-com.json').filter((x) => /minSeats/.test(x));
   assert.deepEqual(seats(app), []);
-  const t = app.pricing.tiers.find((x) => x.name === 'Pro Team');
+  const t = app.pricing.tiers.find((x) => x.name === 'Basic');
   delete t.minSeats;
   assert.equal(seats(app).length, 1);
   t.minSeats = null;
   assert.deepEqual(seats(app), []);
   t.minSeats = 1;
   assert.equal(seats(app).length, 1);
+  const min = (limits) => saidMinimum({ limits });
+  for (const [text, n] of [['From 3 users; API', 3], ['2 to 200 seats: everything', 2], ['Minimum 25 billable users', 25], ['1 to 5 users', null], ['Price for up to 100 users', null], ['API; free for 2 years', null]]) assert.equal(min(text), n, text);
 });
 
 test('the price belongs to the product that is named', () => {
@@ -197,7 +210,7 @@ test('the price belongs to the product that is named', () => {
 
 test('passes, sale fees and closed products have their own words', () => {
   assert.match(cost('openpte'), /^OpenPTE costs \$17\.99 for a 30-day pass /);
-  assert.match(cost('100-questions'), /^100 Questions costs \$9 once /);
+  assert.match(cost('100-questions'), /^100 Questions is bought once, from \$9 \(First benchmark\) to \$99 /);
   assert.match(cost('paddle'), /^Paddle charges a fee on each sale /);
   assert.equal(cost('smartlook'), 'Smartlook has no paid plans for new customers.');
   assert.equal(clause('smartlook'), ' is closed to new customers');

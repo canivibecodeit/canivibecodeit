@@ -40,7 +40,7 @@ const formatUsd = (n) => plainUsd(n, { grouped: true });
    - `promo`: the price is an offer ("first-year price"). Printed with it.
    - `yearlyPromo`: only the yearly-billing price is one. It is left out. */
 const RESTRICTED_PLAN =
-  /\b(?:(?<!hobby & )student|teacher|education|edu|educational|academic|nonprofit|promotional|new customers|existing customers|legacy|add-?ons?|extra credits?|upgrade)\b/i;
+  /\b(?:(?<!hobby & )students?|teachers?|educators?|professors?|education|edu|educational|academic|nonprofits?|promotional|new customers|existing customers|legacy|add-?ons?|extra credits?|upgrade)\b/i;
 const BY_USE = /\bpay[- ]?as[- ]?you[- ]?go\b/i;
 
 const same = (a, b) => a != null && b != null && Math.abs(a - b) < 0.011;

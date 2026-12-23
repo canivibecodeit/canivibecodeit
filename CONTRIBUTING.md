@@ -58,7 +58,9 @@ directly.
         "monthly": 14,           // USD/month billed monthly; null = not offered
         "annualPerMonth": null,  // USD/month billed annually; null = not offered
         "per": "user",           // "user" | "workspace" | "flat"
-        "limits": "Unlimited meetings and history.",  // numeric caps, one line
+        "limits": "Unlimited meetings and history.",  // numeric caps, one line. A plan sold in sizes
+                                 // says "From ..." and the largest price; a price in another
+                                 // unit comes first ("$1 per credit; ...")
         "notes": null
         // Optional, when the row is no plan a new customer takes by itself:
         // "kind": "add-on"      // add-on | usage | term | volume | restricted. Such a row
@@ -73,8 +75,8 @@ directly.
         // "convertedFrom": "EUR" // this row's USD figure is converted
       }
     ],
-    // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $27.73"
-                                 // and name it
+    // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $25.66"
+                                 // and name it; converted at the ECB rate of checkedOn, named in "notes"
     // "once": 9.99,             // unit "one-time" without a priced row in tiers
     // "passDays": 30,           // what "once" buys is a pass for that many days
     // "product": "Superhuman Mail",  // when the table covers one part of a suite
@@ -116,6 +118,8 @@ directly.
       "facts": {                             // optional verified fact block, see rules below
         "license": "AGPL-3.0",               // SPDX id, "proprietary-free", or null
         "runs": "both",                      // "local" | "cloud" | "both" | "self-hosted"
+        "hosted": "free",                    // optional, their own hosting: "free" | "trial" | "paid" | "none"
+        "freePlan": "1 user, 100 MB, 7 days of history",  // optional, limits of that free plan, or null
         "install": "Desktop download; docker compose for the server",  // one line
         "engines": null,                     // AI tools: models/backends it uses, else null
         "dataFormat": "Markdown files on disk",  // where user data lives, or null
@@ -221,13 +225,15 @@ best first. Every entry must clear all four bars:
    adoption (rough bar: 500+ stars or active releases plus a real docs site).
 4. **An alternative to this app's core job**, not an adjacent tool.
 
-Whether a pick is called open source is decided by `facts.license`, read at the
-source: the free plan of an MIT product counts, a public repository under a
-licence that limits use does not. Give the same product the same licence on every
-page. Without a licence on record the open-source question is left out.
+Whether a pick is called open source is decided by `type` and `facts.license`
+together, the licence read at the source. A public repository under a licence that
+limits use is `free`, and so is the free plan of a hosted service, whatever its
+code is under. Give the same product the same licence on every page.
 
-`type: "free"` means closed-source freeware or a genuinely sufficient free tier —
-`repo`, `stars` and `lastCommit` are `null` for those. `selfHost` is honest about
+`type: "free"` means closed-source freeware, a genuinely sufficient free tier, or
+public code whose license limits use (name it in `facts.license`) — `repo`,
+`stars` and `lastCommit` are `null` for those. `stars` may also be `null` when the
+code is on a host without stars. `selfHost` is honest about
 what "free" costs to run: `hosted` (they run it), `one-click` (installer or
 desktop app), `docker` (a container and a compose file), `ops` (a real stack —
 databases, proxies, upkeep). Write `desc` in site voice (dry, honest), never the
@@ -239,12 +245,40 @@ about the app, with the limits from `pricing.freeTierCaps`, and leave it out of
 the alternatives. A self-hosted or open-source edition of the same product is a
 real alternative and gets no mark.
 
+The same product can be an alternative to many apps. The site shows one pair of
+`stars` and `lastCommit` per repository: the pair of the entry with the newest
+`checkedOn` (same day: the later commit month). So read both again whenever you
+renew an entry's `checkedOn`; you don't have to touch the other files.
+
+Pages order the picks by stars. `"partialFit": true` on an entry puts it after
+the others, whatever its stars: use it when the product does only a part of what
+the page's app is for and the entry's own text says so (a workspace that also
+draws mind maps, on a mind map app). Leave it off otherwise. It adds no label.
+
+A pick whose vendor has announced its last day carries `"closesOn": "2027-06-30"`
+and `"closesSource"` (the vendor's page that says so, https). Put it at the end of
+the list: the pages show it last with the date and the source, and leave it out
+once that day is over. It cannot be a pick in a category guide.
+
+Use the name the vendor uses today. When a pick is renamed, add the old name to
+`src/lib/renamed-picks.js`: the validator then refuses it in every list, and the
+page prints "formerly ..." next to the new one. If the address of the product's
+page (`/alternative/<name>`) would change, keep it with `slug` there or add a
+redirect in `src/lib/path-redirects.js`.
+
 `facts` is optional per entry: verifiable facts checked against live primary
 sources (license file, repo, docs, pricing page), each block carrying its own
 `sources` and `checkedOn`. Inside it `null` is a finding, not a blank:
 `setupBlocker: null` means "verified to install clean", `engines: null` means
 "not an AI tool". Never guess a fact: leave the whole block off rather than
-padding it.
+padding it. The one exception is a block that only has `license`, `sources` and
+`checkedOn`: it records the license and says nothing about the rest. If you read
+only the license of a full block again, keep `checkedOn` and add
+`licenseCheckedOn`; the page prints both days. `hosted` and
+`freePlan` say what the vendor's own hosting costs;
+`"ownFreePlan": true` marks an entry that is the free plan of a paid product. A
+category page shows an entry that runs in the vendor's cloud only with `hosted`
+filled in.
 
 `rejectedAlternatives` captures the tools everyone recommends that FAIL the bar
 (archived, trial-only, a template rather than a product) with the reason in
