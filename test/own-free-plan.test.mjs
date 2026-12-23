@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ALT_PRODUCT_PAGE_MIN, ALTERNATIVES_PAGE_MIN, allApps, alternativeProducts, appsWithAlternativesPage, countApps, getApp, getProduct, isOnSale, monthlySpend, ownFreePlanPick, productSlug, productsWithPage, sortedAlternatives } from '../src/lib/apps.js';
+import { ALT_PRODUCT_PAGE_MIN, ALTERNATIVES_PAGE_MIN, allApps, alternativeProducts, appsWithAlternativesPage, getApp, getProduct, isOnSale, monthlySpend, ownFreePlanPick, productSlug, productsWithPage, sortedAlternatives } from '../src/lib/apps.js';
 import { sameProduct } from '../src/lib/alt-page.js';
+import { OWN_PLAN_REDIRECTS, PATH_REDIRECTS, pathRedirectTarget } from '../src/lib/path-redirects.js';
 import { ownFreePlanLine, ownPlanOf } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
@@ -82,14 +83,22 @@ test('a tool page does not count the app whose own free plan the tool is', () =>
   assert.equal(getProduct('ghost').ownApp, null);
 });
 
-test('leaving out the own app takes no tool page away', () => {
+test('a tool page that falls away with its own app leads to that app, and comes back by itself', () => {
   const pages = new Set(productsWithPage().map((p) => p.slug));
+  const url = (path) => new URL(path, 'https://canivibecodeit.com');
   for (const p of alternativeProducts()) {
-    if (p.ownApp && p.pairings.length + 1 >= ALT_PRODUCT_PAGE_MIN) assert.ok(pages.has(p.slug), p.slug);
+    if (!p.ownApp || pages.has(p.slug) || p.pairings.length + 1 < ALT_PRODUCT_PAGE_MIN) continue;
+    assert.equal(OWN_PLAN_REDIRECTS[`/alternative/${p.slug}`], `/${p.ownApp.slug}`, p.slug);
   }
-  for (const p of productsWithPage()) assert.ok(p.pairings.length >= 1, p.slug);
-  assert.equal(countApps(1), '1 app');
-  assert.equal(countApps(18, 'paid app'), '18 paid apps');
+  for (const [from, to] of Object.entries(OWN_PLAN_REDIRECTS)) {
+    const slug = from.slice('/alternative/'.length);
+    assert.equal(getProduct(slug)?.ownApp?.slug, to.slice(1), from);
+    assert.ok(!(from in PATH_REDIRECTS) && !(to in PATH_REDIRECTS), from);
+    // one hop, also with a trailing slash, and only while there is no page
+    for (const path of [from, `${from}/`]) assert.equal(pathRedirectTarget('GET', url(path), Date.now(), () => []), to);
+    assert.equal(pathRedirectTarget('GET', url(from), Date.now(), () => [{ slug }]), null);
+    assert.equal(pathRedirectTarget('GET', url(from)), pages.has(slug) ? null : to);
+  }
 });
 
 test('the tool page names the own app in one line', () => {

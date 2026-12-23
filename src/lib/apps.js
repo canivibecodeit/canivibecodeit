@@ -454,10 +454,9 @@ export const SELF_HOST_LABELS = {
 // utility vs onyx.app) is split by host below.
 const PRODUCT_SLUG_BY_HOST = new Map([['www.onyx.app', 'onyx-app'], ['onyx.app', 'onyx-app']]);
 
-// A product earns a page once it stands on the lists of 2+ paid apps; below that
-// the app's own alternatives page already tells the whole story. The app whose
-// own free plan the product is (ownFreePlan) is one of the two, so a page does
-// not come and go with that mark, but it is never counted as an app it replaces.
+// A product earns a page once it replaces 2+ paid apps; below that the app's
+// own alternatives page already tells the whole story. The app whose own free
+// plan the product is (ownFreePlan) does not count.
 export const ALT_PRODUCT_PAGE_MIN = 2;
 
 // Same product, one name, but no page of its own yet.
@@ -548,11 +547,8 @@ export function alternativeProducts() {
 }
 
 export function productsWithPage() {
-  return alternativeProducts().filter((p) => p.pairings.length + (p.ownApp ? 1 : 0) >= ALT_PRODUCT_PAGE_MIN && !NO_PAGE_YET.has(p.slug));
+  return alternativeProducts().filter((p) => p.pairings.length >= ALT_PRODUCT_PAGE_MIN && !NO_PAGE_YET.has(p.slug));
 }
-
-// "1 paid app", "12 paid apps"
-export const countApps = (n, noun = 'app') => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 export function getProduct(slug) {
   return alternativeProducts().find((p) => p.slug === slug);
