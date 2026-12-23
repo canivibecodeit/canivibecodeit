@@ -60,6 +60,8 @@ export function hasFreePlan(app) {
 /* ---------- prices: billing, currency, still valid or last seen ---------- */
 
 const SYMBOLS = { EUR: '€', GBP: '£', SGD: 'S\\$' };
+// "79.90 lei a month", "99 lei per pupil a month": the name follows the amount.
+const WORDS = { RON: 'lei(?: per [a-z]+)?' };
 const CURRENCY = '(?:[€£₹]|\\b(?:EUR|GBP|INR|RON|SGD|ECB|euros?|pounds?)\\b)';
 // A note that says our dollar price is a conversion. Read here, never printed.
 const SAYS_CONVERTED = new RegExp(`\\bconvert[^.]*${CURRENCY}|${CURRENCY}[^.]*\\bconver|published in (?:EUR|GBP)|source currency is|approximate USD equivalent`, 'i');
@@ -73,17 +75,20 @@ const positive = (n) => typeof n === 'number' && n > 0;
 const appCurrency = (p) => p.convertedFrom ?? (p.currency && p.currency !== 'USD' ? p.currency : null);
 
 /* "€24 a month, or €20 billed yearly", "£33 a month, or £330 a year", "€29 a
-   month, billed yearly", "€20 a month billed yearly". The amount before "billed yearly" is a month's or the
-   whole year's ("€81 billed yearly"); `perMonth`, our dollar price, tells which:
-   no currency here is worth so little that a month could look like a year. */
+   month, billed yearly", "€20 a month billed yearly". The amount before "billed
+   yearly" is a month's or the whole year's ("€81 billed yearly"); `perMonth`,
+   our dollar price, tells which: a month in lei is about 5 times that number, a
+   year in pounds about 9 times. */
 function printedAmounts(limits, currency, perMonth) {
   const sign = SYMBOLS[currency];
+  const word = WORDS[currency];
+  const price = sign ? `${sign}([\\d.,]*\\d)` : word ? `(\\d[\\d.,]*) ${word}` : null;
   const find = (tail) => {
-    const m = sign && new RegExp(`${sign}([\\d.,]*\\d)${tail}\\b`).exec(limits ?? '');
+    const m = price && new RegExp(`${price}${tail}\\b`).exec(limits ?? '');
     return m ? amount(m[1]) : null;
   };
   const billed = find(' a month,? billed yearly') ?? find(' billed yearly');
-  const year = billed == null ? find(' a year') : billed > perMonth * 4 ? billed : null;
+  const year = billed == null ? find(' a year') : billed > perMonth * 7 ? billed : null;
   return [find(' a month(?!,? billed yearly)'), year ? cents(year / 12) : billed];
 }
 

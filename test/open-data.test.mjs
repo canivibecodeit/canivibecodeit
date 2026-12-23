@@ -141,6 +141,11 @@ test('a converted price carries the vendor’s own amount, or is left out', () =
   assert.deepEqual(yearly('EUR', 21.38, '€20 a month billed yearly in Europe; 25 GB'), [null, 20]);
   assert.deepEqual(planPrices({ ...at, pricing: { convertedFrom: 'EUR' } }, tier({ monthly: 5.34, annualPerMonth: 5.34, limits: '€5 a month, for any length of time' })).own, [5, 5]);
   assert.deepEqual(yearly('SGD', 57.51, 'S$898 billed yearly, for revenue up to S$30,000 a year'), [null, 74.83]);
+  // Lei stand after the amount, and one dollar is almost five of them.
+  assert.deepEqual(planPrices({ ...at, pricing: { convertedFrom: 'RON' } }, tier({ monthly: 19.79, annualPerMonth: 14.98, limits: '99 lei per pupil a month, or 899 lei a year; the first 3 pupils are free' })).own, [99, 74.92]);
+  assert.deepEqual(yearly('RON', 11.97, '59.90 lei a month billed yearly'), [null, 59.9]);
+  assert.deepEqual(yearly('RON', 11.97, '59.90 lei billed yearly'), [null, 59.9]);
+  assert.deepEqual(yearly('RON', 11.97, '718.80 lei billed yearly'), [null, 59.9]);
   assert.deepEqual(planPrices({ ...at, pricing: { convertedFrom: 'EUR' } }, tier({ limits: '1 user' })), { month: null, yearly: null, currency: null, own: [null, null] });
   assert.equal(planPrices(at, tier({ notes: 'Published in EUR; converted at the ECB rate.' })).month, null);
   assert.equal(planPrices(at, tier({ notes: 'Annual price converted to a monthly equivalent.' })).month, 25.66);
