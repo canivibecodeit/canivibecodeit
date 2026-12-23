@@ -7,6 +7,8 @@ import { PATH_REDIRECTS } from './path-redirects.js';
 import { newNameFor } from './renamed-picks.js';
 
 const UNITS = ['flat', 'per-seat', 'usage', 'one-time', 'custom'];
+// Remarks about how a price page was read. Readers need the plan, not our notes.
+export const READING_NOTES = /\b(?:(?:not|be|cleanly|publicly) exposed|exposed (?:in|on|by) |(?:not|never) exposes?|exposes no|publicly rendered|crawled (?:text|page|official)|crawlable|in the crawl|parsed page|rendered page|did not render|placeholders?|not be (?:verified|read|stated)|not (?:independently |yet )?(?:verified|verifiable|confirmed|inferred)|not reliably|not safely|at verification|(?:documents?|page|pages|card) checked|(?:tier|plan|caps|allowance|commitment|only) verified|JavaScript-only|(?:live|official|accessible) (?:\w+ ){0,2}pages?|first-party (?:copy|pages?)|numeric(?:ally)?|(?:figure|description) on file|internally (?:inconsistent|contradictory)|requires review|recheck(?:ed)?)\b/i;
 const ALT_TYPES = ['open-source', 'free'];
 const ALT_PLATFORMS = ['web', 'macos', 'windows', 'linux', 'ios', 'android', 'self-hosted', 'cli', 'browser-extension'];
 const ALT_SELF_HOST = ['hosted', 'one-click', 'docker', 'ops'];
@@ -157,6 +159,15 @@ export function validateApp(app) {
     // facts. The fields travel together: a tiers array without the caps and
     // billing lines renders a half-empty pricing section.
     const p = app.pricing;
+    // Printed texts state facts about the plan, never how we read the page.
+    for (const [where, text] of [
+      ['basis', p.basis], ['billingTerms', p.billingTerms], ['hiddenCosts', p.hiddenCosts], ['freeTierCaps', p.freeTierCaps],
+      ...(Array.isArray(p.tiers) ? p.tiers.map((t, i) => [`tiers[${i}].limits`, t?.limits]) : []),
+    ]) {
+      const hit = isStr(text) && text.match(READING_NOTES);
+      if (hit) bad(`pricing.${where} says "${hit[0]}"; state the fact a reader needs, or leave the part out`);
+    }
+
     // Optional: the currency the vendor charges in when our dollar prices are
     // conversions. Pages then say "about".
     if (p.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(p.convertedFrom)) {
@@ -182,6 +193,27 @@ export function validateApp(app) {
           if (t.monthly || t.annualPerMonth) bad(`${w}: a price paid once and a monthly price belong in two rows`);
         }
       });
+      // The headline is the monthly price when the plan is sold by the month.
+      if (typeof app.priceMonthly === 'number' && Array.isArray(p.tiers)) {
+        const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
+        const row = p.tiers.find((t) => same(t?.annualPerMonth) && t.monthly > app.priceMonthly + 0.02);
+        if (row && !p.tiers.some((t) => same(t?.monthly))) {
+          bad(`priceMonthly is the yearly-billed rate of "${row.name}"; use its monthly price, ${row.monthly}`);
+        }
+      }
+      // The headline names a plan. When that plan is in the table, one of its rows
+      // carries the headline price: "Starter" also finds "Starter, 50,000 hits".
+      if (typeof app.priceMonthly === 'number' && Array.isArray(p.tiers) && isStr(p.plan)) {
+        const plan = p.plan.trim().toLowerCase();
+        const rows = p.tiers.filter((t) => {
+          const name = String(t?.name ?? '').trim().toLowerCase();
+          return name === plan || (name.startsWith(plan) && /^\s*[,(:/–-]/.test(name.slice(plan.length)));
+        });
+        const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
+        if (rows.length && !rows.some((t) => same(t.monthly) || same(t.annualPerMonth))) {
+          bad(`priceMonthly is named "${p.plan}", but no row of that plan in pricing.tiers has that price`);
+        }
+      }
       if (!isStr(p.freeTierCaps)) bad('pricing.freeTierCaps is required alongside pricing.tiers');
       if (!isStr(p.billingTerms)) bad('pricing.billingTerms is required alongside pricing.tiers');
       if (!Array.isArray(p.priceChanges)) bad('pricing.priceChanges must be an array (empty when unsourceable)');
