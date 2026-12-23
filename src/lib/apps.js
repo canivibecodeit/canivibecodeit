@@ -381,10 +381,12 @@ export function formatYearly(app, { grouped = false } = {}) {
 }
 
 // Curated free/OSS alternatives, best first: stars decide where they exist,
-// seeded order breaks ties and places the star-less free tools.
+// seeded order breaks ties and places the star-less free tools. A pick that does
+// only a part of what the page reviews (partialFit) comes after the full fits,
+// however many stars it has.
 export function sortedAlternatives(app) {
   return [...(app.alternatives ?? [])].sort(
-    (a, b) => (b.stars ?? -1) - (a.stars ?? -1)
+    (a, b) => (a.partialFit === true) - (b.partialFit === true) || (b.stars ?? -1) - (a.stars ?? -1)
   );
 }
 

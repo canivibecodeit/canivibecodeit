@@ -218,6 +218,11 @@ The same product can be an alternative to many apps. The site shows one pair of
 `checkedOn` (same day: the later commit month). So read both again whenever you
 renew an entry's `checkedOn`; you don't have to touch the other files.
 
+Pages order the picks by stars. `"partialFit": true` on an entry puts it after
+the others, whatever its stars: use it when the product does only a part of what
+the page's app is for and the entry's own text says so (a workspace that also
+draws mind maps, on a mind map app). Leave it off otherwise. It adds no label.
+
 `facts` is optional per entry: verifiable facts checked against live primary
 sources (license file, repo, docs, pricing page), each block carrying its own
 `sources` and `checkedOn`. Inside it `null` is a finding, not a blank:

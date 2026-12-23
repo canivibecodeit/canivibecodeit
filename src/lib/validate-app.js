@@ -314,6 +314,7 @@ export function validateApp(app) {
       if (!isStr(a.desc)) bad(`${where}.desc is required`);
       if (!ALT_SELF_HOST.includes(a.selfHost)) bad(`${where}.selfHost must be ${ALT_SELF_HOST.join(' | ')}`);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(a.checkedOn ?? '')) bad(`${where}.checkedOn must be "YYYY-MM-DD"`);
+      if (a.partialFit !== undefined && a.partialFit !== true) bad(`${where}.partialFit must be true or left off`);
       // Optional verified fact block (license/runtime/install/data facts).
       // null inside it is data ("verified none"/"does not apply"), not "unknown":
       // anything unverifiable stays null and claims no source. A block that only
