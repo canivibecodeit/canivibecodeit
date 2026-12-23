@@ -969,6 +969,13 @@ export const pricingLed = (app) => {
   return !isGone(app) && !isRepurposed(app) && typeof p.freeTier === 'string' && (app.priceMonthly != null || p.once > 0 || (p.unit === 'one-time' && Boolean(p.tiers?.some((t) => t.once > 0))));
 };
 
+/* `pricing.priceNote` where the page prints it: at the end of the answer on the
+   cost or on the free plan. Null where neither has room for it. */
+export const noteOnPage = (app) => {
+  const note = app.pricing?.priceNote;
+  return note && [costAnswer(app), freeAnswer(app)].some((text) => text?.includes(note)) ? note : null;
+};
+
 /* What the page answers to "Is X free?", from the plan table once it has been
    checked recently and its fields agree. Null leaves the question out. */
 export const isItFree = (app, name) => freeAnswer(app) ?? (pricingLed(app) ? olderFreeAnswer(app, name) : null);

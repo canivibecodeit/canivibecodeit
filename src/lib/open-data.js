@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { allApps, isClosedToNew, isGone, isOpenSource, isRepurposed, pickLicense, productSlug } from './apps.js';
 import { appLastChecked, newestDay } from './freshness.js';
-import { conditions, daysOfPass, freePlan, freePlanOnPage, licences, listNames, mainPriceDay, priceText, reportedBy, rowKind, soldOnce, yearlySteps } from './plan-facts.js';
+import { conditions, daysOfPass, freePlan, freePlanOnPage, licences, listNames, mainPriceDay, noteOnPage, priceText, reportedBy, rowKind, soldOnce, yearlySteps } from './plan-facts.js';
 /* The vendor's own amounts where an entry records them only in an editor's
    note: [monthly, a month when a year is paid], next to the dollar prices they
    belong to. Only amounts the note states go in, or that follow from what it
@@ -235,7 +235,7 @@ function appRow(app) {
     price_unit: p.unit ?? null,
     price_billing: billing,
     price_terms: terms,
-    price_note: p.priceNote ?? null,
+    price_note: noteOnPage(app),
     price_from_article: reportedBy(app) != null,
     price_status: price != null || once != null ? priceStatus(app) : priceText(app) === 'not confirmed' ? 'not confirmed' : null,
     original_currency: currency,
@@ -318,9 +318,9 @@ export const FILES = {
       price_unit: 'flat, per-seat, usage, one-time or custom',
       price_billing: 'monthly, yearly (shown per month) or once; empty when not recorded',
       price_terms: 'what that price depends on, such as a minimum of seats or an offer; empty when we have recorded nothing',
-      price_note: 'what else to know about the price; it names the article when the price comes from one',
+      price_note: 'the note on the price on this site; it names the article when the price comes from one',
       price_from_article: 'true when the price comes from an article by somebody else, because the vendor’s site does not let our tool read it',
-      price_status: 'for new customers, existing customers only, last seen (the product is gone), or not confirmed (we have no price we can stand behind); empty when we give no main price, and the plans file may have prices then',
+      price_status: 'for new customers, existing customers only, last seen (the product is gone), or not confirmed (we have no price we can stand behind); empty when we give no main price; the plans file may have prices',
       original_currency: 'filled when the price list is in another currency and the dollar price is a conversion, by us or by the vendor',
       original_price_month: 'the vendor’s own amount in that currency',
       original_price_once: 'the same for a product that is paid once',
@@ -528,7 +528,7 @@ export function statements() {
     {
       id: 'yearly-billing',
       claim: `Paying by the year makes a plan ${d.yearly.off}% cheaper per month (median).`,
-      how: `Counted over the ${n(d.yearly.plans)} plans that have both a monthly and a yearly price. Only rows with the kind plan count: add-ons and student prices are left out.`,
+      how: `Counted over the ${n(d.yearly.plans)} plans that have both a monthly and a yearly price. Only rows with the kind plan count: add-ons and student prices are left out, and so are products that are gone.`,
     },
     {
       id: 'free-tools',

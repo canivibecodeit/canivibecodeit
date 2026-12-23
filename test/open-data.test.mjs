@@ -146,6 +146,8 @@ test('the day of a price and the free plan are the ones the page gives', () => {
     answers++;
     assert.equal(r.free_plan, said.startsWith('Yes') || /but there is also a free one/.test(said) ? 'yes' : 'no', `${r.slug}: ${said}`);
   }
+  // A note the page leaves out (AirHelp's) is left out of the file.
+  for (const r of dataset().apps) if (r.price_note) assert.ok(`${costAnswer(getApp(r.slug))} ${isItFree(getApp(r.slug))}`.includes(r.price_note), r.slug);
   assert.ok(days > 800 && answers > 250, `${days} ${answers}`);
   // The plan table is older than the entry: the license price is the table's, so its day and page are too.
   const sold = getApp('things-3').pricing;
