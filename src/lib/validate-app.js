@@ -21,7 +21,7 @@ const FACT_RUNS = ['local', 'cloud', 'both', 'self-hosted'];
 const FACT_HOSTED = ['free', 'paid', 'trial', 'none'];
 const TIER_PER = ['user', 'workspace', 'flat'];
 // Rows of a plan table that are not plans by themselves (lib/plan-facts.js).
-export const TIER_KINDS = ['add-on', 'usage', 'term', 'volume', 'restricted'];
+export const TIER_KINDS = ['add-on', 'usage', 'term', 'volume', 'restricted', 'plan'];
 
 /* A row whose text gives a minimum number of seats must carry it as `minSeats`,
    or the pages would offer the price to a single buyer. `minSeats: null` says
@@ -110,6 +110,10 @@ const REQUIRED = {
 };
 
 // Returns a list of problem strings; empty means the entry passes.
+// "Coming soon and not purchasable when checked." and "regular price $399": the
+// price of the row is then one that nobody can have yet, or not for long.
+const NOT_ON_SALE = /\bcoming soon\b|\bnot (?:yet )?(?:purchasable|on sale)\b/i;
+const IS_AN_OFFER = /(?:, |licen[cs]e, )regular price \$|\bdiscount from a \$|\bcampaign(?:\/\w+)? checkout\b|\bstrikes through\b|%-off price is\b|\bcurrent purchase price\b/i;
 // "The code is open under MIT", "the plugin is open source"; not "deliberately not open source".
 const SAYS_OPEN_CODE = /(?<!\bnot |\bthan )\bopen[- ]source\b|\b(?:is|are) open under\b|\bcode is (?:open|public)\b/i;
 function openCodeErrors(o, more = []) {
@@ -233,6 +237,10 @@ export function validateApp(app) {
           bad(`${w}: the text gives a minimum of ${saidMinimum(t)} seats: set minSeats (null when it means something else)`);
         }
         if (t.promo !== undefined && !(isStr(t.promo) && t.promo.length <= 60 && !/[().]$/.test(t.promo))) bad(`${w}.promo must be a few words ("first-year price")`);
+        if (t.condition !== undefined && !(isStr(t.condition) && t.condition.length <= 60 && !/[().]$/.test(t.condition))) bad(`${w}.condition must be a few words ("can renew at a higher price")`);
+        // What our own note says about a price has to be on the row: only that is printed.
+        if (priced && t.kind === undefined && NOT_ON_SALE.test(t.notes ?? '')) bad(`${w}: the note says it is not on sale yet: set kind "restricted"`);
+        if (priced && t.kind === undefined && !t.promo && !t.condition && IS_AN_OFFER.test(t.notes ?? '')) bad(`${w}: the note says the price is an offer: set promo`);
         if (t.yearlyPromo !== undefined && !(t.yearlyPromo === true && t.monthly > 0)) bad(`${w}.yearlyPromo must be true, on a row with a monthly price`);
         if (t.unit !== undefined && t.unit !== null && !(isStr(t.unit) && t.unit.length <= 30)) bad(`${w}.unit must be a short string ("LinkedIn account") or null for a flat price`);
         // Optional: what a row without a monthly price costs by use, as it reads after "costs".

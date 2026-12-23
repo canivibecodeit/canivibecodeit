@@ -2,7 +2,7 @@
    description), built from app data only. */
 import { formatLicense, hasLivePrice, isOnSale, isOpenSource, pickLicense, priceLabel, priceRemark } from './apps.js';
 import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from './legacy-heads.js';
-import { listNames, needsPriceClause, priceClause, priceSubject, priceText } from './plan-facts.js';
+import { listNames, monthlyText, needsPriceClause, priceClause, priceSubject, priceText } from './plan-facts.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -144,7 +144,7 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
         ? ` ${name} itself is free; ${app.paidExtra} costs ${priceLabel(app)}.`
         : needsPriceClause(app)
           ? ` ${itself(app, name)}${priceClause(app)}.`
-          : ` ${itself(app, name)} ${hasLivePrice(app) ? `costs ${app.pricing?.convertedFrom ? 'about ' : ''}` : ''}${priceLabel(app)}${priceRemark(app)}.`;
+          : ` ${itself(app, name)} ${hasLivePrice(app) ? `costs ${monthlyText(app)}` : priceLabel(app)}${priceRemark(app)}.`;
   if (!headSaysOpenSource(app)) {
     const picks = count(free, 'free pick', 'free picks');
     return {

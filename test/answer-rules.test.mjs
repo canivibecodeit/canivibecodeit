@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allApps, ALTERNATIVES_PAGE_MIN, getApp, licenseKind, limitedLicense, openCodeText, pickText, projectText, sortedAlternatives } from '../src/lib/apps.js';
 import { openSourceAnswer } from '../src/lib/app-faq.js';
-import { cheapestPlan, costAnswer, freeAnswer, olderFreeAnswer, priceSentence, priceText } from '../src/lib/plan-facts.js';
+import { cheapestPlan, costAnswer, freeAnswer, isConverted, monthlyText, olderFreeAnswer, priceClause, priceSentence, priceText } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 const plan = (name, monthly, annualPerMonth = null, more = {}) => ({ name, monthly, annualPerMonth, per: 'flat', limits: null, notes: null, ...more });
@@ -142,4 +142,64 @@ test('small wording: trials that cost money, own-name plans, brackets, full stop
     assert.doesNotMatch(a, /\([^()]*\([^()]*\)[^()]*\)/, app.slug);
     assert.doesNotMatch(a, /["”]\.|\.\.|undefined|null| {2}/, app.slug);
   }
+});
+
+test('check dates: every price carries the day it was read', () => {
+  const at = (checkedOn, tiersCheckedOn, tiers, more = {}) => costAnswer(make('no free tier', tiers, { checkedOn, tiersCheckedOn, ...more }, { priceMonthly: 22 }));
+  const table = [plan('Pro', 22, 15), plan('Teams', 93, 65)];
+  assert.equal(at('2026-12-22', '2026-08-14', table), 'Thing costs $22 a month (Pro, checked 2026-12-22), or $15 a month billed yearly (checked 2026-08-14). The top listed price is Teams at $93 a month (checked 2026-08-14).');
+  // one day, named once; and the same when the table is the newer reading
+  const once = 'Thing costs $22 a month, or $15 a month billed yearly (Pro, checked 2026-12-22). The top listed price is Teams at $93 a month.';
+  assert.equal(at('2026-12-22', '2026-12-22', table), once);
+  assert.equal(at('2026-08-14', '2026-12-22', table), once);
+  // a figure that is not in the newer table keeps its own day
+  assert.match(at('2026-08-14', '2026-12-22', [plan('Big', 60), plan('Teams', 93)]), /^Thing costs \$22 a month \(checked 2026-08-14\)\. The top .* \(checked 2026-12-22\)\.$/);
+  // a cheaper plan and the headline, each with its day
+  assert.match(at('2026-12-22', '2026-08-14', [plan('Mini', 9), ...table]), /^Thing has paid plans from \$9 a month \(Mini, checked 2026-08-14\); Pro costs \$22 a month \(checked 2026-12-22\), or \$15 a month billed yearly \(checked 2026-08-14\)\. /);
+  // a day never moves to a figure of the older table
+  for (const app of allApps()) {
+    const p = app.pricing ?? {};
+    if (app.discontinued || !(p.checkedOn > p.tiersCheckedOn)) continue;
+    const top = costAnswer(app).match(/The top listed price is .*?\.(?= |$)(?! )/)?.[0] ?? costAnswer(app).match(/The top listed price is [^)]*(?:\([^)]*\))?[^)]*\([^)]*checked [\d-]+\)/)?.[0];
+    if (top) assert.doesNotMatch(top, new RegExp(p.checkedOn), app.slug);
+    if (/The top listed price/.test(costAnswer(app)) && app.priceMonthly != null) assert.match(costAnswer(app).split('The top listed price')[1], new RegExp(`checked ${p.tiersCheckedOn}`), app.slug);
+  }
+});
+
+test('a plan that is not on sale yet, or on offer, is labelled', () => {
+  assert.match(costAnswer(getApp('anytype')), /Anytype for Business, Cloud-hosted at \$20 per user/);
+  assert.doesNotMatch(costAnswer(getApp('scantoexcel')), /API/);
+  assert.match(costAnswer(getApp('rankhog')), /\$99 per product a month \(Standard, promotional price/);
+  const errors = (slug, change) => { const app = structuredClone(getApp(slug)); change(app.pricing.tiers); return validateApp(app).join('\n'); };
+  assert.match(errors('anytype', (t) => { delete t.at(-1).kind; }), /not on sale yet: set kind "restricted"/);
+  assert.match(errors('rankhog', (t) => { delete t[0].promo; }), /the price is an offer: set promo/);
+  assert.equal(errors('rankhog', () => {}), '');
+});
+
+test('units: a host stays a host, a minimum of seats is priced per user', () => {
+  assert.match(costAnswer(getApp('datadog')), /Enterprise at \$41 per host a month/);
+  for (const slug of ['docusign', 'sembly-ai', 'imagineart']) assert.match(costAnswer(getApp(slug)), /per user a month \(at least \d seats/, slug);
+  for (const app of allApps()) if (!app.discontinued && (app.pricing?.tiers ?? []).some((t) => /per host/i.test(t.limits ?? ''))) assert.doesNotMatch(costAnswer(app), /per user/, app.slug);
+});
+
+test('no page gives $0 or nothing as the price of something that costs money', () => {
+  assert.equal(priceClause(getApp('openpte')), ' costs $17.99 for a 30-day pass');
+  for (const app of allApps()) if (!app.discontinued && app.priceMonthly == null) assert.doesNotMatch(`${priceClause(app)} ${priceText(app)}`, /\$0(?:\/| |$)|null|NaN/, app.slug);
+});
+
+test('one price the buyer chooses, a plan open to everybody, a licence for good, a price per document', () => {
+  assert.match(costAnswer(getApp('rocket-money')), /^Rocket Money has paid plans from \$7 a month \(Premium, you choose the price, usually \$7 to \$14, checked/);
+  assert.match(costAnswer(getApp('connected-papers')), /from \$6 a month, billed yearly at \$72 \(Academic, for academic and personal use/);
+  assert.match(costAnswer(getApp('photoleap')), /It can also be bought once, for \$279\.99 \(Photoleap Pro Lifetime\)\./);
+  assert.doesNotMatch(costAnswer(getApp('scantoexcel')), /bought once/, 'a pack of pages is no licence');
+  assert.match(costAnswer(getApp('termsfeed')), /^TermsFeed costs \$19, \$29 or \$89 per document \(checked/);
+});
+
+test('descriptions: a converted price says about, a yearly price says so, with the year it is billed at', () => {
+  const lt = getApp('languagetool');
+  assert.equal(isConverted(lt), true);
+  assert.match(monthlyText(lt), /^about \$/);
+  const app = make('no free tier', [plan('Silver', null, 4.17, { notes: 'billed $49.99/year.' })], {}, { priceMonthly: 4.17 });
+  assert.equal(monthlyText(app, { year: true }), '$4.17/mo billed yearly ($49.99/yr)');
+  assert.equal(monthlyText({ ...app, priceMonthly: 24, pricing: { ...app.pricing, tiers: [plan('Pro', 24)] } }, { year: true }), '$24/mo ($288/yr)');
 });

@@ -19,7 +19,7 @@ test('a plan bought once has its price, and no monthly one', () => {
 });
 
 test('converted prices say "about", and the text names the euro price', () => {
-  assert.match(page, /const about = app\.pricing\?\.convertedFrom \? 'about ' : ''/);
+  assert.match(page, /const about = isConverted\(app\) \? 'about ' : ''/);
   // Older entries keep the euro price in a row's notes; the page names the currency there.
   const converted = allApps().filter((a) => a.pricing?.convertedFrom === 'EUR' && /EUR$/.test(a.pricing.native) && a.pricing.tiers);
   assert.ok(converted.length >= 2);

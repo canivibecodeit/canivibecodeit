@@ -97,7 +97,7 @@ test('terms, add-ons, credit packs and bigger packages are no plans', () => {
   const metered = { name: 'Thing', priceMonthly: null, pricing: { unit: 'usage', basis: 'usage-based', tiersCheckedOn: '2026-12-21', tiers: [row('Free', 0, '3 machines'), row('Developer', null, 'No platform fee; per-second billing.'), row('Team', 250, '2,500 machines')] } };
   assert.equal(costAnswer(metered), 'Thing bills by usage (checked 2026-12-21). Plans with a fixed price start at $250 a month (Team).');
   for (const app of live) {
-    const kinds = (app.pricing?.tiers ?? []).filter((t) => t.kind && t.kind !== 'usage' && t.name !== app.pricing.plan);
+    const kinds = (app.pricing?.tiers ?? []).filter((t) => t.kind && !['usage', 'plan'].includes(t.kind) && t.name !== app.pricing.plan);
     for (const t of kinds) assert.ok(!costAnswer(app).includes(`(${t.name}`) && !costAnswer(app).includes(` is ${t.name} at `), `${app.slug}: ${t.name}`);
   }
 });
@@ -109,7 +109,7 @@ test('the top price follows the headline and is never below it', () => {
     assert.ok(Number(top[1].replace(/,/g, '')) > (app.priceMonthly ?? 0), `${app.slug}: ${costAnswer(app)}`);
   }
   // headline on yearly billing, a range that started from other plans before
-  assert.match(cost('elicit'), /^Elicit costs \$11 per user a month billed yearly, or \$19 billed monthly \(Plus, Academic, .*\. The top listed price is /);
+  assert.match(cost('elicit'), /^Elicit costs \$11 per user a month billed yearly.*\(Plus, Academic, .* \$19 billed monthly.*\. The top listed price is /);
   assert.doesNotMatch(cost('elicit'), /run from/);
 });
 

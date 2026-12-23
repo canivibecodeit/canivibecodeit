@@ -63,13 +63,16 @@ directly.
                                  // unit comes first ("$1 per credit; ...")
         "notes": null
         // Optional, when the row is no plan a new customer takes by itself:
-        // "kind": "add-on"      // add-on | usage | term | volume | restricted. Such a row
+        // "kind": "add-on"      // add-on | usage | term | volume | restricted | plan. Such a row
                                  // stays in the table and never sets "from $X".
                                  // restricted: only some buyers get it, or it is part of
-                                 // the tool (students, a viewer seat, a side product)
+                                 // the tool (students, a viewer seat, a side product), or
+                                 // it is not on sale yet. "plan" is the opposite: a plan
+                                 // for everybody whose name sounds restricted
         // "rate": "$10 per hour of audio"  // what a row without a subscription costs by use
         // "minSeats": 3         // the plan starts at 3 seats; required when "limits" says so
         // "promo": "first-year price" // the price is an offer; printed next to it
+        // "condition": "can renew at a higher price" // anything else to know with the price; printed next to it
         // "yearlyPromo": true   // only annualPerMonth is an offer; sentences leave it out
         // "once": 59.99         // USD paid once (monthly and annualPerMonth null)
         // "unit": "channel"     // what the price is per, when "per" cannot say it; null = flat
