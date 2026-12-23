@@ -90,7 +90,15 @@ export function paidPlan(app) {
   const tier = (p.tiers ?? []).find((t) => t.name === name);
   // A price we converted from another currency is not the vendor's figure.
   const converted = p.convertedFrom != null || /\bconverted (?:from|at)\b/i.test(tier?.notes ?? '');
-  if (tier) return { name, monthly: tier.monthly, yearly: tier.annualPerMonth, per: tier.per, converted };
+  // A license for good next to the plan: the one payment some buyers prefer.
+  const life = (p.tiers ?? []).filter((t) => t.once > 0 && /\blifetime\b/i.test(t.name)).sort((a, b) => a.once - b.once)[0];
+  if (tier) {
+    return {
+      name, monthly: tier.monthly, yearly: tier.annualPerMonth, per: tier.per, converted,
+      ...(tier.condition && { condition: tier.condition }),
+      ...(life && { once: { name: life.name, price: life.once } }),
+    };
+  }
   if (!p.tiers && p.plan === name) return { name, monthly: app.priceMonthly, yearly: null, per: p.unit === 'per-seat' ? 'user' : 'flat', converted };
   return null;
 }
