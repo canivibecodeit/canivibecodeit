@@ -18,6 +18,7 @@ const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL(?:-\d|\b)|MPL-|BSD-|EPL-|EUP
 const FACT_RUNS = ['local', 'cloud', 'both', 'self-hosted'];
 const FACT_HOSTED = ['free', 'paid', 'trial', 'none'];
 const TIER_PER = ['user', 'workspace', 'flat'];
+const CONVERTED_CURRENCIES = ['EUR', 'GBP', 'AUD', 'SGD', 'IDR', 'RON'];
 
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 // The slug is the one field that becomes URLs, file paths (/icons/<slug>.png)
@@ -155,6 +156,11 @@ export function validateApp(app) {
     // facts. The fields travel together: a tiers array without the caps and
     // billing lines renders a half-empty pricing section.
     const p = app.pricing;
+    // Optional: the currency the vendor charges in when our dollar prices are
+    // conversions. Pages then say "about".
+    if (p.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(p.convertedFrom)) {
+      bad(`pricing.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
+    }
     if (p.tiers !== undefined) {
       const strOrNull = (v) => v === null || isStr(v);
       const priceOrNull = (v) => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
@@ -169,6 +175,11 @@ export function validateApp(app) {
         if (!TIER_PER.includes(t.per)) bad(`${w}.per must be ${TIER_PER.join(' | ')}`);
         if (!strOrNull(t.limits)) bad(`${w}.limits must be a string or null`);
         if (!strOrNull(t.notes)) bad(`${w}.notes must be a string or null`);
+        // Optional: the price of a plan that is bought once.
+        if (t.once !== undefined) {
+          if (!(typeof t.once === 'number' && Number.isFinite(t.once) && t.once > 0)) bad(`${w}.once must be a number above 0`);
+          if (t.monthly || t.annualPerMonth) bad(`${w}: a price paid once and a monthly price belong in two rows`);
+        }
       });
       if (!isStr(p.freeTierCaps)) bad('pricing.freeTierCaps is required alongside pricing.tiers');
       if (!isStr(p.billingTerms)) bad('pricing.billingTerms is required alongside pricing.tiers');

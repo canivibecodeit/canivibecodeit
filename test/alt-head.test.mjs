@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { allApps, appsWithAlternativesPage, getApp, getProduct, productPageIndexed, productsSitemap, productsWithPage } from '../src/lib/apps.js';
+import { allApps, appsWithAlternativesPage, getApp, getProduct, productPageIndexed, productsSitemap, productsWithPage, yearlySaving } from '../src/lib/apps.js';
 import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from '../src/lib/legacy-heads.js';
 import { TITLE_YEAR, altHead, altSearchName, headSaysOpenSource, keepsLegacyHead, legacyAltHead } from '../src/lib/alt-page.js';
 
@@ -124,7 +124,8 @@ test('a free app with a paid extra: the price is named as the extra\'s, and no s
   const snap = getApp('snapchat');
   const d = altHead(snap, { name: 'Snapchat', seoName: 'Snapchat', free: 3, paid: 0, checked: null, now }).description;
   assert.match(d, /Snapchat itself is free; Snapchat\+ costs \$/);
-  assert.match(readFileSync('src/pages/[slug]/alternatives.astro', 'utf8'), /saving != null && !app\.paidExtra/);
+  assert.equal(yearlySaving(snap), null);
+  assert.match(readFileSync('src/components/Ticker.astro', 'utf8'), /isOnSale\(a\) && !a\.paidExtra && a\.priceMonthly != null/);
 });
 
 test('a product page with the same text on both apps is reachable, not indexed, not in the sitemap', () => {
