@@ -355,17 +355,37 @@ test('what five people pay: worked out from the plan tables', () => {
   assert.equal(teamCost(app({}), 'Team'), null);
   // The sentences, from the real tables.
   const line = (a, b, plans, names) => teamLines(make({ a, b, team: [plans], names }))[0];
-  assert.equal(line('asana', 'jira', { a: 'Starter', b: 'Standard' }), 'For five people, Asana Starter costs $67.45 a month, or $54.95 a month billed yearly. Jira Standard costs $48.50, or $950 a year for 1 to 10 users.');
+  assert.equal(line('asana', 'jira', { a: 'Starter', b: 'Standard' }), 'For five people, Asana Starter costs $67.45 a month, or $54.95 a month billed yearly. Jira Standard costs $48.50 a month. Its yearly price is $950 for 1 to 10 users, so five people pay less by the month.');
   assert.equal(line('quickbooks-online', 'xero', { a: 'Plus', b: 'Established', use: 'who track projects' }, { a: 'QuickBooks' }), 'For five people who track projects, QuickBooks Plus costs $140 a month. Xero Established costs $97. Both bill monthly only.');
   assert.match(line('n8n-cloud', 'zapier', { a: 'Starter (Cloud)', b: 'Team' }), /n8n\w* Starter costs \u20ac24 a month, or \u20ac20 a month billed yearly\. Zapier Team costs \$103\.50/);
-  assert.match(line('firebase-blaze', 'supabase-pro', { a: 'Blaze', b: 'Pro' }, { a: 'Firebase', b: 'Supabase' }), /Firebase Blaze is billed by use, with no price per person\. Supabase Pro costs \$25 a month, billed monthly only\.$/);
+  assert.match(line('firebase-blaze', 'supabase-pro', { a: 'Blaze', b: 'Pro' }, { a: 'Firebase', b: 'Supabase' }), /^Firebase Blaze has no monthly fee; you pay for use\. Supabase Pro costs \$25 a month, billed monthly only\.$/);
   assert.equal(
     seatStepLine(make({ a: 'asana', b: 'clickup', team: [{ a: 'Starter', b: 'Core' }] })),
     'Asana sells seats in steps, so a team of six pays for 10: $134.90 a month on Starter, or $109.90 billed yearly. For six, ClickUp Core costs $72, or $54 billed yearly.',
   );
+  assert.match(seatStepLine(make({ a: 'asana', b: 'jira', team: [{ a: 'Starter', b: 'Standard' }] })), / For six, Jira Standard costs \$58\.20 a month\.$/);
+  assert.match(line('firebase-blaze', 'supabase-pro', { a: 'Blaze', b: 'Pro', plus: { b: 'use above its limits' } }, { a: 'Firebase', b: 'Supabase' }), /costs \$25 a month, plus use above its limits\.$/);
+  assert.match(line('lemlist', 'waalaxy', { a: 'Email', b: 'Business', use: 'who only send email', aside: { b: 'which includes LinkedIn' } }), /Waalaxy Business, which includes LinkedIn, costs \u20ac695/);
+  assert.match(line('n8n-cloud', 'zapier', { a: 'Starter (Cloud)', b: 'Team', dollars: true }), /costs \u20ac24 \(about \$26\) a month, or \u20ac20 \(about \$21\) a month billed yearly\. Zapier Team costs \$103\.50/);
+  // Two entries that differ in one plan are one line.
+  assert.deepEqual(teamLines(make({ a: 'asana', b: 'trello', team: [{ a: 'Starter', b: 'Standard' }, { a: 'Starter', b: 'Premium', use: 'who need a timeline' }] })), [
+    'For five people, Trello Standard costs $30 a month, or $25 a month billed yearly. Asana Starter costs $67.45, or $54.95. If they need a timeline, Asana Starter has it; Trello needs Premium, at $62.50, or $50 billed yearly.',
+  ]);
   assert.equal(seatStepLine(make({ a: 'clickup', b: 'notion', team: [{ a: 'Core', b: 'Plus' }] })), null);
   // Every pair with an opening gets its line.
   for (const p of allPairs().filter((x) => x.about)) assert.ok(teamLines(p).length && teamLines(p).every(Boolean), pairSlug(p));
+});
+
+test('a conversion has to be the one of the plan table', () => {
+  const euro = { convertedFrom: 'EUR', tiers: [{ name: 'Pro', monthly: 148.59, annualPerMonth: 73.76, per: 'user', vendorPrice: { monthly: 139, annualPerMonth: 69 } }] };
+  const dollar = { tiers: TIERS };
+  const found = (text) => checkAgainstTables(make({ example: { text, questions: [1] } }), { a: dollar, b: euro });
+  assert.deepEqual(found('It costs \u20ac139 (about $149) a month.'), []);
+  assert.match(found('It costs \u20ac139 (about $139) a month.').join(), /not the rate of the plan table/);
+  const picked = (condition) => checkAgainstTables(make({ chooseB: [{ condition, questions: [1] }] }), { a: dollar, b: euro });
+  assert.deepEqual(picked('one person pays yearly: \u20ac69 (about $74) a month'), []);
+  assert.match(picked('one person pays yearly: \u20ac69 a month').join(), /different currencies/);
+  assert.match(picked('one person pays $5 a month').join(), /different currencies/);
 });
 
 test('a sum in the example has to come out of the plan table', () => {
@@ -404,7 +424,7 @@ test('a removed pair leads to the list, in either order; one that was never live
 
 test('moving and rebuilding: both directions, the verdict points to the app page', () => {
   const m = movingLines(make());
-  assert.deepEqual(m.lines.map((l) => l.text), ['Import from a CSV file.', 'we could not confirm this.']);
+  assert.deepEqual(m.lines.map((l) => l.text), ['Import from a CSV file.', 'We could not confirm this.']);
   assert.equal(m.known, true);
   assert.equal(movingLines(make({ moving: { aToB: null, bToA: null } })).known, false);
   // A "no" has no prompt to offer.

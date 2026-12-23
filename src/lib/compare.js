@@ -161,7 +161,7 @@ const endSentence = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
    confirmed, and the page then has no such section. */
 export function movingLines(pair) {
   const { a, b } = pairNames(pair);
-  const line = (from, to, x) => ({ label: `${from} to ${to}:`, text: x ? endSentence(x.value) : 'we could not confirm this.', answer: x });
+  const line = (from, to, x) => ({ label: `${from} to ${to}:`, text: x ? endSentence(x.value) : 'We could not confirm this.', answer: x });
   const lines = [line(a, b, pair.moving.aToB), line(b, a, pair.moving.bToA)];
   return { lines, known: Boolean(pair.moving.aToB || pair.moving.bToA) };
 }
@@ -253,25 +253,61 @@ export function teamCost(app, plan, people = TEAM_SIZE) {
 
 export const teamMoney = (cost, n) => `${cost.sign}${formatUsd(n, { grouped: true })}`;
 
+/* A sum in the vendor's own currency with what it is in dollars, at the rate of
+   the plan table: "€24 (about $26)". */
+const inDollars = (app, n) => {
+  const t = app.pricing.tiers.find((x) => x.monthly > 0 && x.vendorPrice?.monthly > 0);
+  return t ? ` (about $${formatUsd(Math.round((n * t.monthly) / t.vendorPrice.monthly), { grouped: true })})` : '';
+};
+
 /* The lines under the opening: "For five people, Asana Starter costs $67.45 a
-   month, or $54.95 a month billed yearly. Jira Standard costs $48.50, or $950 a
-   year for 1 to 10 users."
-   One per entry of `team`, always worked out from today's plan tables. */
+   month, or $54.95 a month billed yearly. ClickUp Core costs $60, or $45 billed
+   yearly." One per entry of `team`, always worked out from today's plan tables.
+   Two entries that differ in one app's plan only are one line. */
 export function teamLines(pair) {
   const names = pairNames(pair);
-  return (pair.team ?? []).map(({ a, b, use, note }) => {
-    const sides = [['a', a], ['b', b]].map(([side, plan]) => ({ plan: `${names[side]} ${plan.replace(/ \([^()]*\)$/, '')}`, cost: teamCost(getApp(pair[side]), plan) }));
+  const team = pair.team ?? [];
+  const label = (side, plan) => `${names[side]} ${plan.replace(/ \([^()]*\)$/, '')}`;
+  const sideOf = (entry, side) => {
+    const app = getApp(pair[side]);
+    const cost = teamCost(app, entry[side]);
+    const money = (n) => `${teamMoney(cost, n)}${entry.dollars && ownCurrency(app) ? inDollars(app, n) : ''}`;
+    return { side, plan: label(side, entry[side]), cost, money, aside: entry.aside?.[side], plus: entry.plus?.[side] };
+  };
+
+  const [first, second] = team;
+  const shared = team.length === 2 && !first.use && second.use?.startsWith('who need ') ? ['a', 'b'].filter((s) => first[s] === second[s]) : [];
+  if (shared.length === 1) {
+    const same = sideOf(first, shared[0]);
+    const other = shared[0] === 'a' ? 'b' : 'a';
+    const [low, high] = [sideOf(first, other), sideOf(second, other)];
+    if ([same, low, high].every((s) => s.cost?.yearly != null)) {
+      const it = second.use.slice('who need '.length);
+      return [
+        `For five people, ${low.plan} costs ${low.money(low.cost.monthly)} a month, or ${low.money(low.cost.yearly)} a month billed yearly. ${same.plan} costs ${same.money(same.cost.monthly)}, or ${same.money(same.cost.yearly)}. ` +
+          `If they need ${it}, ${same.plan} has it; ${names[other]} needs ${high.plan.slice(names[other].length + 1)}, at ${high.money(high.cost.monthly)}, or ${high.money(high.cost.yearly)} billed yearly.`,
+      ];
+    }
+  }
+
+  return team.map((entry) => {
+    const sides = ['a', 'b'].map((s) => sideOf(entry, s));
     if (sides.some((s) => !s.cost)) return null;
     const priced = sides.filter((s) => !s.cost.byUse);
     const bothMonthly = priced.length === 2 && priced.every((s) => s.cost.yearly == null && s.cost.year == null);
-    const said = sides.map(({ plan, cost }) => {
-      if (cost.byUse) return `${plan} is billed by use, with no price per person.`;
-      const first = cost === priced[0].cost;
-      const yearly = cost.year != null ? `, or ${teamMoney(cost, cost.year)} a year for 1 to ${cost.upTo} users` : cost.yearly != null ? `, or ${teamMoney(cost, cost.yearly)}${first ? ' a month' : ''} billed yearly` : '';
-      const only = !yearly && !bothMonthly ? ', billed monthly only' : '';
-      return `${plan} costs ${teamMoney(cost, cost.monthly)}${first ? ' a month' : ''}${yearly}${only}.`;
+    const said = sides.map(({ plan, cost, money, aside, plus }) => {
+      if (cost.byUse) return `${plan} has no monthly fee; you pay for use.`;
+      const month = cost === priced[0].cost ? ' a month' : '';
+      const is = `${plan}${aside ? `, ${aside},` : ''} costs ${money(cost.monthly)}`;
+      if (plus) return `${is}${month}, plus ${plus}.`;
+      // A price for the whole year that five people do not reach by the month.
+      if (cost.year > cost.monthly * 12) return `${is} a month. Its yearly price is ${money(cost.year)} for 1 to ${cost.upTo} users, so five people pay less by the month.`;
+      const yearly = cost.year != null ? `, or ${money(cost.year)} a year for 1 to ${cost.upTo} users` : cost.yearly != null ? `, or ${money(cost.yearly)}${month} billed yearly` : '';
+      return `${is}${month}${yearly}${!yearly && !bothMonthly ? ', billed monthly only' : ''}.`;
     });
-    return `For five people${use ? ` ${use}` : ''}, ${said.join(' ')}${bothMonthly ? ' Both bill monthly only.' : ''}${note ? ` ${note}` : ''}`;
+    // Neither price depends on the number of people: no "for five people".
+    const start = priced.length < 2 ? '' : `For five people${entry.use ? ` ${entry.use}` : ''}, `;
+    return `${start}${said.join(' ')}${bothMonthly ? ' Both bill monthly only.' : ''}${entry.note ? ` ${entry.note}` : ''}`;
   });
 }
 
@@ -289,8 +325,9 @@ export function seatStepLine(pair) {
   const stepped = sides.find((s) => s.seats > n);
   const other = sides.find((s) => s !== stepped);
   if (!stepped || !sides.every((s) => s.cost?.monthly != null)) return null;
-  const yearly = ({ cost }) => (cost.year != null ? `, or ${teamMoney(cost, cost.year)} a year for 1 to ${cost.upTo} users` : cost.yearly != null ? `, or ${teamMoney(cost, cost.yearly)} billed yearly` : '');
-  return `${stepped.name} sells seats in steps, so a team of six pays for ${stepped.seats}: ${teamMoney(stepped.cost, stepped.cost.monthly)} a month on ${stepped.plan}${yearly(stepped)}. For six, ${other.name} ${other.plan} costs ${teamMoney(other.cost, other.cost.monthly)}${yearly(other)}.`;
+  // A yearly price above twelve monthly ones is no offer for a team of six.
+  const yearly = ({ cost }) => (cost.year > cost.monthly * 12 ? '' : cost.year != null ? `, or ${teamMoney(cost, cost.year)} a year for 1 to ${cost.upTo} users` : cost.yearly != null ? `, or ${teamMoney(cost, cost.yearly)} billed yearly` : '');
+  return `${stepped.name} sells seats in steps, so a team of six pays for ${stepped.seats}: ${teamMoney(stepped.cost, stepped.cost.monthly)} a month on ${stepped.plan}${yearly(stepped)}. For six, ${other.name} ${other.plan} costs ${teamMoney(other.cost, other.cost.monthly)}${yearly(other) || ' a month'}.`;
 }
 
 /* ---------- free picks ---------- */

@@ -81,7 +81,12 @@ export function validatePair(pair, { file, slugs }) {
   } else if (!Array.isArray(pair.team) || !pair.team.length || pair.team.length > 2) bad('team must hold one or two entries');
   else pair.team.forEach((t, i) => {
     if (!isObj(t)) return bad(`team[${i}] must be an object`);
-    only(t, ['a', 'b', 'use', 'note'], `team[${i}]`);
+    only(t, ['a', 'b', 'use', 'note', 'aside', 'plus', 'dollars'], `team[${i}]`);
+    if (t.dollars !== undefined && t.dollars !== true) bad(`team[${i}].dollars is true or left out`);
+    for (const k of ['aside', 'plus']) {
+      if (t[k] === undefined) continue;
+      if (!isObj(t[k]) || Object.keys(t[k]).some((s) => !['a', 'b'].includes(s)) || !Object.values(t[k]).every((v) => isStr(v) && v.length <= 60 && !/[$€£\d.,;]/.test(v) && !JUDGES.test(v))) bad(`team[${i}].${k} holds a few words for a or b, without a figure`);
+    }
     if (t.note !== undefined && !(isStr(t.note) && t.note.endsWith('.') && t.note.length <= 100 && !/\d/.test(t.note) && !JUDGES.test(t.note))) bad(`team[${i}].note is one short sentence without a figure ("These are list prices.")`);
     for (const s of ['a', 'b']) if (!isStr(t[s])) bad(`team[${i}].${s} must be the name of a plan`);
     if (t.use !== undefined && !(isStr(t.use) && t.use.startsWith('who ') && !/[.,;]$/.test(t.use))) bad(`team[${i}].use follows "For five people": "who need a timeline"`);
@@ -169,6 +174,14 @@ const PLAN_NAME = new RegExp(`(?<![\\w-])(?:${PLAN_WORDS})(?![\\w-])(?! (?:Payme
 const NOT_A_PLAN = /^(?:Start|Team|Teams|Standard|Grow|Personal|Early|Medium|Core|Basic)$/;
 const PRICE = /([$€£])(\d[\d,]*(?:\.\d+)?)/g;
 
+// Our conversion behind a vendor's own price: "€139 (about $149)".
+const CONVERTED = /[€£](\d[\d,]*(?:\.\d+)?) \(about \$(\d[\d,]*)\)/g;
+// A price that has no dollar amount to compare it with.
+const unlike = (text) => {
+  const left = text.replace(CONVERTED, '');
+  return /[€£]\d/.test(left) || (left === text && /\$\d/.test(left));
+};
+const toNumber = (s) => Number(s.replace(/,/g, ''));
 const near = (x, y) => Math.abs(x - y) < 0.011;
 // A price of the table: monthly, yearly per month, the year as a whole (which
 // was divided by 12 and rounded, so to the nearest few cents; or the first step
@@ -197,10 +210,16 @@ export function checkAgainstTables(pair, pricing) {
   }
   // Two currencies: a price in a condition would compare unlike numbers.
   if ((pricing.a.convertedFrom ?? 'USD') !== (pricing.b.convertedFrom ?? 'USD')) {
-    for (const key of ['chooseA', 'chooseB']) pair[key].forEach((c, i) => c.condition.match(/[$€£]\d/) && problems.push(`${key}[${i}] names a price, but the two apps sell in different currencies`));
+    for (const key of ['chooseA', 'chooseB']) pair[key].forEach((c, i) => unlike(c.condition) && problems.push(`${key}[${i}] names a price, but the two apps sell in different currencies`));
   }
-  const look = (text, sides, where, allowed = []) => {
+  const look = (said, sides, where, allowed = []) => {
     const tiers = sides.flatMap((s) => tables[s]);
+    // A conversion is the one of the plan table, in whole dollars.
+    const text = said.replace(CONVERTED, (all, own, usd) => {
+      const right = tiers.some((t) => ['monthly', 'annualPerMonth'].some((k) => t.vendorPrice?.[k] === toNumber(own) && Math.round(t[k]) === toNumber(usd)));
+      if (!right) problems.push(`${where} converts "${all}", which is not the rate of the plan table`);
+      return all.replace(/ \(about .*$/, '');
+    });
     const names = tiers.map((t) => t.name).join(' | ');
     for (const [all, sign, digits] of text.matchAll(PRICE)) {
       if (allowed.includes(all) || inTable(Number(digits.replace(/,/g, '')), tiers, sign === '$' ? 'usd' : 'own')) continue;

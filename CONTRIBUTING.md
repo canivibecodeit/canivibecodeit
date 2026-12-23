@@ -380,8 +380,12 @@ this from the pair file:
 - `description` — the page's description for search results, 165 characters at most.
 - `team` — the plans a team of five is priced on, the ones the reasons speak about:
   `[{ "a": "Starter", "b": "Standard" }]`, at most two, each with an optional `use`
-  ("who need a timeline") and `note` ("These are list prices."). The page works the sums out from the plan tables. A price for
-  the whole account needs `seats` on its row of the app's plan table.
+  ("who need a timeline"), `note` ("These are list prices."), `aside` and `plus` (a few
+  words for one side: `{ "b": "which includes LinkedIn" }` after the plan's name,
+  `{ "b": "use above its limits" }` after its price) and `"dollars": true` (a vendor's own
+  currency also in dollars). The page works the sums out from the plan tables. A price for
+  the whole account needs `seats` on its row of the app's plan table. In a text, write a
+  conversion as "€139 (about $149)", at the rate of the plan table.
 - `example` (optional) — one sentence with a case from daily use: `text`, the `questions`
   its facts come from, and `sums` for a figure that is worked out
   (`{ "text": "$134.90", "side": "a", "plan": "Starter", "people": 10 }`).
@@ -390,7 +394,7 @@ this from the pair file:
 - `questions` — what decides between the two, in this order: what the app is for, people
   and price, limits, details; a row with an open answer comes last. `a` and `b` each hold `value` (a short
   answer in our own words), `url` (the page it was read on) and `checkedOn`. An answer
-  you could not confirm is `null`: the page then prints "we could not confirm this". When you read
+  you could not confirm is `null`: the page then prints "We could not confirm this". When you read
   the page and it does not say, use `{ "notStated": true, "url", "checkedOn" }`; a page
   that lists no such thing is no "no". Neither is counted. Set `"difference": false` when
   both answers mean the same to the question as asked: yes on both sides (also when the
