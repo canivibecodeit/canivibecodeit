@@ -5,6 +5,7 @@ import { SHOWCASE_MODELS } from '../lib/models.js';
 import { STUDIES } from '../lib/studies.js';
 import { categoryHub, isUnlistedCategory } from '../lib/category-hub.js';
 import { alternativesLastChecked, appLastChecked } from '../lib/freshness.js';
+import { lastChecked as dataLastChecked } from '../lib/open-data.js';
 import { lastChecked as vibeToolsLastChecked } from '../lib/vibe-tools.js';
 
 export async function GET() {
@@ -24,6 +25,7 @@ export async function GET() {
     `${base}/moats`,
     `${base}/moats/abc`,
     `${base}/stats`,
+    `${base}/data`,
     `${base}/submit`,
     `${base}/newsletter`,
     `${base}/best-vibe-coding-tools`,
@@ -50,6 +52,7 @@ export async function GET() {
     const d = categoryHub(c.slug)?.lastChecked;
     if (d) lastmod.set(`${base}/category/${c.slug}`, d);
   }
+  lastmod.set(`${base}/data`, dataLastChecked());
   if (vibeToolsLastChecked()) lastmod.set(`${base}/best-vibe-coding-tools`, vibeToolsLastChecked());
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

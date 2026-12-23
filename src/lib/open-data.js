@@ -1,0 +1,487 @@
+/* The open dataset: /data and the six files under /data/ (apps, plans, picks,
+   each as CSV and JSON). Everything is read from data/apps/*.json when the
+   server first needs it; no file is stored and no number is typed by hand.
+
+   What leaves the building is an allow-list: a file holds the columns named
+   below and nothing else. Editors' notes (notes, pricing.notes,
+   tiers[].notes), our confidence marks, and anything about sponsors, votes or
+   visitors are never a column. test/open-data.test.mjs fails when a column is
+   added without being added there too, and when the text of a note turns up in
+   a file. */
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
+import { allApps, alternativeProducts, isClosedToNew, isGone, isRepurposed } from './apps.js';
+import { appLastChecked, newestDay } from './freshness.js';
+import { freePlan, listNames } from './plan-facts.js';
+/* The vendor's own amounts where an entry records them only in an editor's
+   note: [monthly, a month when a year is paid], next to the dollar prices they
+   belong to. An entry counts only while the plan still has those dollar
+   prices, so a re-checked price never carries an old amount
+   (src/data/vendor-prices.json). */
+import VENDOR_PRICES from '../data/vendor-prices.json' with { type: 'json' };
+
+export const DATA_URL = 'https://canivibecodeit.com/data';
+export const LICENSE_URL = 'https://github.com/canivibecodeit/canivibecodeit/blob/main/LICENSE';
+
+/* ---------- free plan: yes, no or unknown ---------- */
+
+// "no free version; ...", "no free removal tier; ..." (lib/plan-facts.js
+// reads the plain forms; these name the thing that is not free).
+const SAYS_NO_FREE = /^(?:there is )?no (?:[\w.-]+ ){0,3}free (?:[\w.-]+ ){0,3}(?:tier|plan|version|benchmark)\b/i;
+const SAYS_FREE = /^there is an? free (?:tier|plan)\b/i;
+// Something else is free after all ("...; the core app is free").
+const BUT_FREE = /\bfree (?:tier|plan|version)\b|\b(?:is|are) free\b/i;
+// A $0 row that is no plan you can stay on: a trial, credits given once at
+// sign-up, software you host yourself, access only for some customers.
+const NOT_A_PLAN = [
+  /\btrial\b|\bsign-?up\b|\bself-hosted\b|\bqualifying\b|\bwind-down\b|\bprototype\b|\bbuild ?\/ ?test\b/i,
+  /\bnot an? (?:permanent|general|production|indefinite)\b|\bsignup allowance\b|\bonly while\b|\bnot the paid\b|\bnot a free\b|^valid for \d+ days/i,
+];
+const isStayFree = (t) => t.monthly === 0 && !NOT_A_PLAN[0].test(t.name ?? '') && ![t.limits, t.notes].some((s) => NOT_A_PLAN[1].test(s ?? ''));
+
+/* 'yes': the vendor lists a plan at $0 a month, trials left out (it may be
+   small, or give its credits once: the limits say so). 'no': the data says
+   there is none. 'unknown': an entry that says neither clearly, or a product
+   that is no longer sold to new customers. */
+export function hasFreePlan(app) {
+  if (isGone(app) || isRepurposed(app) || isClosedToNew(app)) return 'unknown';
+  const p = app.pricing ?? {};
+  const said = (p.freeTierCaps ?? p.freeTier ?? '').trim();
+  if (freePlan(app) === 'no') return 'no';
+  if (SAYS_NO_FREE.test(said)) return BUT_FREE.test(said.replace(SAYS_NO_FREE, '')) ? 'unknown' : 'no';
+  if ((p.tiers ?? []).some(isStayFree)) return 'yes';
+  if (!(p.tiers ?? []).some((t) => t.monthly === 0) && SAYS_FREE.test(said)) return 'yes';
+  // Entries without a plan table have one sentence about the free plan.
+  if (!p.tiers && /\bfree (?:[\w-]+ )?plan\b|\bfree tier\b/i.test(p.freeTier ?? '')) return 'yes';
+  return 'unknown';
+}
+
+/* ---------- prices: billing, currency, still valid or last seen ---------- */
+
+const SYMBOLS = { EUR: '€', GBP: '£' };
+const CURRENCY = '(?:[€£₹]|\\b(?:EUR|GBP|INR|RON|SGD|ECB|euros?|pounds?)\\b)';
+// A note that says our dollar price is a conversion. Read here, never printed.
+const SAYS_CONVERTED = new RegExp(`\\bconvert[^.]*${CURRENCY}|${CURRENCY}[^.]*\\bconver|published in (?:EUR|GBP)|source currency is|approximate USD equivalent`, 'i');
+
+// "79,90", "2,990", "12.50"
+const amount = (text) => Number(/,\d{2}$/.test(text) ? text.replace(/\./g, '').replace(',', '.') : text.replace(/,/g, ''));
+const cents = (n) => Math.round(n * 100) / 100;
+const usd = (n) => (typeof n === 'number' ? cents(n) : null);
+const positive = (n) => typeof n === 'number' && n > 0;
+
+const appCurrency = (p) => p.convertedFrom ?? (p.currency && p.currency !== 'USD' ? p.currency : null);
+
+// "€24 a month, or €20 billed yearly", "£33 a month, or £330 a year"
+function printedAmounts(limits, currency) {
+  const sign = SYMBOLS[currency];
+  const find = (tail) => {
+    const m = sign && new RegExp(`${sign}([\\d.,]*\\d)${tail}\\b`).exec(limits ?? '');
+    return m ? amount(m[1]) : null;
+  };
+  const year = find(' a year');
+  return [find(' a month'), find(' billed yearly') ?? (year ? cents(year / 12) : null)];
+}
+
+/* The prices of one plan. `currency` is set when the dollar prices are a
+   conversion; a converted price whose original amount is not on record is left
+   out, because nobody could check it. */
+export function planPrices(app, tier) {
+  const p = app.pricing;
+  const table = VENDOR_PRICES[app.slug];
+  const known = table?.plans[tier.name];
+  const noted = known && known.usd[0] === (tier.monthly ?? null) && known.usd[1] === (tier.annualPerMonth ?? null) ? known : null;
+  const currency = tier.convertedFrom ?? (noted ? table.currency : appCurrency(p) ?? (SAYS_CONVERTED.test(tier.notes ?? '') ? 'unknown' : null));
+  const priced = positive(tier.monthly) || positive(tier.annualPerMonth);
+  if (!currency || !priced) return { month: usd(tier.monthly), yearly: usd(tier.annualPerMonth), currency: null, own: [null, null] };
+  const printed = printedAmounts(tier.limits, currency);
+  const own = [tier.monthly, tier.annualPerMonth].map((n, i) =>
+    positive(n) ? tier.vendorPrice?.[i ? 'annualPerMonth' : 'monthly'] ?? noted?.own[i] ?? printed[i] : null
+  );
+  const keep = (n, i) => (positive(n) && own[i] == null ? null : usd(n));
+  const month = keep(tier.monthly, 0);
+  const yearly = keep(tier.annualPerMonth, 1);
+  return { month, yearly, currency: own.some((x) => x != null) ? currency : null, own };
+}
+
+/* The same for the main price: the plan in the table it was taken from
+   decides; without one, what the entry says about its currency. */
+export function mainPrice(app) {
+  const p = app.pricing ?? {};
+  const price = usd(app.priceMonthly);
+  if (!positive(price)) return { price, currency: null, own: null };
+  const native = /(\d[\d.,]*)\s*(EUR|GBP|RON|IDR|SGD)\b/.exec(p.native ?? '');
+  if (native) return { price, currency: native[2], own: amount(native[1]) };
+  for (const tier of p.tiers ?? []) {
+    const i = [tier.monthly, tier.annualPerMonth].findIndex((n) => usd(n) === price);
+    if (i < 0) continue;
+    const plan = planPrices(app, tier);
+    if ((i ? plan.yearly : plan.month) == null) continue;
+    return { price, currency: plan.currency, own: plan.own[i] };
+  }
+  const converted = appCurrency(p) || SAYS_CONVERTED.test(p.notes ?? '');
+  return { price: converted ? null : price, currency: null, own: null };
+}
+
+// How the main price is billed, from pricing.basis (which itself can hold an
+// editor's remark and is never printed).
+function billing(app) {
+  const basis = app.pricing?.basis ?? '';
+  if (app.pricing?.unit === 'one-time' || /one-time/i.test(basis)) return 'once';
+  if (/^monthly;/i.test(basis)) return 'monthly';
+  if (/annual|year/i.test(basis)) return 'yearly';
+  return /month/i.test(basis) ? 'monthly' : null;
+}
+
+/* 'last seen': the product is gone, or the name now belongs to another one.
+   'existing customers only': no longer sold to new ones. */
+const priceStatus = (app) => (isGone(app) || isRepurposed(app) ? 'last seen' : isClosedToNew(app) ? 'existing customers only' : 'for new customers');
+function productStatus(app) {
+  if (isGone(app)) return 'closed';
+  if (isRepurposed(app)) return 'replaced by another product';
+  if (isClosedToNew(app)) return 'closed to new customers';
+  return typeof app.closesOn === 'string' ? `closes on ${app.closesOn}` : 'on sale';
+}
+
+/* ---------- the three files ---------- */
+
+const pageUrl = (app) => `https://canivibecodeit.com/${app.slug}`;
+function appRow(app) {
+  const p = app.pricing ?? {};
+  const { price, currency, own } = mainPrice(app);
+  const free = hasFreePlan(app);
+  return {
+    slug: app.slug,
+    name: app.name,
+    page: pageUrl(app),
+    website: app.domain,
+    category: app.category,
+    verdict: app.verdict,
+    verdict_reason: app.verdictSummary,
+    verified_in_one_shot: app.verifiedOneShot === true,
+    product_status: productStatus(app),
+    price_usd_month: price,
+    price_plan: price == null ? null : p.plan ?? null,
+    price_unit: p.unit ?? null,
+    price_billing: price == null ? null : billing(app),
+    price_status: price == null ? null : priceStatus(app),
+    original_currency: currency,
+    original_price_month: own,
+    price_checked_on: p.checkedOn ?? null,
+    price_source: p.source ?? null,
+    free_plan: free,
+    free_plan_limits: free === 'yes' ? p.freeTierCaps ?? null : null,
+    free_picks: (app.alternatives ?? []).length,
+    open_source_picks: (app.alternatives ?? []).filter(isOpenSourcePick).length,
+  };
+}
+
+function planRow(app, tier) {
+  const p = app.pricing;
+  const { month, yearly, currency, own } = planPrices(app, tier);
+  return {
+    app: app.slug,
+    app_name: app.name,
+    plan: tier.name,
+    price_usd_month: month,
+    price_usd_month_billed_yearly: yearly,
+    price_usd_once: usd(tier.once),
+    priced_per: tier.per ?? null,
+    limits: tier.limits ?? null,
+    price_status: priceStatus(app),
+    original_currency: currency,
+    original_price_month: own[0],
+    original_price_month_billed_yearly: own[1],
+    checked_on: p.tiersCheckedOn ?? null,
+    source: p.tiersSources?.[0] ?? p.source ?? null,
+  };
+}
+
+function pickRow(app, pick) {
+  const f = pick.facts ?? {};
+  return {
+    app: app.slug,
+    app_name: app.name,
+    pick: pick.name,
+    pick_url: pick.url,
+    type: pick.type,
+    license: f.license ?? null,
+    repository: pick.repo ?? null,
+    platforms: pick.platforms ?? [],
+    hosting: pick.selfHost ?? null,
+    runs: f.runs ?? null,
+    what_it_lacks: f.gapVsPaid ?? null,
+    checked_on: newestDay([pick.checkedOn, f.checkedOn]),
+  };
+}
+
+const isOpenSourcePick = (pick) => pick.type === 'open-source';
+
+// Every column, in file order, with what it means. The page prints this list.
+export const FILES = {
+  apps: {
+    title: 'Apps',
+    what: 'one row per paid app: verdict, reason, main price, free plan',
+    rows: (apps) => apps.map(appRow),
+    columns: {
+      slug: 'the app’s short name on this site; joins the three files',
+      name: 'the app',
+      page: 'its page on this site',
+      website: 'the vendor’s domain',
+      category: 'one category per app',
+      verdict: 'yes, kinda or no: can an AI coding agent rebuild a version for one person',
+      verdict_reason: 'our reason, in a few sentences',
+      verified_in_one_shot: 'true only when a build from a single prompt is on record',
+      product_status: 'on sale, closed to new customers, closing, closed, or replaced by another product',
+      price_usd_month: 'the usual paid plan, US dollars a month; empty when there is no single monthly price',
+      price_plan: 'the plan that price belongs to',
+      price_unit: 'flat, per-seat, usage, one-time or custom',
+      price_billing: 'monthly, yearly (shown per month) or once; empty when not recorded',
+      price_status: 'for new customers, existing customers only, or last seen (the product is gone)',
+      original_currency: 'filled when the vendor sells in another currency and the dollar price is a conversion',
+      original_price_month: 'the vendor’s own amount in that currency',
+      price_checked_on: 'the day the price was last read',
+      price_source: 'the page it was read on',
+      free_plan: 'yes, no or unknown',
+      free_plan_limits: 'what the free plan allows',
+      free_picks: 'free tools we list for this app',
+      open_source_picks: 'how many of them are open source',
+    },
+  },
+  plans: {
+    title: 'Plans',
+    what: 'one row per plan: monthly and yearly price, limits',
+    rows: (apps) => apps.flatMap((app) => (app.pricing?.tiers ?? []).map((t) => planRow(app, t))),
+    columns: {
+      app: 'slug of the app',
+      app_name: 'the app',
+      plan: 'the plan, as the vendor names it',
+      price_usd_month: 'US dollars a month, billed monthly; empty when not offered or not published',
+      price_usd_month_billed_yearly: 'US dollars a month when a year is paid',
+      price_usd_once: 'US dollars, paid once',
+      priced_per: 'user, workspace or flat',
+      limits: 'the limits the vendor prints',
+      price_status: 'for new customers, existing customers only, or last seen (the product is gone)',
+      original_currency: 'filled when the dollar prices are conversions',
+      original_price_month: 'the vendor’s own monthly amount',
+      original_price_month_billed_yearly: 'the vendor’s own amount a month when a year is paid',
+      checked_on: 'the day the plan table was last read',
+      source: 'the page it was read on',
+    },
+  },
+  picks: {
+    title: 'Free picks',
+    what: 'one row per paid app and free tool: license, how it runs, what it lacks',
+    rows: (apps) => apps.flatMap((app) => (app.alternatives ?? []).map((a) => pickRow(app, a))),
+    columns: {
+      app: 'slug of the paid app',
+      app_name: 'the paid app',
+      pick: 'the free tool',
+      pick_url: 'its website',
+      type: 'open-source, or free: a free plan, closed code, or a license that limits use',
+      license: 'as its repository states it; proprietary-free is closed code; empty when not recorded',
+      repository: 'where the code is',
+      platforms: 'where it runs',
+      hosting: 'hosted, one-click, docker or ops: the work of running it',
+      runs: 'local, cloud, both or self-hosted; empty when not recorded',
+      what_it_lacks: 'the biggest gap against the paid app; empty when not recorded',
+      checked_on: 'the day the entry was last checked',
+    },
+  },
+};
+
+// Sorted by slug: the shared list can be reordered by a page that rendered before.
+const sortedApps = () => [...allApps()].sort((a, b) => (a.slug < b.slug ? -1 : 1));
+
+let rowCache;
+export function dataset() {
+  if (rowCache) return rowCache;
+  const apps = sortedApps();
+  rowCache = Object.fromEntries(Object.entries(FILES).map(([key, f]) => [key, f.rows(apps)]));
+  return rowCache;
+}
+
+/* ---------- the numbers on the page ---------- */
+
+const median = (list) => {
+  const s = [...list].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length === 0 ? null : s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+};
+const share = (n, of) => Math.round((n / of) * 100);
+// How many rows were last checked in each month, newest first.
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+const perMonth = (days) => {
+  const counts = {};
+  for (const d of days) if (d) counts[d.slice(0, 7)] = (counts[d.slice(0, 7)] ?? 0) + 1;
+  return counts;
+};
+
+/* Everything the page states, counted from the rows of the files, so that a
+   reader who downloads them gets the same numbers. */
+let numberCache;
+export function numbers() {
+  if (numberCache) return numberCache;
+  const { apps, plans, picks } = dataset();
+  const count = (key, value) => apps.filter((r) => r[key] === value).length;
+  const verdicts = { yes: count('verdict', 'yes'), kinda: count('verdict', 'kinda'), no: count('verdict', 'no') };
+  const free = { yes: count('free_plan', 'yes'), no: count('free_plan', 'no'), unknown: count('free_plan', 'unknown') };
+  const current = plans.filter((r) => r.price_status !== 'last seen');
+  const both = current.filter((r) => r.price_usd_month > 0 && r.price_usd_month_billed_yearly > 0);
+  const tools = alternativeProducts();
+  const top = [...tools].sort((a, b) => b.pairings.length - a.pairings.length || (a.name < b.name ? -1 : 1));
+  const atLeast = top[4]?.pairings.length ?? 0;
+  const months = { prices: perMonth(apps.map((r) => r.price_checked_on)), plans: perMonth(plans.filter((r, i) => r.app !== plans[i - 1]?.app).map((r) => r.checked_on)), picks: perMonth(picks.map((r) => r.checked_on)) };
+  numberCache = {
+    apps: apps.length,
+    plans: plans.length,
+    picks: picks.length,
+    verdicts,
+    shares: { yes: share(verdicts.yes, apps.length), kinda: share(verdicts.kinda, apps.length), no: share(verdicts.no, apps.length) },
+    oneShot: apps.filter((r) => r.verified_in_one_shot).length,
+    withOpenSource: apps.filter((r) => r.open_source_picks > 0).length,
+    withPicks: apps.filter((r) => r.free_picks > 0).length,
+    free: { ...free, known: free.yes + free.no, share: share(free.yes, free.yes + free.no) },
+    yearly: { plans: both.length, off: Math.round(median(both.map((r) => 1 - r.price_usd_month_billed_yearly / r.price_usd_month)) * 100) },
+    tools: tools.length,
+    openSourceTools: tools.filter((t) => t.type === 'open-source').length,
+    // The five most listed tools, and any other with as many apps as the fifth.
+    top: top.filter((t) => t.pairings.length >= atLeast).map((t) => ({ name: t.name, slug: t.slug, apps: t.pairings.length })),
+    months: [...new Set(Object.values(months).flatMap((m) => Object.keys(m)))].sort().reverse().map((ym) => ({ ym, prices: months.prices[ym] ?? 0, plans: months.plans[ym] ?? 0, picks: months.picks[ym] ?? 0 })),
+    withPlans: new Set(plans.map((r) => r.app)).size,
+    lastSeen: new Set([...apps, ...plans].filter((r) => r.price_status === 'last seen' && (r.price_usd_month > 0 || r.price_usd_month_billed_yearly > 0)).map((r) => r.slug ?? r.app)).size,
+    converted: new Set([...apps, ...plans].filter((r) => r.original_currency).map((r) => r.slug ?? r.app)).size,
+  };
+  return numberCache;
+}
+
+const n = (x) => x.toLocaleString('en-US');
+
+// "Mautic and systeme.io stand in for the most paid apps on our list: 22 each"
+function topText(top) {
+  const groups = [...new Set(top.map((t) => t.apps))].map((apps) => ({ apps, names: listNames(top.filter((t) => t.apps === apps).map((t) => t.name)), many: top.filter((t) => t.apps === apps).length > 1 }));
+  const [first, ...rest] = groups;
+  return {
+    claim: `${first.names} ${first.many ? 'stand' : 'stands'} in for the most paid apps on our list: ${first.apps}${first.many ? ' each' : ''}.`,
+    rest: rest.length ? `Next: ${rest.map((g) => `${g.names} (${g.apps}${g.many ? ' each' : ''})`).join(', ')}. ` : '',
+  };
+}
+
+/* The numbers as sentences that stay true when quoted alone, each with how it
+   is counted. `id` is the anchor to link to; do not rename one. */
+export function statements() {
+  const d = numbers();
+  const { claim, rest } = topText(d.top);
+  return [
+    {
+      id: 'verdicts',
+      claim: `An AI coding agent can rebuild ${n(d.verdicts.yes)} of ${n(d.apps)} paid apps (${d.shares.yes}%) for one person’s use, by our judgment. ${n(d.verdicts.kinda)} are partly possible (${d.shares.kinda}%), ${n(d.verdicts.no)} are out of reach (${d.shares.no}%).`,
+      how: 'Every app has one verdict: yes, kinda or no. Products that have closed since keep theirs and are counted.',
+    },
+    {
+      id: 'one-shot',
+      claim: `${n(d.oneShot)} of ${n(d.apps)} apps are verified in one shot.`,
+      how: d.oneShot === 0 ? 'An app counts once a working build from a single prompt is on record. There is none so far.' : 'An app counts once a working build from a single prompt is on record.',
+    },
+    {
+      id: 'open-source',
+      claim: `${n(d.withOpenSource)} of ${n(d.apps)} paid apps (${share(d.withOpenSource, d.apps)}%) have at least one open-source stand-in on our list.`,
+      how: 'We count apps with a pick of the type open-source. An app without one may still have a stand-in that we have not listed.',
+    },
+    {
+      id: 'free-plan',
+      claim: `${n(d.free.yes)} of the ${n(d.free.known)} paid apps with a clear answer on file have a free plan (${d.free.share}%).`,
+      how: `A plan at $0 a month counts, a trial does not. Some of these plans take a fee on sales. ${n(d.free.unknown)} more apps are left out, because our entry gives no clear answer or new customers can no longer buy the product.`,
+    },
+    {
+      id: 'yearly-billing',
+      claim: `Paying by the year makes a plan ${d.yearly.off}% cheaper per month (median).`,
+      how: `Counted over the ${n(d.yearly.plans)} plans that have both a monthly and a yearly price.`,
+    },
+    {
+      id: 'free-tools',
+      claim,
+      how: `${rest}We count the paid apps that have the tool as a free pick. The list has ${n(d.tools)} different tools, ${n(d.openSourceTools)} of them open source.`,
+    },
+  ];
+}
+
+export const pageTitle = () => `Open data: prices and free alternatives of ${n(numbers().apps)} paid apps`;
+export const pageDescription = () =>
+  `Prices, plans, free alternatives and an AI rebuild verdict for ${n(numbers().apps)} paid apps, as CSV and JSON. MIT license, each row with the date it was checked.`;
+
+/* schema.org Dataset for the page. */
+export function datasetLd() {
+  const d = numbers();
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Dataset',
+    name: pageTitle(),
+    description: `${n(d.apps)} paid apps with a verdict on whether an AI coding agent can rebuild them, ${n(d.plans)} plans with monthly and yearly prices, and ${n(d.picks)} pairs of a paid app and a free tool. Each row carries the date it was last checked.`,
+    url: DATA_URL,
+    license: 'https://opensource.org/license/mit',
+    isAccessibleForFree: true,
+    creator: { '@type': 'Organization', name: 'Can I Vibecode It?', url: 'https://canivibecodeit.com' },
+    dateModified: lastChecked(),
+    keywords: ['software prices', 'SaaS pricing', 'free plans', 'open-source alternatives', 'AI coding agents'],
+    variableMeasured: ['verdict', 'monthly price', 'yearly price', 'free plan', 'plan limits', 'license', 'date checked'],
+    distribution: FILE_NAMES.map((name) => {
+      const f = dataFile(name);
+      return {
+        '@type': 'DataDownload',
+        name: `${FILES[name.split('.')[0]].title} (${name.split('.')[1].toUpperCase()})`,
+        encodingFormat: f.type.split(';')[0],
+        contentUrl: `${DATA_URL}/${name}`,
+        contentSize: `${f.body.length} B`,
+      };
+    }),
+  };
+}
+
+// The newest check of anything in the files; never the clock.
+let checkedCache;
+export const lastChecked = () => (checkedCache ??= newestDay(allApps().map((a) => appLastChecked(a))));
+
+/* ---------- writing them ---------- */
+
+// A text a spreadsheet would run as a formula gets a leading apostrophe.
+const csvCell = (v) => {
+  if (v == null) return '';
+  let s = Array.isArray(v) ? v.join('; ') : String(v);
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+export function toCsv(rows, columns) {
+  return `${[columns.join(','), ...rows.map((r) => columns.map((c) => csvCell(r[c])).join(','))].join('\r\n')}\r\n`;
+}
+function toJson(key, rows) {
+  const head = { name: `Can I Vibecode It: ${FILES[key].title.toLowerCase()}`, source: DATA_URL, license: 'MIT', license_url: LICENSE_URL, newest_check: lastChecked(), rows: rows.length };
+  // One row per line: easy to read, to diff and to stream.
+  return `${JSON.stringify(head).slice(0, -1)},"data":[\n${rows.map((r) => JSON.stringify(r)).join(',\n')}\n]}\n`;
+}
+
+export const FILE_NAMES = Object.keys(FILES).flatMap((key) => [`${key}.csv`, `${key}.json`]);
+const TYPES = { csv: 'text/csv; charset=utf-8', json: 'application/json; charset=utf-8' };
+
+/* One download: built once per process, then served from memory, also in its
+   compressed form. The data only changes with a deploy. */
+const fileCache = new Map();
+export function dataFile(name) {
+  if (!FILE_NAMES.includes(name)) return null;
+  if (!fileCache.has(name)) {
+    const [key, format] = name.split('.');
+    const rows = dataset()[key];
+    const body = Buffer.from(format === 'csv' ? toCsv(rows, Object.keys(FILES[key].columns)) : toJson(key, rows));
+    fileCache.set(name, {
+      name,
+      type: TYPES[format],
+      body,
+      gzip: gzipSync(body),
+      etag: createHash('sha256').update(body).digest('base64url').slice(0, 20),
+    });
+  }
+  return fileCache.get(name);
+}
+
+// "480 KB", "1.4 MB"
+export const sizeText = (bytes) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1e6).toFixed(1)} MB`);

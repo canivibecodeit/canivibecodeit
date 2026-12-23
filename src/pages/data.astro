@@ -1,0 +1,166 @@
+---
+/* The open dataset: what it says, what is in it, how it is checked. Numbers,
+   columns and file sizes come from lib/open-data.js; none is typed here. */
+import Base from '../layouts/Base.astro';
+import { webPageLd } from '../lib/freshness.js';
+import { DATA_URL, FILES, LICENSE_URL, dataFile, datasetLd, lastChecked, monthName, numbers, pageDescription, pageTitle, sizeText, statements } from '../lib/open-data.js';
+
+const d = numbers();
+const fmt = (n) => n.toLocaleString('en-US');
+const checked = new Date(`${lastChecked()}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const files = Object.entries(FILES).map(([key, f]) => ({
+  key,
+  ...f,
+  count: d[key],
+  links: ['csv', 'json'].map((ext) => ({ ext, href: `/data/${key}.${ext}`, size: sizeText(dataFile(`${key}.${ext}`).body.length) })),
+}));
+const older = d.months.slice(1).map((m) => monthName(m.ym).split(' ')[0]).reverse();
+const jsonld = [datasetLd(), ...webPageLd(DATA_URL, lastChecked())];
+---
+
+<Base title={pageTitle()} description={pageDescription()} {jsonld}>
+  <main class="wrap od">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="/">the death list</a> / <span class="here">open data</span>
+    </nav>
+
+    <div class="list-head" style="padding-top: 20px;">
+      <h1>Open data: {fmt(d.apps)} paid apps, their prices, and whether AI can replace them</h1>
+    </div>
+    <p class="od-text">
+      Free to use under the <a href={LICENSE_URL}>MIT license</a>. Please link to <a href="/data">canivibecodeit.com/data</a> as the source. Newest check: {checked}.
+    </p>
+
+    <section aria-labelledby="files" class="od-sec">
+      <h2 id="files">Download</h2>
+      <ul class="od-files">
+        {
+          files.map((f) => (
+            <li>
+              <h3>{f.title}</h3>
+              <p>{fmt(f.count)} rows, {f.what}</p>
+              <p class="od-links">
+                {f.links.map((l) => (
+                  <a href={l.href} download>{l.ext.toUpperCase()} <span>{l.size}</span></a>
+                ))}
+              </p>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <section aria-labelledby="numbers" class="od-sec">
+      <h2 id="numbers">What the data says</h2>
+      {
+        statements().map((s) => (
+          <div class="od-num" id={s.id}>
+            <h3>
+              {s.claim} <a href={`#${s.id}`} aria-label="link to this number">#</a>
+            </h3>
+            <p>{s.how}</p>
+          </div>
+        ))
+      }
+    </section>
+
+    <section aria-labelledby="fresh" class="od-sec">
+      <h2 id="fresh">How fresh it is</h2>
+      <p class="od-text">
+        Counted by the month of the last check: main price and plan table per app, free picks one by one.{older.length > 0 && ` Rows from ${older.join(' and ')} have not been read again since, so those prices may have changed.`} The source columns in the files lead to the page with today’s price.
+      </p>
+      <table class="alt-table od-months">
+        <thead>
+          <tr>
+            <th scope="col">last checked</th>
+            <th scope="col">main prices</th>
+            <th scope="col">plan tables</th>
+            <th scope="col">free picks</th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.months.map((m) => (
+            <tr>
+              <th scope="row">{monthName(m.ym)}</th>
+              <td>{fmt(m.prices)}</td>
+              <td>{fmt(m.plans)}</td>
+              <td>{fmt(m.picks)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+
+    <section aria-labelledby="check" class="od-sec">
+      <h2 id="check">How we check</h2>
+      <ul class="od-list">
+        <li>Our rule is to read prices on the vendor’s own pages. Each row has the day it was last read and, where we recorded it, the page.</li>
+        <li>The verdict is our judgment of what an AI coding agent can build. {d.oneShot === 0 ? 'No app has been verified in one shot yet.' : `${fmt(d.oneShot)} of them are verified in one shot.`}</li>
+        <li>{fmt(d.converted)} apps sell in another currency. Their dollar prices are conversions, and the vendor’s own amount is in the next columns. When we have no original amount, the dollar price is left out.</li>
+        <li>Prices of {fmt(d.lastSeen)} products that are gone, or that were replaced by another product, are marked as last seen.</li>
+        <li>We choose the free picks. The column what_it_lacks names the biggest gap against the paid app.</li>
+        <li>An empty cell means that it does not apply or that we have not recorded it.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="columns" class="od-sec">
+      <h2 id="columns">Columns</h2>
+      {
+        files.map((f) => (
+          <details>
+            <summary>{f.title}: {Object.keys(f.columns).length} columns</summary>
+            <dl>
+              {Object.entries(f.columns).map(([name, what]) => (
+                <div>
+                  <dt>{name}</dt>
+                  <dd>{what}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        ))
+      }
+    </section>
+
+    <p class="dash-foot">
+      Found a wrong price? <a href="https://github.com/canivibecodeit/canivibecodeit/tree/main/data/apps">Every app is one file on GitHub</a>, and a pull request fixes it here too · <a href="/stats">site numbers</a>
+    </p>
+  </main>
+</Base>
+
+<style>
+  .od h1 { text-wrap: balance; }
+  .od-text { padding-top: 14px; font-size: 14.5px; line-height: 1.7; color: var(--muted); max-width: 72ch; }
+  .od a { color: var(--primary); }
+  .od .crumbs a { color: inherit; }
+  .od-sec { padding-top: 44px; }
+  .od-sec h2 { font-size: 24px; }
+  .od-files { list-style: none; margin: 0; padding: 18px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .od-files li { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+  .od-files h3 { font-size: 17px; }
+  .od-files p { font-size: 13px; line-height: 1.6; color: var(--muted); }
+  .od-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+  .od-links a { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .od-links a:hover { border-color: var(--primary); }
+  .od-links span { font-weight: 400; font-size: 12px; color: var(--muted); }
+  .od-num { padding: 18px 0; border-bottom: 1px solid var(--border); scroll-margin-top: 80px; }
+  .od-num:target h3 { color: var(--primary); }
+  .od-num h3 { font-size: 17px; line-height: 1.45; max-width: 62ch; }
+  .od-num h3 a { text-decoration: none; font-weight: 400; padding: 0 6px; }
+  .od-num p { padding-top: 6px; font-size: 13.5px; line-height: 1.7; color: var(--muted); max-width: 72ch; }
+  .od-months { max-width: 640px; }
+  .od-months th[scope='row'] { text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--fg); }
+  .od-months td { font-variant-numeric: tabular-nums; }
+  .od-list { margin: 0; padding: 14px 0 0 18px; font-size: 14px; line-height: 1.7; color: var(--muted); max-width: 72ch; }
+  .od-list li { padding-bottom: 6px; }
+  .od details { border-bottom: 1px solid var(--border); }
+  .od summary { cursor: pointer; padding: 14px 2px; font-size: 14.5px; font-weight: 500; }
+  .od dl { margin: 0; padding: 0 0 16px; }
+  .od dl div { display: grid; grid-template-columns: 290px 1fr; gap: 4px 14px; padding: 7px 0; font-size: 13px; line-height: 1.6; }
+  .od dt { color: var(--fg); overflow-wrap: anywhere; }
+  .od dd { margin: 0; color: var(--muted); }
+  @media (max-width: 760px) {
+    .od-files { grid-template-columns: 1fr; }
+    .od dl div { grid-template-columns: 1fr; }
+  }
+</style>
