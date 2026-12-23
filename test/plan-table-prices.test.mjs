@@ -31,6 +31,15 @@ test('the headline is the monthly price when the plan is sold by the month', () 
   assert.match(validateApp(app).join(' '), /yearly-billed rate of "Plus"; use its monthly price, 12/);
 });
 
+test('the headline price stands on a row of the plan it names', () => {
+  const app = structuredClone(getApp('matomo-cloud'));
+  assert.deepEqual(validateApp(app), []);
+  app.pricing.plan = 'Business';
+  assert.deepEqual(validateApp(app), [], 'a plan sold in sizes is found by its first word');
+  app.priceMonthly = 27;
+  assert.match(validateApp(app).join(' '), /named "Business", but no row of that plan/);
+});
+
 test('plan texts do not describe how the price page was read', () => {
   for (const text of ['Caps were not exposed.', 'No numeric cap.', 'Shown on the live pricing page.', '5 seats at verification']) {
     const app = structuredClone(getApp('focusmate'));
