@@ -294,6 +294,12 @@ export function validateApp(app) {
           } else if (t.per === 'user') bad(`${w}.seats is for a price per account; this one is per user`);
         }
         if (t.yearlyPromo !== undefined && !(t.yearlyPromo === true && t.monthly > 0)) bad(`${w}.yearlyPromo must be true, on a row with a monthly price`);
+        // The prices of this row that were read on `pricing.tiersPricesUpdatedOn`.
+        if (t.updatedPrices !== undefined) {
+          const u = t.updatedPrices;
+          if (!Array.isArray(u) || u.length < 1 || new Set(u).size !== u.length || !u.every((k) => ['monthly', 'annualPerMonth', 'once'].includes(k) && typeof t[k] === 'number')) bad(`${w}.updatedPrices must list prices this row has: "monthly", "annualPerMonth", "once"`);
+          if (p.tiersPricesUpdatedOn === undefined) bad(`${w}.updatedPrices needs pricing.tiersPricesUpdatedOn`);
+        }
         if (t.unit !== undefined && t.unit !== null && !(isStr(t.unit) && t.unit.length <= 30)) bad(`${w}.unit must be a short string ("LinkedIn account") or null for a flat price`);
         // Optional: what a row without a monthly price costs by use, as it reads after "costs".
         if (t.rate !== undefined) {
@@ -339,6 +345,13 @@ export function validateApp(app) {
       });
       if (p.hiddenCosts !== null && !isStr(p.hiddenCosts)) bad('pricing.hiddenCosts must be a string or null');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(p.tiersCheckedOn ?? '')) bad('pricing.tiersCheckedOn must be "YYYY-MM-DD"');
+      // Prices read after the rest of the table: the day of the newest one here,
+      // and on each row the prices it stands for. The page prints both days.
+      if (p.tiersPricesUpdatedOn !== undefined) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(p.tiersPricesUpdatedOn ?? '')) bad('pricing.tiersPricesUpdatedOn must be "YYYY-MM-DD", or left out');
+        else if (!(p.tiersPricesUpdatedOn > p.tiersCheckedOn)) bad('pricing.tiersPricesUpdatedOn must be later than tiersCheckedOn; leave it out when the whole table was read');
+        if (Array.isArray(p.tiers) && !p.tiers.some((t) => t?.updatedPrices)) bad('pricing.tiersPricesUpdatedOn needs a row with updatedPrices');
+      }
       if (!Array.isArray(p.tiersSources) || p.tiersSources.length < 1 || !p.tiersSources.every(httpUrl)) {
         bad('pricing.tiersSources must be a non-empty array of URLs');
       }

@@ -106,7 +106,9 @@ directly.
     "billingTerms": "monthly only, no annual plan",  // says plainly when there is NO annual plan
     "priceChanges": [],          // only sourced changes: { what, fromUsd, toUsd, when: "YYYY-MM", source }
     "hiddenCosts": null,         // overages, add-ons, seat minimums in one line, or null
-    "tiersCheckedOn": "2026-08-11",
+    "tiersCheckedOn": "2026-08-11",     // the day every plan, price and limit of the table was read
+    // "tiersPricesUpdatedOn": "2026-12-22", // some prices were read later: the day of the newest one;
+                                 // each such row names them: "updatedPrices": ["monthly", "annualPerMonth"]
     "tiersSources": ["https://www.granola.ai/pricing"],
     "freeLimits": {              // optional: the free plan's limits as numbers, see below
       "checkedOn": "2026-12-22", "url": "https://www.granola.ai/pricing",

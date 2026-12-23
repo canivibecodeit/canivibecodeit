@@ -22,7 +22,7 @@ const altDays = (app) => [app.pageNote?.date, ...(app.alternatives ?? []).flatMa
 /* /<slug>: the newest check of anything on the page (price, tier table,
    status note, free alternatives). */
 export function appLastChecked(app, now) {
-  return newestDay([app.pricing?.checkedOn, app.pricing?.tiersCheckedOn, app.statusNote?.date, ...altDays(app)], now);
+  return newestDay([app.pricing?.checkedOn, app.pricing?.tiersCheckedOn, app.pricing?.tiersPricesUpdatedOn, app.statusNote?.date, ...altDays(app)], now);
 }
 
 /* /<slug>/alternatives: the newest check of the alternatives listed, the

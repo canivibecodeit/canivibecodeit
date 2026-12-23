@@ -384,5 +384,5 @@ export const answersLastChecked = (pair, now) => newestDay(answerDays(pair), now
 
 /* The newest real check of anything on the page, for the sitemap. */
 export function pairLastChecked(pair, now) {
-  return newestDay([...answerDays(pair), ...[pair.a, pair.b].map((s) => getApp(s).pricing?.tiersCheckedOn)], now);
+  return newestDay([...answerDays(pair), ...[pair.a, pair.b].flatMap((s) => [getApp(s).pricing?.tiersCheckedOn, getApp(s).pricing?.tiersPricesUpdatedOn])], now);
 }

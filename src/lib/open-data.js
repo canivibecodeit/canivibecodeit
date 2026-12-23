@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { allApps, isClosedToNew, isGone, isOpenSource, isRepurposed, pickLicense, productSlug } from './apps.js';
 import { appLastChecked, newestDay } from './freshness.js';
-import { conditions, daysOfPass, freePlan, freePlanOnPage, licences, listNames, mainPriceDay, priceText, reportedBy, rowKind, soldOnce, yearlySteps } from './plan-facts.js';
+import { conditions, daysOfPass, freePlan, freePlanOnPage, licences, listNames, mainPriceDay, noteOnPage, priceText, reportedBy, rowKind, soldOnce, withPaidPlan, yearlySteps } from './plan-facts.js';
 /* The vendor's own amounts where an entry records them only in an editor's
    note: [monthly, a month when a year is paid], next to the dollar prices they
    belong to. Only amounts the note states go in, or that follow from what it
@@ -95,7 +95,7 @@ function printedAmounts(limits, currency, perMonth) {
   return [find(' a month(?!,? billed yearly)'), year ? cents(year / 12) : billed];
 }
 
-const billedByUse = (tier) => rowKind(tier) === 'usage' && tier.monthly === 0 && !tier.annualPerMonth;
+const billedByUse = (tier) => rowKind(tier) === 'usage' && !tier.monthly && !tier.annualPerMonth && !tier.once;
 
 /* What a plan's price depends on, in the site's own words: "at least 3 seats",
    "promotional price", "$950 a year for 1 to 10 users". */
@@ -105,7 +105,8 @@ function priceTerms(app, tier) {
     tier.rate,
     yearlySteps(tier),
     tier.yearlyPromo ? 'the yearly price is an offer' : null,
-    billedByUse(tier) ? 'billed by use' : null,
+    billedByUse(tier) && (tier.monthly === 0 || (tier.kind && !tier.rate)) ? 'billed by use' : null,
+    withPaidPlan(tier) ? 'included with a paid plan' : null,
   ].filter(Boolean);
   return said.length ? said.join('; ') : null;
 }
@@ -216,7 +217,7 @@ function appRow(app) {
   const p = app.pricing ?? {};
   // Where the day is the plan table's, the page is the table's as well.
   const day = mainPriceDay(app);
-  const fromTable = day !== p.checkedOn && day === p.tiersCheckedOn;
+  const fromTable = day !== p.checkedOn && (day === p.tiersCheckedOn || day === p.tiersPricesUpdatedOn);
   const { price, once, plan, billing, currency, own, terms } = mainPrice(app);
   const free = hasFreePlan(app);
   const picks = freePicks(app);
@@ -235,7 +236,7 @@ function appRow(app) {
     price_unit: p.unit ?? null,
     price_billing: billing,
     price_terms: terms,
-    price_note: p.priceNote ?? null,
+    price_note: noteOnPage(app),
     price_from_article: reportedBy(app) != null,
     price_status: price != null || once != null ? priceStatus(app) : priceText(app) === 'not confirmed' ? 'not confirmed' : null,
     original_currency: currency,
@@ -273,6 +274,7 @@ function planRow(app, tier) {
     original_price_month_billed_yearly: own[1],
     original_price_once: once.own,
     checked_on: p.tiersCheckedOn ?? null,
+    price_updated_on: tier.updatedPrices ? p.tiersPricesUpdatedOn : null,
     source: p.tiersSources?.[0] ?? p.source ?? null,
   };
 }
@@ -317,9 +319,9 @@ export const FILES = {
       price_unit: 'flat, per-seat, usage, one-time or custom',
       price_billing: 'monthly, yearly (shown per month) or once; empty when not recorded',
       price_terms: 'what that price depends on, such as a minimum of seats or an offer; empty when we have recorded nothing',
-      price_note: 'what else to know about the price; it names the article when the price comes from one',
+      price_note: 'the note on the price on this site; it names the article when the price comes from one',
       price_from_article: 'true when the price comes from an article by somebody else, because the vendor’s site does not let our tool read it',
-      price_status: 'for new customers, existing customers only, last seen (the product is gone), or not confirmed (we have no price we can stand behind); empty when we give no main price, and the plans file may have prices then',
+      price_status: 'for new customers, existing customers only, last seen (the product is gone), or not confirmed (we have no price we can stand behind); empty when we give no main price; the plans file may have prices',
       original_currency: 'filled when the price list is in another currency and the dollar price is a conversion, by us or by the vendor',
       original_price_month: 'the vendor’s own amount in that currency',
       original_price_once: 'the same for a product that is paid once',
@@ -355,6 +357,7 @@ export const FILES = {
       original_price_month_billed_yearly: 'the vendor’s own amount a month when a year is paid',
       original_price_once: 'the vendor’s own amount, paid once',
       checked_on: 'the day we last read the plans; for plans from an article, the date of the article',
+      price_updated_on: 'the day we last updated a price of this plan, when that is later than checked_on; of its two prices, one may still be from checked_on',
       source: 'the page the plans come from: the vendor’s own, its page in an app store, or the article',
     },
   },
@@ -526,7 +529,7 @@ export function statements() {
     {
       id: 'yearly-billing',
       claim: `Paying by the year makes a plan ${d.yearly.off}% cheaper per month (median).`,
-      how: `Counted over the ${n(d.yearly.plans)} plans that have both a monthly and a yearly price. Only rows with the kind plan count: add-ons and student prices are left out.`,
+      how: `Counted over the ${n(d.yearly.plans)} plans that have both a monthly and a yearly price. Only rows with the kind plan count: add-ons and student prices are left out, and so are products that are gone.`,
     },
     {
       id: 'free-tools',

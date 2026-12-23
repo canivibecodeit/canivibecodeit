@@ -21,7 +21,7 @@ import {
 import { HUB_GROUPS } from './category-hub-groups.js';
 import { FREE_TABLES, freeTable, staleFreeLimits } from './free-limits.js';
 import { newestDay } from './freshness.js';
-import { listPrice, usdText } from './plan-facts.js';
+import { listPrice, listPriceDay, usdText } from './plan-facts.js';
 
 export const GATE = {
   minPaidApps: 8,
@@ -164,7 +164,7 @@ const guidePrices = (table) =>
 // ("price on request"). A price that is not by the month comes from the table.
 function priceDay(a) {
   if (a.priceMonthly != null) return a.pricing?.checkedOn;
-  return /\d/.test(listPrice(a, { short: true })) ? (a.pricing?.tiersCheckedOn ?? a.pricing?.checkedOn) : null;
+  return /\d/.test(listPrice(a, { short: true })) ? listPriceDay(a) : null;
 }
 
 /* Paid apps with a YES verdict. The monthly prices are printed only when every

@@ -14,7 +14,7 @@ import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYear
 import { comparisonLinks } from '../lib/compare.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer, openSourceAnswer, verdictSentence } from '../lib/app-faq.js';
-import { costAnswer, isConverted, isItFree as freeOnPage, listPrice, monthlyText, needsPriceClause, noFixedPriceClause, ownFreePlanLine, planPriceWord, priceClause, priceSentence, reportedBy, priceSubject, priceText, pricingLed as leadsWithPrice, rowConverted, soldOnce, usdText, yearlySteps, yearlyText } from '../lib/plan-facts.js';
+import { costAnswer, isConverted, isItFree as freeOnPage, listPrice, monthlyText, needsPriceClause, noFixedPriceClause, ownFreePlanLine, planPriceWord, priceClause, priceSentence, reportedBy, priceSubject, priceText, pricingLed as leadsWithPrice, rowConverted, soldOnce, tableDays, usdText, yearlySteps, yearlyText } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -98,7 +98,7 @@ const tierPrice = (t, usd) => {
   return `${usdText(usd, usd > 0 && rowConverted(app, t))}${t.per === 'user' ? '/user' : t.per === 'workspace' ? '/workspace' : ''}`;
 };
 // A plan without a base fee is billed by use; "$0" would read as free.
-const byUse = (t) => t.kind === 'usage' && t.monthly === 0 && !t.annualPerMonth;
+const byUse = (t) => t.kind === 'usage' && !t.monthly && !t.annualPerMonth && !t.once;
 const monthlyCell = (t) => (byUse(t) ? 'billed by use' : (tierPrice(t, t.monthly) ?? (t.annualPerMonth == null ? planPriceWord(t, rowConverted(app, t)) : '—')));
 const yearlyCell = (t) => (byUse(t) ? '—' : (yearlySteps(t) ?? tierPrice(t, t.annualPerMonth) ?? '—'));
 const title = pricingLed
@@ -514,7 +514,7 @@ const tweet = encodeURIComponent(
                 )}
               </div>
               <p class="p-verified">
-                verified {app.pricing.tiersCheckedOn}
+                {tableDays(app, 'verified')}
                 {' '}·{' '}
                 <a href={app.pricing.tiersSources[0]} rel="nofollow noopener" target="_blank">
                   source ↗

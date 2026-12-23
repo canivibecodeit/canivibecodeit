@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allApps, ALTERNATIVES_PAGE_MIN, getApp, hasLivePrice, licenseKind, limitedLicense, openCodeText, pickText, projectText, sortedAlternatives } from '../src/lib/apps.js';
 import { openSourceAnswer } from '../src/lib/app-faq.js';
-import { cheapestPlan, costAnswer, freeAnswer, isConverted, monthlyText, needsPriceClause, olderFreeAnswer, priceClause, priceSentence, priceText } from '../src/lib/plan-facts.js';
+import { cheapestPlan, costAnswer, tableDays, freeAnswer, isConverted, monthlyText, needsPriceClause, olderFreeAnswer, priceClause, priceSentence, priceText } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 const plan = (name, monthly, annualPerMonth = null, more = {}) => ({ name, monthly, annualPerMonth, per: 'flat', limits: null, notes: null, ...more });
@@ -159,11 +159,48 @@ test('check dates: every price carries the day it was read', () => {
   // a day never moves to a figure of the older table
   for (const app of allApps()) {
     const p = app.pricing ?? {};
-    if (app.discontinued || !(p.checkedOn > p.tiersCheckedOn)) continue;
+    if (app.discontinued || p.tiersPricesUpdatedOn || !(p.checkedOn > p.tiersCheckedOn)) continue;
     const top = costAnswer(app).match(/The top listed price is .*?\.(?= |$)(?! )/)?.[0] ?? costAnswer(app).match(/The top listed price is [^)]*(?:\([^)]*\))?[^)]*\([^)]*checked [\d-]+\)/)?.[0];
     if (top) assert.doesNotMatch(top, new RegExp(p.checkedOn), app.slug);
     if (/The top listed price/.test(costAnswer(app)) && app.priceMonthly != null) assert.match(costAnswer(app).split('The top listed price')[1], new RegExp(`checked ${p.tiersCheckedOn}`), app.slug);
   }
+});
+
+test('a price read later than its table carries its own day', () => {
+  const later = (t, ...updatedPrices) => ({ ...t, updatedPrices });
+  const at = (tiers, more = {}) => make('no free tier', tiers, { checkedOn: '2026-12-22', tiersCheckedOn: '2026-08-14', tiersPricesUpdatedOn: '2026-12-22', ...more }, { priceMonthly: 22 });
+  const teams = plan('Teams', 93, 65);
+  // both prices of the plan read later, the top plan not
+  assert.equal(costAnswer(at([later(plan('Pro', 22, 15), 'monthly', 'annualPerMonth'), teams])), 'Thing costs $22 a month, or $15 a month billed yearly (Pro, checked 2026-12-22). The top listed price is Teams at $93 a month (checked 2026-08-14).');
+  // the other way round: after two days in one sentence, the next one says its own
+  assert.equal(costAnswer(at([plan('Pro', 22, 15), later(teams, 'monthly')])), 'Thing costs $22 a month (Pro, checked 2026-12-22), or $15 a month billed yearly (checked 2026-08-14). The top listed price is Teams at $93 a month (checked 2026-12-22).');
+  // a cheaper plan in front of the headline
+  assert.match(costAnswer(at([later(plan('Mini', 9), 'monthly'), plan('Pro', 22), teams])), /^Thing has paid plans from \$9 a month \(Mini\); Pro costs \$22 a month \(checked 2026-12-22\)\. The top .* \(checked 2026-08-14\)\.$/);
+  // one plan in two rows, a monthly and a yearly one: each row keeps its own mark
+  const two = (first, second) => costAnswer(at([first(plan('Pro Monthly', 22)), second(plan('Pro Yearly', null, 15))]));
+  const [monthly, yearly, not] = [(t) => later(t, 'monthly'), (t) => later(t, 'annualPerMonth'), (t) => t];
+  assert.equal(two(monthly, yearly), 'Thing costs $22 a month, or $15 a month billed yearly (Pro, checked 2026-12-22).');
+  assert.equal(two(not, yearly), 'Thing costs $22 a month, or $15 a month billed yearly (Pro, checked 2026-12-22).');
+  assert.equal(two(monthly, not), 'Thing costs $22 a month (Pro, checked 2026-12-22), or $15 a month billed yearly (checked 2026-08-14).');
+  assert.equal(tableDays(at([teams]), 'verified'), 'plans and limits checked 2026-08-14 · latest price update 2026-12-22');
+  assert.equal(tableDays(at([teams], { tiersPricesUpdatedOn: undefined }), 'verified'), 'verified 2026-08-14');
+  // on every real page: no day in the answer that is not one of the entry's
+  for (const app of allApps()) {
+    const p = app.pricing ?? {};
+    if (!p.tiersPricesUpdatedOn) continue;
+    for (const [day] of (costAnswer(app) ?? '').matchAll(/(?<=checked )\d{4}-\d{2}-\d{2}/g)) assert.ok([p.checkedOn, p.tiersCheckedOn, p.tiersPricesUpdatedOn].includes(day), app.slug);
+  }
+});
+
+test('the validator holds the later price day to its table', () => {
+  const errors = (change) => { const app = structuredClone(getApp('cognito-forms')); change(app.pricing); return validateApp(app).join('\n'); };
+  assert.equal(errors(() => {}), '');
+  assert.match(errors((p) => { p.tiersPricesUpdatedOn = p.tiersCheckedOn; }), /must be later than tiersCheckedOn/);
+  assert.match(errors((p) => { p.tiersPricesUpdatedOn = '2026-08-01'; }), /must be later than tiersCheckedOn/);
+  assert.match(errors((p) => { p.tiersPricesUpdatedOn = 'December'; }), /must be "YYYY-MM-DD"/);
+  assert.match(errors((p) => { delete p.tiersPricesUpdatedOn; }), /updatedPrices needs pricing\.tiersPricesUpdatedOn/);
+  assert.match(errors((p) => { p.tiers.forEach((t) => delete t.updatedPrices); }), /needs a row with updatedPrices/);
+  assert.match(errors((p) => { p.tiers.find((t) => t.updatedPrices).updatedPrices = ['once']; }), /must list prices this row has/);
 });
 
 test('a plan that is not on sale yet, or on offer, is labelled', () => {
