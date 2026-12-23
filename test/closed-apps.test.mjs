@@ -5,7 +5,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, alternativeProducts, appsWithSpend, getApp, isGone, isOnSale, isRepurposed, listRemark, monthlySpend, priceLabel, yearlySaving } from '../src/lib/apps.js';
 import { altHead } from '../src/lib/alt-page.js';
-import { costAnswer } from '../src/lib/plan-facts.js';
+import { costAnswer, pricingLed } from '../src/lib/plan-facts.js';
 import { mrrDestroyed } from '../src/lib/db.js';
 
 const gone = { discontinued: 'shut down in 2025', priceMonthly: 24 };
@@ -51,7 +51,12 @@ test('no other template builds "$X/mo" from an app price itself', () => {
     assert.doesNotMatch(readFileSync(f, 'utf8'), own, f);
   }
   const page = readFileSync('src/pages/[slug].astro', 'utf8');
-  assert.match(page, /const pricingLed = !discontinued && !repurposed &&/);
+  assert.match(page, /const pricingLed = leadsWithPrice\(app\);/);
+  const sold = { priceMonthly: 12, pricing: { freeTier: 'No free plan.' } };
+  assert.equal(pricingLed(sold), true);
+  assert.equal(pricingLed({ ...sold, discontinued: 'shut down' }), false);
+  assert.equal(pricingLed({ ...sold, productChangedOn: '2026-08-01' }), false);
+  assert.ok(allApps().filter((a) => isGone(a) || isRepurposed(a)).every((a) => !pricingLed(a)));
   assert.match(page, /const tiers = !discontinued && !repurposed &&/);
   const alt = readFileSync('src/pages/[slug]/alternatives.astro', 'utf8');
   assert.match(alt, /saving != null && ` If none/);

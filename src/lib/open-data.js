@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { allApps, isClosedToNew, isGone, isOpenSource, isRepurposed, pickLicense, productSlug } from './apps.js';
 import { appLastChecked, newestDay } from './freshness.js';
-import { conditions, daysOfPass, freePlan, licences, listNames, priceText, reportedBy, rowKind, soldOnce, yearlySteps } from './plan-facts.js';
+import { conditions, daysOfPass, freePlan, freePlanOnPage, licences, listNames, mainPriceDay, priceText, reportedBy, rowKind, soldOnce, yearlySteps } from './plan-facts.js';
 /* The vendor's own amounts where an entry records them only in an editor's
    note: [monthly, a month when a year is paid], next to the dollar prices they
    belong to. Only amounts the note states go in, or that follow from what it
@@ -40,12 +40,15 @@ const NOT_A_PLAN = [
 ];
 const isStayFree = (t) => t.monthly === 0 && !NOT_A_PLAN[0].test(t.name ?? '') && ![t.limits, t.notes].some((s) => NOT_A_PLAN[1].test(s ?? ''));
 
-/* 'yes': the vendor lists a plan at $0 a month, trials left out (it may be
-   small, or give its credits once: the limits say so). 'no': the data says
-   there is none. 'unknown': an entry that says neither clearly, or a product
-   that is no longer sold to new customers. */
+/* What the app's page answers, where it answers yes or no. For the others the
+   entry decides. 'yes': the vendor lists a plan at $0 a month, trials left out
+   (it may be small, or give its credits once: the limits say so). 'no': the
+   data says there is none. 'unknown': an entry that says neither clearly, or a
+   product that is no longer sold to new customers. */
 export function hasFreePlan(app) {
   if (isGone(app) || isRepurposed(app) || isClosedToNew(app)) return 'unknown';
+  const onPage = app.name ? freePlanOnPage(app) : null;
+  if (onPage) return onPage;
   const p = app.pricing ?? {};
   const said = (p.freeTierCaps ?? p.freeTier ?? '').trim();
   if (freePlan(app) === 'no') return 'no';
@@ -92,7 +95,7 @@ function printedAmounts(limits, currency, perMonth) {
   return [find(' a month(?!,? billed yearly)'), year ? cents(year / 12) : billed];
 }
 
-const billedByUse = (tier) => tier.kind === 'usage' && tier.monthly === 0 && !tier.annualPerMonth;
+const billedByUse = (tier) => rowKind(tier) === 'usage' && tier.monthly === 0 && !tier.annualPerMonth;
 
 /* What a plan's price depends on, in the site's own words: "at least 3 seats",
    "promotional price", "$950 a year for 1 to 10 users". */
@@ -211,6 +214,9 @@ const freePicks = (app) => (app.alternatives ?? []).filter((a) => !a.ownFreePlan
 const pageUrl = (app) => `https://canivibecodeit.com/${app.slug}`;
 function appRow(app) {
   const p = app.pricing ?? {};
+  // Where the day is the plan table's, the page is the table's as well.
+  const day = mainPriceDay(app);
+  const fromTable = day !== p.checkedOn && day === p.tiersCheckedOn;
   const { price, once, plan, billing, currency, own, terms } = mainPrice(app);
   const free = hasFreePlan(app);
   const picks = freePicks(app);
@@ -235,8 +241,8 @@ function appRow(app) {
     original_currency: currency,
     original_price_month: once == null ? own : null,
     original_price_once: once == null ? null : own,
-    price_checked_on: p.checkedOn ?? null,
-    price_source: p.source ?? p.tiersSources?.[0] ?? null,
+    price_checked_on: day,
+    price_source: (fromTable ? p.tiersSources?.[0] : null) ?? p.source ?? p.tiersSources?.[0] ?? null,
     free_plan: free,
     free_plan_limits: free === 'yes' ? p.freeTierCaps ?? null : null,
     free_picks: picks.length,
@@ -311,13 +317,13 @@ export const FILES = {
       price_unit: 'flat, per-seat, usage, one-time or custom',
       price_billing: 'monthly, yearly (shown per month) or once; empty when not recorded',
       price_terms: 'what that price depends on, such as a minimum of seats or an offer; empty when we have recorded nothing',
-      price_note: 'the note next to the price on this site; it names the article when the price comes from one',
+      price_note: 'what else to know about the price; it names the article when the price comes from one',
       price_from_article: 'true when the price comes from an article by somebody else, because the vendor’s site does not let our tool read it',
-      price_status: 'for new customers, existing customers only, last seen (the product is gone), or not confirmed (we have no price we can stand behind); empty when the vendor gives no fixed price',
+      price_status: 'for new customers, existing customers only, last seen (the product is gone), or not confirmed (we have no price we can stand behind); empty when we give no main price, and the plans file may have prices then',
       original_currency: 'filled when the price list is in another currency and the dollar price is a conversion, by us or by the vendor',
       original_price_month: 'the vendor’s own amount in that currency',
       original_price_once: 'the same for a product that is paid once',
-      price_checked_on: 'the day we last read the price; for a price from an article, the date of the article',
+      price_checked_on: 'the day we last checked the price; for a price from an article, the date of the article',
       price_source: 'the page the price comes from: the vendor’s own, its page in an app store, or the article',
       free_plan: 'yes, no or unknown',
       free_plan_limits: 'what the free plan allows',
@@ -328,7 +334,8 @@ export const FILES = {
   plans: {
     title: 'Plans',
     what: 'one row per plan: monthly and yearly price, limits',
-    rows: (apps) => apps.flatMap((app) => (app.pricing?.tiers ?? []).map((t) => planRow(app, t))),
+    // No plans of a product that is gone or was replaced, as on its page.
+    rows: (apps) => apps.filter((app) => !isGone(app) && !isRepurposed(app)).flatMap((app) => (app.pricing?.tiers ?? []).map((t) => planRow(app, t))),
     columns: {
       app: 'slug of the app',
       app_name: 'the app',
@@ -341,8 +348,8 @@ export const FILES = {
       price_terms: 'what the price depends on, such as a minimum of seats or an offer; empty when we have recorded nothing',
       price_note: 'names the article when the prices of the app come from one',
       price_from_article: 'true when the prices come from an article by somebody else',
-      limits: 'the limits of the plan, as given on the source page',
-      price_status: 'for new customers, existing customers only, or last seen (the product is gone)',
+      limits: 'the limits of the plan, in our words',
+      price_status: 'for new customers or existing customers only',
       original_currency: 'filled when the dollar prices are conversions, by us or by the vendor',
       original_price_month: 'the vendor’s own monthly amount',
       original_price_month_billed_yearly: 'the vendor’s own amount a month when a year is paid',
@@ -450,15 +457,15 @@ export function freeTools(picks) {
 /* Everything the page states, counted from the rows of the files, so that a
    reader who downloads them gets the same numbers. */
 export const numbers = () => keep('numbers', countAll);
+const hasPrice = (r) => r.price_usd_month != null || r.price_usd_once != null;
 function countAll() {
   const { apps, plans, picks } = dataset();
   const count = (key, value) => apps.filter((r) => r[key] === value).length;
   const verdicts = { yes: count('verdict', 'yes'), kinda: count('verdict', 'kinda'), no: count('verdict', 'no') };
   const free = { yes: count('free_plan', 'yes'), no: count('free_plan', 'no'), unknown: count('free_plan', 'unknown') };
-  const current = plans.filter((r) => r.price_status !== 'last seen');
-  const both = current.filter((r) => r.kind === 'plan' && r.price_usd_month > 0 && r.price_usd_month_billed_yearly > 0);
+  const both = plans.filter((r) => r.kind === 'plan' && r.price_usd_month > 0 && r.price_usd_month_billed_yearly > 0);
   const tools = freeTools(picks);
-  const months = { prices: perMonth(apps.map((r) => r.price_checked_on)), plans: perMonth(plans.filter((r, i) => r.app !== plans[i - 1]?.app).map((r) => r.checked_on)), picks: perMonth(picks.map((r) => r.checked_on)) };
+  const months = { prices: perMonth(apps.filter(hasPrice).map((r) => r.price_checked_on)), plans: perMonth(plans.filter((r, i) => r.app !== plans[i - 1]?.app).map((r) => r.checked_on)), picks: perMonth(picks.map((r) => r.checked_on)) };
   return {
     apps: apps.length,
     plans: plans.length,
@@ -477,7 +484,8 @@ function countAll() {
     withPlans: new Set(plans.map((r) => r.app)).size,
     fromArticle: apps.filter((r) => r.price_from_article).length,
     notConfirmed: count('price_status', 'not confirmed'),
-    lastSeen: new Set([...apps, ...plans].filter((r) => r.price_status === 'last seen' && (r.price_usd_month > 0 || r.price_usd_month_billed_yearly > 0)).map((r) => r.slug ?? r.app)).size,
+    withPrice: apps.filter(hasPrice).length,
+    lastSeen: count('price_status', 'last seen'),
     converted: new Set([...apps, ...plans].filter((r) => r.original_currency).map((r) => r.slug ?? r.app)).size,
   };
 }
@@ -513,7 +521,7 @@ export function statements() {
     {
       id: 'free-plan',
       claim: `${n(d.free.yes)} of the ${n(d.free.known)} paid apps with a clear answer on file have a free plan (${d.free.share}%).`,
-      how: `A plan at $0 a month counts, a trial does not. Some of these plans take a fee on sales. ${n(d.free.unknown)} more apps are left out, because our entry gives no clear answer or new customers can no longer buy the product.`,
+      how: `A free version or a plan at $0 a month counts, a trial does not. Some of these plans take a fee on sales. ${n(d.free.unknown)} more apps are left out, because our entry gives no clear answer or new customers can no longer buy the product.`,
     },
     {
       id: 'yearly-billing',

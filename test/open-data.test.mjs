@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { allApps, getApp, isGone, isRepurposed, licenseKind, sortedAlternatives } from '../src/lib/apps.js';
 import { newestDay } from '../src/lib/freshness.js';
-import { priceText } from '../src/lib/plan-facts.js';
+import { costAnswer, isItFree, priceText } from '../src/lib/plan-facts.js';
 import {
   FILES, FILE_NAMES, dataFile, dataset, datasetLd, freeTools, hasFreePlan, lastChecked, mainPrice, numbers,
   pageDescription, pageTitle, planPrices, statements, toCsv,
@@ -125,7 +125,32 @@ test('every price row has its check date, and a closed product is marked', () =>
   for (const [app, plan] of [['getwaitlist', 'Legacy Free'], ['google-one', 'Upgrade-only 10 TB'], ['drafts-pro', 'Drafts Pro Patron']]) {
     assert.equal(plans.find((r) => r.app === app && r.plan === plan)?.price_status, 'existing customers only', app);
   }
-  for (const r of plans) assert.equal(r.price_status === 'last seen', isGone(getApp(r.app)) || isRepurposed(getApp(r.app)), r.app);
+  // The page of a product that is gone or was replaced has no plan table.
+  assert.ok(allApps().some((a) => (isGone(a) || isRepurposed(a)) && a.pricing.tiers));
+  for (const r of plans) assert.ok(!isGone(getApp(r.app)) && !isRepurposed(getApp(r.app)) && r.price_status !== 'last seen', r.app);
+});
+
+test('the day of a price and the free plan are the ones the page gives', () => {
+  let days = 0;
+  let answers = 0;
+  for (const r of dataset().apps) {
+    const app = getApp(r.slug);
+    if (isGone(app) || isRepurposed(app)) continue;
+    const onPage = [...costAnswer(app).matchAll(/checked (20\d\d-\d\d-\d\d)/g)].map((m) => m[1]);
+    if ((r.price_usd_month != null || r.price_usd_once != null) && onPage.length) {
+      days++;
+      assert.ok(onPage.includes(r.price_checked_on), `${r.slug}: ${r.price_checked_on}, on the page ${onPage}`);
+    }
+    const said = isItFree(app);
+    if (!said || said.startsWith('In part')) continue;
+    answers++;
+    assert.equal(r.free_plan, said.startsWith('Yes') || /but there is also a free one/.test(said) ? 'yes' : 'no', `${r.slug}: ${said}`);
+  }
+  assert.ok(days > 800 && answers > 250, `${days} ${answers}`);
+  // The plan table is older than the entry: the license price is the table's, so its day and page are too.
+  const sold = getApp('things-3').pricing;
+  const row = dataset().apps.find((r) => r.slug === 'things-3');
+  if (sold.tiersCheckedOn < sold.checkedOn) assert.deepEqual([row.price_checked_on, row.price_source], [sold.tiersCheckedOn, sold.tiersSources[0]]);
 });
 
 test('a converted price carries the vendor’s own amount, or is left out', () => {
@@ -238,15 +263,17 @@ test('the main price says how it is billed, as its plan row does', () => {
 });
 
 test('a row says what a reader has to know with its price', () => {
-  const [seats, usage, steps, plain] = FILES.plans.rows([{ slug: 'x', name: 'X', pricing: { tiers: [
+  const [seats, usage, steps, plain, named] = FILES.plans.rows([{ slug: 'x', name: 'X', pricing: { tiers: [
     { name: 'Team', monthly: 10, annualPerMonth: null, per: 'user', minSeats: 3, promo: 'promotional price' },
     { name: 'Growth', monthly: 0, annualPerMonth: null, per: 'flat', kind: 'usage', rate: '$1 per credit' },
     { name: 'Standard', monthly: 9.7, annualPerMonth: null, per: 'user', yearlyTotal: { price: 950, upTo: 10 }, unit: null },
     { name: 'Student', monthly: 5, annualPerMonth: 4, per: 'user', unit: 'device' },
+    { name: 'Pay as you go', monthly: 0, annualPerMonth: 0, per: 'flat' },
   ] } }]);
   assert.deepEqual([seats.kind, seats.price_terms], ['plan', 'at least 3 seats; promotional price']);
   // "$0" on a plan billed by use would read as free.
   assert.deepEqual([usage.kind, usage.price_usd_month, usage.price_terms], ['usage', null, '$1 per credit; billed by use']);
+  assert.deepEqual([named.kind, named.price_usd_month, named.price_usd_month_billed_yearly, named.price_terms], ['usage', null, null, 'billed by use']);
   assert.deepEqual([steps.priced_per, steps.price_terms], ['flat', '$950 a year for 1 to 10 users']);
   assert.deepEqual([plain.kind, plain.priced_per, plain.price_terms], ['restricted', 'device', null]);
   for (const r of dataset().plans) assert.ok(TIER_KINDS.includes(r.kind), r.app);
@@ -306,7 +333,7 @@ test('free plan: yes, no, or unknown when the entry is not clear', () => {
   assert.equal(hasFreePlan({ pricing: { freeTier: 'The free plan has 1 workspace.' } }), 'yes');
   assert.equal(hasFreePlan({ pricing: { notes: 'has a free plan' } }), 'unknown');
   assert.equal(hasFreePlan({}), 'unknown');
-  for (const [slug, answer] of [['todoist', 'yes'], ['n8n-cloud', 'unknown'], ['freeagent', 'unknown'], ['macrofactor', 'no'], ['webstudio-cloud', 'yes']]) assert.equal(hasFreePlan(getApp(slug)), answer, slug);
+  for (const [slug, answer] of [['todoist', 'yes'], ['n8n-cloud', 'no'], ['socialfetch', 'no'], ['splitwise', 'yes'], ['spotify-premium', 'yes'], ['freeagent', 'unknown'], ['macrofactor', 'no'], ['webstudio-cloud', 'yes']]) assert.equal(hasFreePlan(getApp(slug)), answer, slug);
 });
 
 test('the numbers on the page can be counted again from the files', () => {
@@ -317,10 +344,10 @@ test('the numbers on the page can be counted again from the files', () => {
   assert.equal(d.verdicts.yes + d.verdicts.kinda + d.verdicts.no, d.apps);
   assert.equal(d.free.yes + d.free.no + d.free.unknown, d.apps);
   assert.equal(d.withOpenSource, apps.filter((r) => r.open_source_picks > 0).length);
-  const off = plans.filter((r) => r.price_status !== 'last seen' && r.kind === 'plan' && r.price_usd_month > 0 && r.price_usd_month_billed_yearly > 0).map((r) => 1 - r.price_usd_month_billed_yearly / r.price_usd_month).sort((a, b) => a - b);
+  const off = plans.filter((r) => r.kind === 'plan' && r.price_usd_month > 0 && r.price_usd_month_billed_yearly > 0).map((r) => 1 - r.price_usd_month_billed_yearly / r.price_usd_month).sort((a, b) => a - b);
   assert.equal(d.yearly.plans, off.length);
   assert.equal(d.yearly.off, Math.round(off[Math.floor(off.length / 2)] * 100));
-  for (const [key, total] of [['prices', d.apps], ['plans', d.withPlans], ['picks', d.picks]]) assert.equal(d.months.reduce((s, m) => s + m[key], 0), total, key);
+  for (const [key, total] of [['prices', apps.filter((r) => r.price_usd_month != null || r.price_usd_once != null).length], ['plans', d.withPlans], ['picks', d.picks]]) assert.equal(d.months.reduce((s, m) => s + m[key], 0), total, key);
   const ids = statements().map((s) => s.id);
   assert.deepEqual(ids, ['verdicts', 'open-source', 'free-plan', 'yearly-billing', 'free-tools'], 'anchors are cited elsewhere: add, never rename');
   for (const s of statements()) {

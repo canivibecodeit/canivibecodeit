@@ -525,6 +525,20 @@ function useRate(app) {
   return /^[\d.]+% [\w .+]{2,40}$/.test(native) ? native : null;
 }
 
+/* The day of a price that is paid once: the table's. With one license that is
+   the one `pricing.plan` names, the price has its own day. */
+const onceDay = (app) => {
+  const list = licences(app);
+  return list.length === 1 && list[0].name === app.pricing?.plan ? headDay(app, list[0]) : tableDay(app);
+};
+
+/* The day the page gives next to the main price (the open data gives the same). */
+export function mainPriceDay(app) {
+  const own = app.pricing?.checkedOn ?? null;
+  if (isGone(app) || isRepurposed(app)) return own;
+  return (soldOnce(app) ? onceDay(app) : headline(app)?.checked) ?? own;
+}
+
 /* One sentence with the price, for the top of the app page and as the start of
    the cost answer. Null when there is no figure to give, and for a product
    that is gone or was replaced (the page has its own wording for those). */
@@ -537,9 +551,7 @@ export function priceSentence(app) {
   const tableDate = checkedOn(tableDay(app));
   if (soldOnce(app)) {
     const once = onceSentence(app);
-    // One license, and it is the one `pricing.plan` names: that price has its own day.
-    const only = licences(app).length === 1 && licences(app)[0].name === p.plan ? licences(app)[0] : null;
-    return `${name} ${once.text}${inBrackets(once.plan, billedIn(app, licences(app)[0]), only ? checkedOn(headDay(app, only)) : tableDate)}.`;
+    return `${name} ${once.text}${inBrackets(once.plan, billedIn(app, licences(app)[0]), checkedOn(onceDay(app)))}.`;
   }
   const head = headline(app);
   if (head) {
@@ -909,6 +921,27 @@ export function freeAnswer(app, { since = FREE_ANSWER_SINCE } = {}) {
   const trial = trialText(p.freeTierCaps);
   const paid = once ? ` It ${oncePrice(app).text}.` : usage ? ` It ${saleFee(app) ?? 'bills by usage'}.` : low ? `${cheapest(app, low, name, without)}${note}` : '';
   return `No, ${name} has no free plan${trial ? `, only ${trial}` : ''}.${p.freePlanNote ? ` ${p.freePlanNote}` : ''}${paid} ${checked}`;
+}
+
+/* An entry with a stored sentence on the free tier and a price: its page leads
+   with the price and answers "Is X free?" in the older wording until the plan
+   table is checked again. */
+export const pricingLed = (app) => {
+  const p = app.pricing ?? {};
+  return !isGone(app) && !isRepurposed(app) && typeof p.freeTier === 'string' && (app.priceMonthly != null || p.once > 0 || (p.unit === 'one-time' && Boolean(p.tiers?.some((t) => t.once > 0))));
+};
+
+/* What the page answers to "Is X free?", from the plan table once it has been
+   checked recently and its fields agree. Null leaves the question out. */
+export const isItFree = (app, name) => freeAnswer(app) ?? (pricingLed(app) ? olderFreeAnswer(app, name) : null);
+
+/* The same answer as a word: 'yes', 'no', or null when the page gives none or
+   says "In part". "No, Spotify Premium is a paid plan, but there is also a free
+   one" is a yes: the vendor has a free plan. */
+export function freePlanOnPage(app) {
+  const said = isItFree(app) ?? '';
+  if (/^No, .+ is a paid plan, but there is also a free one\b/.test(said)) return 'yes';
+  return said.match(/^(?:Yes|No)\b/)?.[0].toLowerCase() ?? null;
 }
 
 /* For an app whose own free plan is on the curated list: the fact with the

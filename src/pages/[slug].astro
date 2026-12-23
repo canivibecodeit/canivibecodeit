@@ -14,7 +14,7 @@ import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYear
 import { comparisonLinks } from '../lib/compare.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer, openSourceAnswer, verdictSentence } from '../lib/app-faq.js';
-import { costAnswer, freeAnswer, isConverted, listPrice, monthlyText, needsPriceClause, noFixedPriceClause, olderFreeAnswer, ownFreePlanLine, planPriceWord, priceClause, priceSentence, reportedBy, priceSubject, priceText, rowConverted, soldOnce, usdText, yearlySteps, yearlyText } from '../lib/plan-facts.js';
+import { costAnswer, isConverted, isItFree as freeOnPage, listPrice, monthlyText, needsPriceClause, noFixedPriceClause, ownFreePlanLine, planPriceWord, priceClause, priceSentence, reportedBy, priceSubject, priceText, pricingLed as leadsWithPrice, rowConverted, soldOnce, usdText, yearlySteps, yearlyText } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -84,7 +84,7 @@ const brandDescription = discontinued
 // Pages with structured free-tier data lead with pricing in the <title>/meta;
 // share cards keep the brand title via socialTitle. The H1 never changes.
 const freeTier = typeof app.pricing?.freeTier === 'string' ? app.pricing.freeTier : null;
-const pricingLed = !discontinued && !repurposed && freeTier != null && (app.priceMonthly != null || app.pricing?.once > 0 || (app.pricing?.unit === 'one-time' && app.pricing.tiers?.some((t) => t.once > 0)));
+const pricingLed = leadsWithPrice(app);
 
 // Researched tier block (all tiers + caps + billing facts, live-verified).
 // Its presence upgrades the pricing section to a full table; the pricing-led
@@ -111,12 +111,8 @@ const description = pricingLed
 
 const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text}`.trim() : answer);
 
-// "Is X free?" from the plan table once it has been checked recently and its
-// fields agree (lib/plan-facts.js); pages that already carried the answer keep
-// the older wording until then. Null leaves the question out.
-const isItFree =
-  freeAnswer(app) ??
-  (pricingLed ? olderFreeAnswer(app, baseName) : null);
+// The answer to "Is X free?"; null leaves the question out.
+const isItFree = freeOnPage(app, baseName);
 const topPrice = priceSentence(app);
 const topFree = isItFree ?? ownFreePlanLine(app);
 
