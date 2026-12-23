@@ -336,7 +336,7 @@ this from the pair file:
 - `description` — the page's description for search results, 165 characters at most.
 - `team` — the plans a team of five is priced on, the ones the reasons speak about:
   `[{ "a": "Starter", "b": "Standard" }]`, at most two, each with an optional `use`
-  ("who need a timeline"). The page works the sums out from the plan tables. A price for
+  ("who need a timeline") and `note` ("These are list prices."). The page works the sums out from the plan tables. A price for
   the whole account needs `seats` on its row of the app's plan table.
 - `example` (optional) — one sentence with a case from daily use: `text`, the `questions`
   its facts come from, and `sums` for a figure that is worked out

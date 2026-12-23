@@ -81,7 +81,8 @@ export function validatePair(pair, { file, slugs }) {
   } else if (!Array.isArray(pair.team) || !pair.team.length || pair.team.length > 2) bad('team must hold one or two entries');
   else pair.team.forEach((t, i) => {
     if (!isObj(t)) return bad(`team[${i}] must be an object`);
-    only(t, ['a', 'b', 'use'], `team[${i}]`);
+    only(t, ['a', 'b', 'use', 'note'], `team[${i}]`);
+    if (t.note !== undefined && !(isStr(t.note) && t.note.endsWith('.') && t.note.length <= 100 && !/\d/.test(t.note) && !JUDGES.test(t.note))) bad(`team[${i}].note is one short sentence without a figure ("These are list prices.")`);
     for (const s of ['a', 'b']) if (!isStr(t[s])) bad(`team[${i}].${s} must be the name of a plan`);
     if (t.use !== undefined && !(isStr(t.use) && t.use.startsWith('who ') && !/[.,;]$/.test(t.use))) bad(`team[${i}].use follows "For five people": "who need a timeline"`);
   });

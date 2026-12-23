@@ -87,6 +87,7 @@ test('validator: the made-up pair passes, planted mistakes do not', () => {
     'no plans for five people': { team: undefined },
     'three lines for five people': { team: Array(3).fill({ a: 'Pro', b: 'Pro' }) },
     'a line that does not follow "five people"': { team: [{ a: 'Pro', b: 'Pro', use: 'with a timeline' }] },
+    'a note with a price of its own': { team: [{ a: 'Pro', b: 'Pro', note: 'It is $4 in January.' }] },
     'an opening that names a winner': { about: `${make().about} The first is better.` },
     'a long dash': { rebuild: 'Partly, both \u2014 an agent can build tasks and a board in a weekend, but not the integrations.' },
     'a description too long for a result': { description: `${make().description} ${make().description}` },

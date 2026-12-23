@@ -259,7 +259,7 @@ export const teamMoney = (cost, n) => `${cost.sign}${formatUsd(n, { grouped: tru
    One per entry of `team`, always worked out from today's plan tables. */
 export function teamLines(pair) {
   const names = pairNames(pair);
-  return (pair.team ?? []).map(({ a, b, use }) => {
+  return (pair.team ?? []).map(({ a, b, use, note }) => {
     const sides = [['a', a], ['b', b]].map(([side, plan]) => ({ plan: `${names[side]} ${plan.replace(/ \([^()]*\)$/, '')}`, cost: teamCost(getApp(pair[side]), plan) }));
     if (sides.some((s) => !s.cost)) return null;
     const priced = sides.filter((s) => !s.cost.byUse);
@@ -271,7 +271,7 @@ export function teamLines(pair) {
       const only = !yearly && !bothMonthly ? ', billed monthly only' : '';
       return `${plan} costs ${teamMoney(cost, cost.monthly)}${first ? ' a month' : ''}${yearly}${only}.`;
     });
-    return `For five people${use ? ` ${use}` : ''}, ${said.join(' ')}${bothMonthly ? ' Both bill monthly only.' : ''}`;
+    return `For five people${use ? ` ${use}` : ''}, ${said.join(' ')}${bothMonthly ? ' Both bill monthly only.' : ''}${note ? ` ${note}` : ''}`;
   });
 }
 
