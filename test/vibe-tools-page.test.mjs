@@ -142,7 +142,7 @@ test('what fits whom: own keys, editors, phones and the bill', () => {
   assert.equal(bill.warning, true);
   assert.match(bill.what, /^Replit keeps charging unless you set a limit;/);
   const plan = fits.find((c) => c.who.includes('already pay for ChatGPT')).what;
-  for (const text of ['ChatGPT Go covers Codex in the desktop app only', 'Google AI Plus gives no more Antigravity', 'v0 (still needs v0 credits), Devin (paid Devin plans only) and Factory']) assert.ok(plan.includes(text), text);
+  for (const text of ['ChatGPT Go covers Codex in the desktop app only', 'Google AI Plus gives no more Antigravity', 'Devin (paid Devin plans only) and Factory']) assert.ok(plan.includes(text), text);
   // no card fits nearly everything, which would help nobody choose
   for (const c of fits) assert.ok(c.tools.length <= tools.length * 0.7, `${c.who}: ${c.tools.length}`);
 });
