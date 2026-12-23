@@ -175,6 +175,14 @@ export function validateApp(app) {
           if (t.monthly || t.annualPerMonth) bad(`${w}: a price paid once and a monthly price belong in two rows`);
         }
       });
+      // The headline is the monthly price when the plan is sold by the month.
+      if (typeof app.priceMonthly === 'number' && Array.isArray(p.tiers)) {
+        const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
+        const row = p.tiers.find((t) => same(t?.annualPerMonth) && t.monthly > app.priceMonthly + 0.02);
+        if (row && !p.tiers.some((t) => same(t?.monthly))) {
+          bad(`priceMonthly is the yearly-billed rate of "${row.name}"; use its monthly price, ${row.monthly}`);
+        }
+      }
       if (!isStr(p.freeTierCaps)) bad('pricing.freeTierCaps is required alongside pricing.tiers');
       if (!isStr(p.billingTerms)) bad('pricing.billingTerms is required alongside pricing.tiers');
       if (!Array.isArray(p.priceChanges)) bad('pricing.priceChanges must be an array (empty when unsourceable)');

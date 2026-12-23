@@ -20,7 +20,7 @@ directly.
   "category": "meeting-notes",   // one of the keys in src/lib/apps.js CATEGORIES
   "subcategory": "meeting transcription + AI notes",  // optional, freeform
   "tagline": "AI meeting notepad ...",                // one line, what the app is
-  "priceMonthly": 14,            // typical paid tier, USD/month; null if it varies
+  "priceMonthly": 14,            // typical paid tier, USD billed monthly; null if it varies
   "discontinued": null,          // optional: if the product is dead, a fragment that
                                  // reads as "{name} {discontinued}." e.g. "shut down on
                                  // September 24, 2025". The page keeps the verdict but
@@ -140,8 +140,12 @@ valuable PRs you can send.
 site multiplies it by the team size you type in. Pick the unit that matches how the
 vendor actually charges: `flat` (one price per month), `per-seat` (per user),
 `usage` (metered credits/events), `one-time` (a single purchase), `custom` ("contact
-sales"). If a plan is billed yearly, convert to the monthly equivalent and say so in
-`pricing.basis`.
+sales").
+
+If the vendor sells the plan by the month, `priceMonthly` is that monthly price, and the
+lower yearly-billed rate goes in the plan table (`annualPerMonth`). Only when there is no
+monthly price, divide the yearly price by twelve and say "billed yearly" in
+`pricing.basis`. A cheap first month or a sale price is not a monthly price.
 
 Also add the app's favicon as `public/icons/<slug>.png` (64px; a favicon service export
 is fine).

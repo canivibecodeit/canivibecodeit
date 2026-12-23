@@ -23,3 +23,10 @@ test('converted prices say "about", and the text names the euro price', () => {
   for (const a of converted) for (const t of a.pricing.tiers ?? []) if (t.monthly || t.annualPerMonth) assert.match(t.limits, /€\d/, `${a.slug} ${t.name}`);
   for (const a of converted) assert.match(a.pricing.native, /EUR$/, a.slug);
 });
+
+test('the headline is the monthly price when the plan is sold by the month', () => {
+  const app = structuredClone(getApp('focusmate'));
+  assert.deepEqual(validateApp(app), []);
+  app.priceMonthly = app.pricing.tiers.find((t) => t.name === 'Plus').annualPerMonth;
+  assert.match(validateApp(app).join(' '), /yearly-billed rate of "Plus"; use its monthly price, 12/);
+});
