@@ -7,6 +7,7 @@
    section, the free plans section and the prices, which are wrong sooner. staleParts() lists what
    is due for a new check (scripts/category-hubs.mjs prints it). */
 import {
+  freePlanLabel,
   allApps,
   ALTERNATIVES_PAGE_MIN,
   CATEGORIES,
@@ -113,6 +114,7 @@ function makePick([name, vs], cat, bySlug, altPages, now) {
     license: formatLicense(f.license),
     runs: runsText(f),
     freePlan: f.freePlan ?? null,
+    freePlanLabel: freePlanLabel(f),
     install: f.install,
     gap: f.gapVsPaid,
     vs: paidLink(app, altPages),
