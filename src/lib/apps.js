@@ -454,8 +454,10 @@ export const SELF_HOST_LABELS = {
 // utility vs onyx.app) is split by host below.
 const PRODUCT_SLUG_BY_HOST = new Map([['www.onyx.app', 'onyx-app'], ['onyx.app', 'onyx-app']]);
 
-// A product earns a page once it replaces 2+ paid apps; below that the app's
-// own alternatives page already tells the whole story.
+// A product earns a page once it stands on the lists of 2+ paid apps; below that
+// the app's own alternatives page already tells the whole story. The app whose
+// own free plan the product is (ownFreePlan) is one of the two, so a page does
+// not come and go with that mark, but it is never counted as an app it replaces.
 export const ALT_PRODUCT_PAGE_MIN = 2;
 
 // Same product, one name, but no page of its own yet.
@@ -505,10 +507,13 @@ export function alternativeProducts() {
       const numbers = alts.find((a) => a.repo === repo && repo) ?? null;
       // one pairing per app (URL variants can put the same app in twice)
       const seen = new Set();
-      const pairings = entries
+      const listed = entries
         .filter(({ app }) => !seen.has(app.slug) && seen.add(app.slug))
         .map(({ app, alt }) => ({ app, desc: pickText(alt), gapVsPaid: alt.facts?.gapVsPaid ?? null }))
         .sort((a, b) => (b.app.priceMonthly ?? 0) - (a.app.priceMonthly ?? 0));
+      // a free plan does not replace the paid plans of its own product
+      const ownApp = entries.find(({ alt }) => alt.ownFreePlan)?.app ?? null;
+      const pairings = listed.filter(({ app }) => app !== ownApp);
       // apps a new customer cannot buy stay in the list but don't count as
       // money the product currently replaces
       const spendMonthly = Math.round(
@@ -529,11 +534,12 @@ export function alternativeProducts() {
         platforms: [...new Set(alts.flatMap((a) => a.platforms ?? []))],
         selfHost: mode(alts.map((a) => a.selfHost)),
         checkedOn: alts.flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn]).filter(Boolean).sort().at(-1),
-        category: mode(pairings.map((p) => p.app.category)),
+        category: mode(listed.map((p) => p.app.category)),
         facts,
         closesOn: alts.map((a) => a.closesOn).filter(Boolean).sort()[0] ?? null,
         closesSource: alts.find((a) => a.closesSource)?.closesSource ?? null,
         pairings,
+        ownApp,
         spendMonthly,
       };
     })
@@ -542,8 +548,11 @@ export function alternativeProducts() {
 }
 
 export function productsWithPage() {
-  return alternativeProducts().filter((p) => p.pairings.length >= ALT_PRODUCT_PAGE_MIN && !NO_PAGE_YET.has(p.slug));
+  return alternativeProducts().filter((p) => p.pairings.length + (p.ownApp ? 1 : 0) >= ALT_PRODUCT_PAGE_MIN && !NO_PAGE_YET.has(p.slug));
 }
+
+// "1 paid app", "12 paid apps"
+export const countApps = (n, noun = 'app') => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 export function getProduct(slug) {
   return alternativeProducts().find((p) => p.slug === slug);

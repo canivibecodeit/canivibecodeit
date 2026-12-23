@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ALTERNATIVES_PAGE_MIN, allApps, appsWithAlternativesPage, getApp, ownFreePlanPick, sortedAlternatives } from '../src/lib/apps.js';
+import { ALT_PRODUCT_PAGE_MIN, ALTERNATIVES_PAGE_MIN, allApps, alternativeProducts, appsWithAlternativesPage, countApps, getApp, getProduct, isOnSale, monthlySpend, ownFreePlanPick, productSlug, productsWithPage, sortedAlternatives } from '../src/lib/apps.js';
 import { sameProduct } from '../src/lib/alt-page.js';
-import { ownFreePlanLine } from '../src/lib/plan-facts.js';
+import { ownFreePlanLine, ownPlanOf } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 test('the own free plan is in no list and no count of alternatives', () => {
@@ -63,4 +63,37 @@ test('titles and descriptions count what the page lists', () => {
   assert.match(alts, /const n = alternatives\.length;/);
   assert.match(alts, /legacyAltHead\(searchLabel, seoName, n\)/);
   assert.match(alts, /altHead\(app, \{ name: searchLabel, seoName, free: n, paid: paid\.length/);
+});
+
+test('a tool page does not count the app whose own free plan the tool is', () => {
+  // the same number as counting the free picks of every app
+  const listed = new Map();
+  for (const app of allApps()) {
+    for (const slug of new Set(sortedAlternatives(app).map((a) => productSlug(a.name, a.url)))) listed.set(slug, (listed.get(slug) ?? 0) + 1);
+  }
+  for (const p of alternativeProducts()) assert.equal(p.pairings.length, listed.get(p.slug) ?? 0, p.slug);
+  for (const app of allApps().filter(ownFreePlanPick)) {
+    const pick = ownFreePlanPick(app);
+    const p = getProduct(productSlug(pick.name, pick.url));
+    assert.equal(p.ownApp, app, app.slug);
+    assert.ok(!p.pairings.some((x) => x.app === app), app.slug);
+    assert.equal(p.spendMonthly, Math.round(p.pairings.reduce((s, x) => s + (isOnSale(x.app) ? monthlySpend(x.app) : 0), 0)), app.slug);
+  }
+  assert.equal(getProduct('ghost').ownApp, null);
+});
+
+test('leaving out the own app takes no tool page away', () => {
+  const pages = new Set(productsWithPage().map((p) => p.slug));
+  for (const p of alternativeProducts()) {
+    if (p.ownApp && p.pairings.length + 1 >= ALT_PRODUCT_PAGE_MIN) assert.ok(pages.has(p.slug), p.slug);
+  }
+  for (const p of productsWithPage()) assert.ok(p.pairings.length >= 1, p.slug);
+  assert.equal(countApps(1), '1 app');
+  assert.equal(countApps(18, 'paid app'), '18 paid apps');
+});
+
+test('the tool page names the own app in one line', () => {
+  assert.deepEqual(ownPlanOf(getApp('adobe-express')), { lead: 'It is also the free plan of', name: 'Adobe Express' });
+  assert.deepEqual(ownPlanOf(getApp('spark-premium')), { lead: 'Its paid plan is', name: 'Spark Premium' });
+  assert.equal(ownPlanOf(null), null);
 });

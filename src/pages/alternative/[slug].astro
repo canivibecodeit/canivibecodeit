@@ -9,7 +9,9 @@ import VerdictBadge from '../../components/VerdictBadge.astro';
 import RecModule from '../../components/RecModule.astro';
 import PickNote from '../../components/PickNote.astro';
 import { altIconPath } from '../../lib/alt-icon.js';
+import { ownPlanOf } from '../../lib/plan-facts.js';
 import {
+  countApps,
   priceLabel,
   listRemark,
   getProduct,
@@ -30,6 +32,7 @@ const p = getProduct(slug);
 if (!p || !productsWithPage().includes(p)) return new Response(null, { status: 404 });
 
 const n = p.pairings.length;
+const own = ownPlanOf(p.ownApp);
 const host = (() => {
   try {
     return new URL(p.url).hostname.replace(/^www\./, '');
@@ -69,8 +72,8 @@ const siblings = productsWithPage()
   .filter((x) => x.category === p.category && x.slug !== p.slug)
   .slice(0, 6);
 
-const title = `${p.name}: one free tool that replaces ${n} paid apps`;
-const description = `${p.name} stands in for ${n} paid apps on the death list${
+const title = `${p.name}: one free tool that replaces ${countApps(n, 'paid app')}`;
+const description = `${p.name} stands in for ${countApps(n, 'paid app')} on the death list${
   p.spendMonthly > 0 ? `, up to $${p.spendMonthly.toLocaleString('en-US')}/mo of subscriptions` : ''
 }. ${p.type === 'open-source' ? 'Open source, ' : 'Genuinely free, '}verified by hand: what it replaces, what you give up, and the exact prompt if you'd rather build.`;
 
@@ -112,21 +115,21 @@ const jsonld = [
         ) : (
           <span class="prod-tile" style={`color: ${tint}`}>{p.name[0].toUpperCase()}</span>
         )}
-        <h1>{p.name} replaces {n} paid apps</h1>
+        <h1>{p.name} replaces {countApps(n, 'paid app')}</h1>
       </span>
     </div>
 
     <p class="alt-intro">
-      One {p.type === 'open-source' ? 'open-source' : 'genuinely free'} tool, {n} subscriptions
-      it can stand in for. Each pairing below is curated and verified by hand, with the honest
+      One {p.type === 'open-source' ? 'open-source' : 'genuinely free'} tool, {countApps(n, 'subscription')} it can stand in for. Each pairing below is curated and verified by hand, with the honest
       catch spelled out. No votes, no pay-to-list.
     </p>
+    {own && <p class="alt-intro own-plan">{own.lead} <a href={`/${p.ownApp.slug}`}>{own.name}</a>.</p>}
 
     <div class="alt-strip">
       <span class="alt-pill zero">{p.name} <b>$0</b></span>
       <span class="strip-arrow">→</span>
       <span class="alt-pill">
-        replaces <b>{p.spendMonthly > 0 ? `$${p.spendMonthly.toLocaleString('en-US')}/mo` : `${n} apps`}</b>
+        replaces <b>{p.spendMonthly > 0 ? `$${p.spendMonthly.toLocaleString('en-US')}/mo` : countApps(n)}</b>
       </span>
       {stars && (
         <span class="alt-pill">
@@ -234,7 +237,7 @@ const jsonld = [
                   <span>
                     <span class="m-name">{s.name}</span>
                     <br />
-                    <span class="m-meta">replaces {s.pairings.length} apps</span>
+                    <span class="m-meta">replaces {countApps(s.pairings.length)}</span>
                   </span>
                 </a>
               );
@@ -269,6 +272,11 @@ const jsonld = [
     height: 26px;
     border-radius: 6px;
     font-size: 13px;
+  }
+
+  .own-plan a {
+    color: var(--primary);
+    font-weight: 500;
   }
 
   .prod-links {
