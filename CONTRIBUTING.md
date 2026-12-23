@@ -164,15 +164,25 @@ until somebody reads the page again.
   `calendars`, `forms`, `responses`, `badge`, `recordings`, `length` (longest
   meeting), `history` (how long things are kept), `ai`.
 - A limit is `{ "number": 300, "unit": "minute", "period": "month", "per": "user" }`:
-  the unit in the singular, `period` (`month`, `quarter`, `year`, `total`,
-  `unknown`) and `per` only when the page gives them. `unknown` = the page gives a
-  number but not whether it renews.
+  the unit in the singular, `period` (`day`, `week`, `month`, `quarter`, `year`,
+  `total`, `unknown`) and `per` only when the page gives them. `unknown` = the page
+  gives a number but not whether it renews.
+- Next to a number: `or` = the other number the vendor's own pages give
+  (`{ "number": 75, "period": "quarter" }`), `most` = a second cap inside the first
+  (`{ "number": 5, "period": "day" }`), `note` = a few words the number needs
+  ("unlimited in its apps").
 - `number` can also be `"unlimited"`, `"limited"` (the page says so without a
-  number) or `"unclear"` (the vendor's own pages disagree), then without a unit.
+  number) or `"unclear"` (the vendor's own pages disagree and one of them gives no
+  number), then without a unit.
 - `"badge": "stays"` = removing the vendor's badge needs a paid plan.
-- Leave a key out when the page says nothing: the table prints "not stated". So
-  look at the whole comparison table of the vendor first.
-- No free plan: `"limits": null`.
+- Leave a key out when the vendor says nothing: the table prints "not stated". So
+  read the whole price page first, closed questions and tabs included, and the help
+  page on plans. `more` is that second page when a limit comes from it.
+- No free plan: `"limits": null`, with `only` when one thing stays free without a
+  plan (`{ "free": "meeting polls", "paid": "booking links" }`). A free plan whose
+  limits the page did not show you: `"limits": "unread"`.
+- The guide prints the monthly price of `paidPlan` everywhere on the page. When the
+  tier's `notes` say "Converted from", it is rounded and says "about".
 - `freeTierCaps` and the free plan's `limits` line must say the same numbers;
   `npm run validate` checks that.
 

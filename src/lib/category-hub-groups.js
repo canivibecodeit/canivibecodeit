@@ -107,13 +107,13 @@ export const HUB_GROUPS = {
         ['Meetily', 'granola'],
         ['Muesli', 'granola'],
         ['Meeting Transcriber', 'sembly-ai'],
+        ['OpenWhispr', 'granola'],
+        ['Anarlog', 'jamie'],
       ]],
-      ['Notes and recordings on your own server', [
+      ['Notes on your own server', [
         ['Speakr', 'fireflies-ai'],
-        ['Anysub', 'sonix'],
       ]],
-      ['Text from recordings you already have', [
-        ['Buzz', 'sonix'],
+      ['Text and summaries from recordings you already have', [
         ['Vibe', 'notta'],
       ]],
     ],

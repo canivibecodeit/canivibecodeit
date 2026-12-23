@@ -3,19 +3,20 @@
    the same questions for every row, sorted by name, each row with the day and
    the vendor's page it was read on. A row is a block of label and value lines
    on narrow screens. */
-import { formatUsd } from '../lib/apps.js';
-import { checkedRange } from '../lib/category-hub.js';
+import { checkedRange, mainPrice, usdText } from '../lib/category-hub.js';
 
 const { table } = Astro.props;
-const all = [...table.rows, ...table.short, ...table.none];
+const all = [...table.rows, ...table.short, ...table.none, ...table.unread];
 
 const price = (paid) => {
   if (!paid) return null;
   const user = paid.per === 'user' ? ' per user' : '';
-  if (!(paid.monthly > 0)) return `$${formatUsd(paid.yearly)}/mo${user}, billed yearly`;
-  return `$${formatUsd(paid.monthly)}/mo${user}${paid.yearly > 0 ? `, or $${formatUsd(paid.yearly)} billed yearly` : ''}`;
+  if (!(paid.monthly > 0)) return `${usdText(paid.yearly, paid.converted)}/mo${user}, billed yearly`;
+  return `${usdText(paid.monthly, paid.converted)}/mo${user}${paid.yearly > 0 ? `, or ${usdText(paid.yearly, paid.converted)} billed yearly` : ''}`;
 };
-const from = (paid) => (paid ? ` (from $${formatUsd(paid.monthly > 0 ? paid.monthly : paid.yearly)}/mo)` : '');
+const from = (paid) => `from ${usdText(mainPrice(paid), paid.converted)}/mo`;
+// "(from $20/mo)", "(free for meeting polls only; booking links from $12/mo)"
+const terms = ({ paid, only }) => (!paid ? '' : only ? ` (free for ${only.free} only; ${only.paid} ${from(paid)})` : ` (${from(paid)})`);
 const day = (iso) => checkedRange([iso]);
 ---
 
@@ -31,7 +32,7 @@ const day = (iso) => checkedRange([iso]);
         <th scope="col">product</th>
         {table.heads.map((h) => <th scope="col">{h}</th>)}
         <th scope="col">first paid plan</th>
-        <th scope="col">read on</th>
+        <th scope="col">checked</th>
       </tr>
     </thead>
     <tbody>
@@ -43,7 +44,10 @@ const day = (iso) => checkedRange([iso]);
               <td data-label={table.heads[i]} class:list={{ 'fp-none': a.limit === null }}>{a.text}</td>
             ))}
             <td data-label="first paid plan">{r.paid ? `${r.paid.name}: ${price(r.paid)}` : 'not stated'}</td>
-            <td data-label="read on" class="fp-day"><a href={r.url} target="_blank" rel="nofollow noopener">{day(r.checkedOn)} ↗</a></td>
+            <td data-label="checked" class="fp-day">
+              <a href={r.url} target="_blank" rel="nofollow noopener">{day(r.checkedOn)} ↗</a>
+              {r.more && <a href={r.more} target="_blank" rel="nofollow noopener">2nd page ↗</a>}
+            </td>
           </tr>
         ))
       }
@@ -64,8 +68,16 @@ const day = (iso) => checkedRange([iso]);
       <p class="fp-line">
         <b>No free plan:</b>
         {table.none.map((r, i) => (
-          <Fragment>{i > 0 ? ' · ' : ' '}<a href={`/${r.slug}`}>{r.name}</a>{from(r.paid)}</Fragment>
+          <Fragment>{i > 0 ? ' · ' : ' '}<a href={`/${r.slug}`}>{r.name}</a>{terms(r)}</Fragment>
         ))}
+      </p>
+    )
+  }
+  {
+    table.unread.length > 0 && (
+      <p class="fp-line">
+        {'Not compared, because we could not read the limits on the vendor\'s page: '}
+        {table.unread.map((r, i) => <Fragment>{i > 0 ? ', ' : ''}<a href={`/${r.slug}`}>{r.name}</a></Fragment>)}.
       </p>
     )
   }
@@ -118,6 +130,10 @@ const day = (iso) => checkedRange([iso]);
   .fp-table .fp-day {
     white-space: nowrap;
     padding-right: 0;
+  }
+
+  .fp-table .fp-day a {
+    display: block;
   }
 
   .fp-line {

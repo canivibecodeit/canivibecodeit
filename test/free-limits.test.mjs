@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsByCategory, getApp, isOnSale } from '../src/lib/apps.js';
-import { allHubs, buildHub, GATE, hubText, staleParts } from '../src/lib/category-hub.js';
+import { allHubs, buildHub, GATE, hubSummary, hubText, mainPrice, staleParts, usdText } from '../src/lib/category-hub.js';
 import { capsProblems, FREE_QUESTIONS, FREE_TABLES, freeLimitsProblems, freeTable, limitText, MIN_ANSWERS, MIN_ROWS, NOT_STATED, paidPlan, plural } from '../src/lib/free-limits.js';
 import { freePlan } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
@@ -37,8 +37,11 @@ test('a number changed on one side only is a problem', () => {
   assert.ok(one('jotform', (p) => { p.freeLimits.limits.forms = { number: 'unlimited' }; }).length > 0);
   // the sentence changes, the numbers do not
   assert.ok(one('youcanbookme', (p) => { p.freeTierCaps = p.freeTierCaps.replace('30 bookings', '50 bookings'); }).length > 0);
+  // so do the second number of a vendor that disagrees with itself, and the cap inside a cap
+  assert.ok(one('surveysparrow', (p) => { p.freeLimits.limits.responses.or.number = 60; }).length > 0);
+  assert.ok(one('supernormal', (p) => { p.freeLimits.limits.ai.most.number = 6; }).length > 0);
   // every number is tied to the sentence, where the entry has one
-  for (const app of withLimits.filter((a) => a.pricing.freeTierCaps)) {
+  for (const app of withLimits.filter((a) => a.pricing.freeTierCaps && a.pricing.freeLimits.limits !== 'unread')) {
     for (const [key, l] of Object.entries(app.pricing.freeLimits.limits ?? {})) {
       if (typeof l.number !== 'number') continue;
       const other = change(app.slug, (p) => { p.freeLimits.limits[key].number = 987654; });
@@ -55,9 +58,13 @@ test('the validator refuses a field it cannot print', () => {
   assert.ok(bad((p) => { p.freeLimits.paidPlan = 'Gold'; }).some((x) => x.includes('is not a plan')));
   assert.ok(bad((p) => { p.freeLimits.limits.seats = { number: 1, unit: 'seat' }; }).some((x) => x.includes('is not one of')));
   assert.ok(bad((p) => { p.freeLimits.limits.links = { number: 1 }; }).some((x) => x.includes('unit is required')));
-  assert.ok(bad((p) => { p.freeLimits.limits.links.period = 'week'; }).some((x) => x.includes('period must be')));
+  assert.ok(bad((p) => { p.freeLimits.limits.links.period = 'fortnight'; }).some((x) => x.includes('period must be')));
   assert.ok(bad((p) => { p.freeLimits.limits = null; }).some((x) => x.includes('the plan table has a free plan')));
   assert.ok(freeLimitsProblems(change('savvycal', (p) => { p.freeLimits.limits = { links: { number: 1, unit: 'link' } }; })).some((x) => x.includes('says there is none')));
+  assert.ok(bad((p) => { p.freeLimits.more = p.freeLimits.url; }).some((x) => x.includes('second page')));
+  assert.ok(bad((p) => { p.freeLimits.limits.links.most = { number: 5, period: 'often' }; }).some((x) => x.includes('.most must be')));
+  assert.ok(bad((p) => { p.freeLimits.only = { free: 'polls', paid: 'links' }; }).some((x) => x.includes('.only is')));
+  assert.ok(freeLimitsProblems(change('acuity-scheduling', (p) => { p.freeLimits.limits = 'unread'; })).some((x) => x.includes('no free plan')));
   assert.deepEqual(freeLimitsProblems({ pricing: {} }), []);
 });
 
@@ -67,7 +74,7 @@ test('each table asks the same questions of every row, sorted by name', () => {
     assert.ok(t && t.rows.length >= MIN_ROWS, cat);
     assert.ok(FREE_TABLES[cat].ask.length >= 3 && FREE_TABLES[cat].ask.length <= 4, cat);
     assert.deepEqual(t.heads, FREE_TABLES[cat].ask.map((k) => FREE_QUESTIONS[k].head));
-    for (const list of [t.rows, t.short, t.none]) {
+    for (const list of [t.rows, t.short, t.none, t.unread]) {
       const names = list.map((r) => r.name);
       assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en')), cat);
     }
@@ -82,7 +89,7 @@ test('each table asks the same questions of every row, sorted by name', () => {
 test('a row is the entry: its limits, its first paid plan, its page and its day', () => {
   for (const cat of cats) {
     const t = tables[cat];
-    for (const r of [...t.rows, ...t.short, ...t.none]) {
+    for (const r of [...t.rows, ...t.short, ...t.none, ...t.unread]) {
       const app = getApp(r.slug);
       const f = app.pricing.freeLimits;
       assert.equal(app.category, cat);
@@ -90,6 +97,7 @@ test('a row is the entry: its limits, its first paid plan, its page and its day'
       assert.equal(r.url, f.url);
       assert.match(r.url, /^https:\/\//);
       assert.equal(r.checkedOn, f.checkedOn);
+      assert.equal(r.more, f.more ?? null);
       if (r.paid) {
         const tier = app.pricing.tiers?.find((x) => x.name === f.paidPlan);
         if (tier) assert.deepEqual([r.paid.monthly, r.paid.yearly], [tier.monthly, tier.annualPerMonth], r.slug);
@@ -131,6 +139,47 @@ test('the sentence above a table counts its rows', () => {
   for (const cat of cats) assert.ok(hubText(buildHub(cat, { now })).includes(tables[cat].lead), cat);
 });
 
+test('one page prints one price per product', () => {
+  for (const cat of cats) {
+    const hub = buildHub(cat, { now });
+    const t = hub.freePlanTable;
+    for (const r of [...t.rows, ...t.short, ...t.none, ...t.unread]) {
+      const listed = hub.prices.get(r.slug);
+      if (!r.paid) {
+        assert.equal(listed, undefined, r.slug);
+        continue;
+      }
+      assert.equal(listed.amount, mainPrice(r.paid), r.slug);
+      assert.equal(listed.text, `${usdText(mainPrice(r.paid), r.paid.converted)}/mo`, r.slug);
+      const yes = hub.rebuild.find((x) => x.slug === r.slug);
+      if (yes) assert.equal(yes.price, listed.text, r.slug);
+    }
+  }
+  // the list of all paid apps on the page takes the same field
+  assert.match(readFileSync('src/pages/category/[cat].astro', 'utf8'), /<AppRow [^>]*price=\{hub\?\.prices\.get\(app\.slug\)\}/);
+  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /\{price \? price\.text : priceLabel\(app\)\}/);
+  // a guide without the table keeps the headline prices
+  assert.equal(allHubs({ now }).find((h) => !cats.includes(h.cat)).prices.size, 0);
+});
+
+test('a price we converted to dollars says "about"', () => {
+  const t = tables['meeting-notes'];
+  const jamie = t.rows.find((r) => r.slug === 'jamie').paid;
+  assert.equal(jamie.converted, true);
+  assert.equal(usdText(jamie.monthly, jamie.converted), `about $${Math.round(jamie.monthly)}`);
+  assert.equal(tables.scheduling.rows.find((r) => r.slug === 'zeeg').paid.converted, true);
+  assert.equal(t.rows.find((r) => r.slug === 'grain').paid.converted, false);
+  assert.equal(usdText(9.9, false), '$9.90');
+});
+
+test('the summary sends readers who want no software to the table', () => {
+  const s = hubSummary(buildHub('meeting-notes', { now }));
+  assert.equal(s.plans, `See what the free plans of ${tables['meeting-notes'].rows.length} paid products give you.`);
+  for (const h of allHubs({ now })) assert.equal(Boolean(hubSummary(h).plans), Boolean(h.freePlanTable) && h.counts.open === h.counts.picks, h.cat);
+  assert.match(readFileSync('src/components/CategoryHub.astro', 'utf8'), /href="#free-plans"/);
+  assert.match(readFileSync('src/components/FreePlanTable.astro', 'utf8'), /id="free-plans"/);
+});
+
 test('an old check drops the row, too few rows drop the table, and the check script hears of it', () => {
   const t = tables.scheduling;
   const old = new Date(now - (GATE.priceMaxDays + 1) * DAY).toISOString().slice(0, 10);
@@ -165,12 +214,17 @@ test('how a limit reads', () => {
   assert.equal(limitText({ number: 10, unit: 'result', per: 'form' }), '10 results per form');
   assert.equal(limitText({ number: 0, unit: 'published form' }), 'no published forms');
   assert.equal(limitText({ number: 5, unit: 'hour', period: 'unknown' }), '5 hours (period not stated)');
+  assert.equal(limitText({ number: 40, unit: 'recording', period: 'week' }), '40 recordings a week');
+  assert.equal(limitText({ number: 15, unit: 'credit', period: 'month', most: { number: 5, period: 'day' } }), '15 credits a month, at most 5 a day');
+  assert.equal(limitText({ number: 10, unit: 'meeting', period: 'month', note: 'unlimited in its apps' }), '10 meetings a month; unlimited in its apps');
+  assert.equal(limitText({ number: 75, unit: 'response', period: 'quarter', or: { number: 50, period: 'month' } }), '75 responses a quarter or 50 responses a month (their pages disagree)');
+  assert.equal(limitText({ number: 0, unit: 'teammate' }), 'no teammates');
   assert.equal(plural('AI query'), 'AI queries');
   assert.equal(plural('minute of live suggestions'), 'minutes of live suggestions');
 });
 
 test('every row of the page carries the vendor link and the day', () => {
   const src = readFileSync('src/components/FreePlanTable.astro', 'utf8');
-  assert.match(src, /class="fp-day"><a href=\{r\.url\} target="_blank" rel="nofollow noopener">\{day\(r\.checkedOn\)\}/);
+  assert.match(src, /class="fp-day">\s*<a href=\{r\.url\} target="_blank" rel="nofollow noopener">\{day\(r\.checkedOn\)\}/);
   assert.match(readFileSync('src/components/CategoryHub.astro', 'utf8'), /\{hub\.freePlanTable && <FreePlanTable table=\{hub\.freePlanTable\} \/>\}/);
 });

@@ -146,16 +146,32 @@ export function freePlanText(app, now = Date.now()) {
   return text[0].toUpperCase() + text.slice(1);
 }
 
+/* A guide with the free plans table prints one price per product, the one of
+   the first paid plan: in the table, in the YES section and in the list of
+   paid apps. A price we converted to dollars is rounded and says "about". */
+export const mainPrice = (paid) => (paid.monthly > 0 ? paid.monthly : paid.yearly);
+export const usdText = (amount, converted) => (converted ? `about $${Math.round(amount)}` : `$${formatUsd(amount)}`);
+const guidePrices = (table) =>
+  new Map(
+    [...table.rows, ...table.short, ...table.none, ...table.unread]
+      .filter((r) => r.paid)
+      .map((r) => [r.slug, { amount: mainPrice(r.paid), text: `${usdText(mainPrice(r.paid), r.paid.converted)}/mo`, checkedOn: r.checkedOn }]),
+  );
+
 /* Paid apps with a YES verdict. The prices are printed only when every one of
    them was checked recently, so the section carries one honest date. */
-function rebuildRows(apps, now) {
-  const yes = apps.filter((a) => a.verdict === 'yes').sort((a, b) => a.name.localeCompare(b.name, 'en'));
-  const priced = yes.every((a) => a.priceMonthly == null || daysOld(a.pricing?.checkedOn, now) <= GATE.priceMaxDays);
-  return yes.map((a) => ({
-    slug: a.slug,
-    name: shortName(a),
-    price: !priced ? null : a.priceMonthly != null ? `$${formatUsd(a.priceMonthly)}/mo` : 'varies',
-    checkedOn: priced && a.priceMonthly != null ? a.pricing.checkedOn : null,
+function rebuildRows(apps, now, prices) {
+  const own = (a) => (a.priceMonthly == null ? null : { text: `$${formatUsd(a.priceMonthly)}/mo`, checkedOn: a.pricing?.checkedOn });
+  const yes = apps
+    .filter((a) => a.verdict === 'yes')
+    .sort((a, b) => a.name.localeCompare(b.name, 'en'))
+    .map((a) => ({ slug: a.slug, name: shortName(a), price: prices.get(a.slug) ?? own(a) }));
+  const priced = yes.every(({ price }) => !price || daysOld(price.checkedOn, now) <= GATE.priceMaxDays);
+  return yes.map(({ slug, name, price }) => ({
+    slug,
+    name,
+    price: !priced ? null : (price?.text ?? 'varies'),
+    checkedOn: priced && price ? price.checkedOn : null,
   }));
 }
 
@@ -212,7 +228,8 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     .map((a) => ({ slug: a.slug, name: shortName(a), text: freePlanText(a, now), checkedOn: a.pricing?.tiersCheckedOn }))
     .filter((r) => r.text)
     .sort((a, b) => a.name.localeCompare(b.name, 'en'));
-  const rebuild = rebuildRows(paid, now);
+  const prices = freePlanTable ? guidePrices(freePlanTable) : new Map();
+  const rebuild = rebuildRows(paid, now, prices);
   const open = picks.filter((p) => p.openSource).length;
   const title = hubTitle(def.noun, picks.length);
 
@@ -220,7 +237,7 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     cat,
     title,
     description: `Free and open-source ${def.noun}, ${plural(picks.length, 'pick', 'picks')} by job: licence, how each one runs and what it lacks against a paid app. Plus ${plural(paid.length, 'paid app', 'paid apps')} with a verdict on each.`,
-    counts: { picks: picks.length, open, paid: paid.length, closed: inCat.length - paid.length, yes: rebuild.length },
+    counts: { picks: picks.length, open, plans: freePlanTable?.rows.length ?? 0, paid: paid.length, closed: inCat.length - paid.length, yes: rebuild.length },
     sections,
     picks,
     leftOut,
@@ -229,6 +246,7 @@ export function buildHub(cat, { apps = allApps(), now = Date.now(), groups = HUB
     freePlans,
     freePlansChecked: checkedRange(freePlans.map((r) => r.checkedOn)),
     freePlanTable,
+    prices,
     rebuild,
     rebuildChecked: checkedRange(rebuild.map((r) => r.checkedOn)),
     // the newest check behind the picks: dateModified and the sitemap
@@ -254,8 +272,21 @@ export function staleParts(hub, apps = allApps(), now = Date.now()) {
   };
 }
 
-/* The summary under the H1, in three parts so the page can link the middle. */
-export function hubSummary({ counts: c }) {
+/* The summary under the H1, in parts so the page can link to its sections.
+   Where every pick is software to install and the free plans are compared
+   further down, the summary says so: that table starts far below on a phone. */
+export function hubSummary({ cat, counts: c }) {
+  if (Object.hasOwn(FREE_TABLES, cat) && c.open === c.picks) {
+    return {
+      picks: `${c.picks} free, open-source picks, each compared with a paid app.`,
+      ...(c.plans && { ask: 'Rather not install anything?', plans: `See what the free plans of ${c.plans} paid products give you.` }),
+      then: 'Below that,',
+      paid: `all ${c.paid} paid apps`,
+      rebuild: c.yes
+        ? `; ${c.yes} of them ${c.yes === 1 ? 'gets' : 'get'} a YES: an AI agent can set up a personal replacement.`
+        : '; none of them gets a YES on this site.',
+    };
+  }
   return {
     picks: `${plural(c.picks, 'free pick', 'free picks')}, ${c.open} of them marked open source, each compared with a paid app, and`,
     paid: `all ${c.paid} paid apps`,
@@ -273,6 +304,8 @@ export function hubText(hub) {
   return [
     hub.title,
     s.picks,
+    s.ask ?? '',
+    s.plans ?? '',
     s.paid,
     s.rebuild,
     ...hub.sections.flatMap((g) => [g.title, ...g.picks.flatMap((p) => [p.name, p.license, p.runs, p.freePlan ?? '', p.install, p.vs.name, p.gap])]),
