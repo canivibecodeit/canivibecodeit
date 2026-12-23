@@ -2,9 +2,9 @@
    and is gone after it; one with a new name uses that name everywhere. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allApps, alternativeProducts, dropClosedPicks, formatDay, getApp, getProduct, isOpenPick, productPageLink, productSlug, sortedAlternatives } from '../src/lib/apps.js';
+import { allApps, alternativeProducts, appsWithAlternativesPage, dropClosedPicks, formatDay, getApp, getProduct, isOpenPick, productPageLink, productSlug, productsWithPage, sortedAlternatives } from '../src/lib/apps.js';
 import { HUB_GROUPS } from '../src/lib/category-hub-groups.js';
-import { PATH_REDIRECTS } from '../src/lib/path-redirects.js';
+import { CLOSING_REDIRECTS, PATH_REDIRECTS, pathRedirectTarget } from '../src/lib/path-redirects.js';
 import { OTHER_NAMES, RENAMED_PICKS, formerName, newNameFor } from '../src/lib/renamed-picks.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
@@ -29,6 +29,23 @@ test('a closing pick comes last, after partial fits and whatever its stars', () 
 
 test('the pages with a closing pick keep enough picks without it', () => {
   for (const { app } of closing) assert.ok(app.alternatives.filter((a) => !a.closesOn).length >= 3, app.slug);
+});
+
+test('the product page of a closing pick leads to an alternatives page from the day after', () => {
+  const pages = new Set(productsWithPage().map((p) => p.slug));
+  for (const { app, alt } of closing) {
+    const path = `/alternative/${productSlug(alt.name, alt.url)}`;
+    if (!pages.has(path.slice('/alternative/'.length))) continue;
+    assert.equal(CLOSING_REDIRECTS[path]?.after, alt.closesOn, `${alt.name} on ${app.slug}`);
+  }
+  const url = new URL('https://canivibecodeit.com/alternative/microsoft-to-do?ref=x');
+  assert.equal(pathRedirectTarget('GET', url, Date.parse('2027-06-30T23:59:59Z')), null);
+  assert.equal(pathRedirectTarget('GET', url, Date.parse('2027-07-01T00:00:00Z')), '/todoist/alternatives?ref=x');
+  assert.equal(pathRedirectTarget('POST', url, Date.parse('2027-07-01T00:00:00Z')), null);
+  for (const [from, { to }] of Object.entries(CLOSING_REDIRECTS)) {
+    assert.ok(!(from in PATH_REDIRECTS), from);
+    assert.ok(appsWithAlternativesPage().some((app) => to === `/${app.slug}/alternatives`), to);
+  }
 });
 
 test('closesOn and its source are checked', () => {
