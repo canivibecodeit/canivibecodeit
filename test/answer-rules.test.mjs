@@ -176,6 +176,12 @@ test('a price read later than its table carries its own day', () => {
   assert.equal(costAnswer(at([plan('Pro', 22, 15), later(teams, 'monthly')])), 'Thing costs $22 a month (Pro, checked 2026-12-22), or $15 a month billed yearly (checked 2026-08-14). The top listed price is Teams at $93 a month (checked 2026-12-22).');
   // a cheaper plan in front of the headline
   assert.match(costAnswer(at([later(plan('Mini', 9), 'monthly'), plan('Pro', 22), teams])), /^Thing has paid plans from \$9 a month \(Mini\); Pro costs \$22 a month \(checked 2026-12-22\)\. The top .* \(checked 2026-08-14\)\.$/);
+  // one plan in two rows, a monthly and a yearly one: each row keeps its own mark
+  const two = (first, second) => costAnswer(at([first(plan('Pro Monthly', 22)), second(plan('Pro Yearly', null, 15))]));
+  const [monthly, yearly, not] = [(t) => later(t, 'monthly'), (t) => later(t, 'annualPerMonth'), (t) => t];
+  assert.equal(two(monthly, yearly), 'Thing costs $22 a month, or $15 a month billed yearly (Pro, checked 2026-12-22).');
+  assert.equal(two(not, yearly), 'Thing costs $22 a month, or $15 a month billed yearly (Pro, checked 2026-12-22).');
+  assert.equal(two(monthly, not), 'Thing costs $22 a month (Pro, checked 2026-12-22), or $15 a month billed yearly (checked 2026-08-14).');
   assert.equal(tableDays(at([teams]), 'verified'), 'plans and limits checked 2026-08-14 · latest price update 2026-12-22');
   assert.equal(tableDays(at([teams], { tiersPricesUpdatedOn: undefined }), 'verified'), 'verified 2026-08-14');
   // on every real page: no day in the answer that is not one of the entry's

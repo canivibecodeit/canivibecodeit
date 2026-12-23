@@ -74,7 +74,7 @@ function plansOf(app) {
       const [m, y] = t.monthly > 0 ? [t, twin] : [twin, t];
       // A yearly price that is an offer next to a regular monthly one is left out.
       // The yearly row says what the vendor bills for a year (yearTotal reads it).
-      Object.assign(twin, { name: twin.shared || null, yearText: [y.notes, y.limits].filter(Boolean).join(' '), monthly: m.monthly, annualPerMonth: y.promo && !m.promo ? null : y.annualPerMonth, minSeats: m.minSeats ?? y.minSeats, promo: m.promo });
+      Object.assign(twin, { name: twin.shared || null, yearText: [y.notes, y.limits].filter(Boolean).join(' '), monthly: m.monthly, annualPerMonth: y.promo && !m.promo ? null : y.annualPerMonth, minSeats: m.minSeats ?? y.minSeats, promo: m.promo, updatedPrices: [...(m.updatedPrices ?? []), ...(y.updatedPrices ?? [])] });
     }
     else out.push({ ...t, shared: sharedName(t), ...(t.yearlyPromo && t.monthly > 0 ? { annualPerMonth: null } : {}) });
   }
