@@ -11,8 +11,10 @@ const all = [...table.rows, ...table.short, ...table.none, ...table.unread];
 const price = (paid) => {
   if (!paid) return null;
   const user = paid.per === 'user' ? ' per user' : '';
-  if (!(paid.monthly > 0)) return `${usdText(paid.yearly, paid.converted)}/mo${user}, billed yearly`;
-  return `${usdText(paid.monthly, paid.converted)}/mo${user}${paid.yearly > 0 ? `, or ${usdText(paid.yearly, paid.converted)} billed yearly` : ''}`;
+  // "$12/mo, or $8.25 billed yearly, or $29 once (Individual Lifetime)"
+  const more = `${paid.condition ? ` (${paid.condition})` : ''}${paid.once ? `, or ${usdText(paid.once.price, paid.converted)} once (${paid.once.name})` : ''}`;
+  if (!(paid.monthly > 0)) return `${usdText(paid.yearly, paid.converted)}/mo${user}, billed yearly${more}`;
+  return `${usdText(paid.monthly, paid.converted)}/mo${user}${paid.yearly > 0 ? `, or ${usdText(paid.yearly, paid.converted)} billed yearly` : ''}${more}`;
 };
 const from = (paid) => `from ${usdText(mainPrice(paid), paid.converted)}/mo`;
 // "(from $20/mo)", "(free for meeting polls only; booking links from $12/mo)"
@@ -78,7 +80,7 @@ const day = (iso) => checkedRange([iso]);
   {
     table.unread.length > 0 && (
       <p class="fp-line">
-        {'Not compared, because we could not read the limits on the vendor\'s page: '}
+        {'Not compared, because we could not check their free plans again: '}
         {table.unread.map((r, i) => <Fragment>{i > 0 ? ', ' : ''}<a href={`/${r.slug}`}>{r.name}</a></Fragment>)}.
       </p>
     )

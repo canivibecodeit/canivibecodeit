@@ -170,8 +170,8 @@ function priceDay(a) {
 /* Paid apps with a YES verdict. The monthly prices are printed only when every
    one of them was checked recently, so the section carries one honest date; an
    older price of another kind is left out by itself. */
+const isOld = (day, now) => day !== null && daysOld(day, now) > GATE.priceMaxDays;
 function rebuildRows(apps, now, prices) {
-  const isOld = (day) => day !== null && daysOld(day, now) > GATE.priceMaxDays;
   const yes = apps
     .filter((a) => a.verdict === 'yes')
     .sort((a, b) => a.name.localeCompare(b.name, 'en'))
@@ -180,9 +180,9 @@ function rebuildRows(apps, now, prices) {
       const price = guide ?? { text: listPrice(a, { short: true }), checkedOn: priceDay(a) };
       return { slug: a.slug, name: shortName(a), price, byMonth: guide != null || a.priceMonthly != null };
     });
-  const priced = yes.every(({ price, byMonth }) => !byMonth || !isOld(price.checkedOn ?? undefined));
+  const priced = yes.every(({ price, byMonth }) => !byMonth || !isOld(price.checkedOn ?? undefined, now));
   return yes.map(({ slug, name, price }) => {
-    const shown = priced && !isOld(price.checkedOn);
+    const shown = priced && !isOld(price.checkedOn, now);
     return {
       slug,
       name,
@@ -280,7 +280,7 @@ export function staleParts(hub, apps = allApps(), now = Date.now()) {
     const day = a.pricing?.tiersCheckedOn;
     return day >= FREE_PLANS_SINCE && !freePlanText(a, now) && freePlanText(a, Date.parse(`${day}T12:00:00Z`));
   });
-  const oldPrices = paid.filter((a) => a.verdict === 'yes' && priceIsOld(a, now));
+  const oldPrices = paid.filter((a) => a.verdict === 'yes' && isOld(priceDay(a), now));
   return {
     picks: hub.picks.filter((p) => daysOld(p.checkedOn, now) > GATE.factsMaxDays).map((p) => p.name),
     leftOut: hub.leftOutOld,

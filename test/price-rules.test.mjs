@@ -289,7 +289,7 @@ test('lists print the price text of the app page, never "varies"', () => {
 test('what a buyer has to know stands next to the price', () => {
   assert.match(freeAnswer(getApp('litmaps')), /With an academic email it costs \$12\.50 a month/);
   assert.match(freeAnswer(getApp('connecteam')), /for the first 30 users, then \$1 a user/);
-  assert.match(freeAnswer(getApp('genially')), /Paid plans start at about \$6\.41 .*price in Europe/);
+  assert.match(freeAnswer(getApp('genially')), /Paid plans start at about \$10\.69 .*about \$6\.41 a month billed yearly \(Pro, price in Europe/);
   assert.match(freeAnswer(getApp('formstack-forms')), /Paid plans start at \$99 a month.*\(Forms\)/);
   assert.match(freeAnswer(getApp('tweet-hunter')), /the Entry plan at \$49 a month \(without AI writing\)/);
 });

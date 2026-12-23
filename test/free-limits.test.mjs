@@ -162,7 +162,7 @@ test('one page prints one price per product', () => {
   }
   // the list of all paid apps on the page takes the same field
   assert.match(readFileSync('src/pages/category/[cat].astro', 'utf8'), /<AppRow [^>]*price=\{hub\?\.prices\.get\(app\.slug\)\}/);
-  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /\{price \? price\.text : priceLabel\(app\)\}/);
+  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /const priceText = price\?\.text \?\? listPrice\(/);
   // a guide without the table keeps the headline prices
   assert.equal(allHubs({ now }).find((h) => !cats.includes(h.cat)).prices.size, 0);
 });
@@ -232,4 +232,11 @@ test('every row of the page carries the vendor link and the day', () => {
   const src = readFileSync('src/components/FreePlanTable.astro', 'utf8');
   assert.match(src, /class="fp-day">\s*<span>\s*<a href=\{r\.url\} target="_blank" rel="nofollow noopener">\{day\(r\.checkedOn\)\}/);
   assert.match(readFileSync('src/components/CategoryHub.astro', 'utf8'), /\{hub\.freePlanTable && <FreePlanTable table=\{hub\.freePlanTable\} \/>\}/);
+});
+
+test('the first paid plan says when its price is not the whole story', () => {
+  const life = paidPlan(getApp('tidycal'));
+  assert.deepEqual(life.once, { name: 'Individual Lifetime', price: 29 });
+  assert.match(paidPlan(getApp('surveymonkey')).condition, /yearly price only in the US, UK and Australia/);
+  assert.equal(paidPlan(getApp('tally')).once, undefined);
 });

@@ -201,7 +201,14 @@ test('descriptions: a converted price says about, a yearly price says so, with t
   assert.match(monthlyText(lt), /^about \$/);
   const app = make('no free tier', [plan('Silver', null, 4.17, { notes: 'billed $49.99/year.' })], {}, { priceMonthly: 4.17 });
   assert.equal(monthlyText(app, { year: true }), '$4.17/mo billed yearly ($49.99/yr)');
-  assert.equal(monthlyText({ ...app, priceMonthly: 24, pricing: { ...app.pricing, tiers: [plan('Pro', 24)] } }, { year: true }), '$24/mo ($288/yr)');
+  assert.equal(monthlyText({ ...app, priceMonthly: 24, pricing: { ...app.pricing, tiers: [plan('Pro', 24)] } }, { year: true }), '$24/mo');
+  // sold both ways: the real yearly bill, never twelve times the monthly price
+  const both = (yearly, extra) => monthlyText({ ...app, priceMonthly: 24, pricing: { ...app.pricing, tiers: [plan('Pro', 24, yearly, extra)] } }, { year: true });
+  assert.equal(both(19.99, { notes: '$239.88 billed yearly.' }), '$24/mo, or $239.88 a year billed yearly');
+  assert.equal(both(13.33), '$24/mo, or $160 a year billed yearly');
+  assert.equal(both(13.37), '$24/mo, or $13.37/mo billed yearly');
+  assert.equal(both(24), '$24/mo');
+  assert.equal(monthlyText(getApp('headspace'), { year: true }), '$12.99/mo, or $69.99 a year billed yearly');
 });
 
 test('a table of passes is sold as passes, and the usual price is no offer', () => {

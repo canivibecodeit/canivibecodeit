@@ -493,7 +493,9 @@ export function priceSentence(app) {
   const tableDate = checkedOn(tableDay(app));
   if (soldOnce(app)) {
     const once = onceSentence(app);
-    return `${name} ${once.text}${inBrackets(once.plan, billedIn(app, licences(app)[0]), tableDate)}.`;
+    // One license, and it is the one `pricing.plan` names: that price has its own day.
+    const only = licences(app).length === 1 && licences(app)[0].name === p.plan ? licences(app)[0] : null;
+    return `${name} ${once.text}${inBrackets(once.plan, billedIn(app, licences(app)[0]), only ? checkedOn(headDay(app, only)) : tableDate)}.`;
   }
   const head = headline(app);
   if (head) {
@@ -575,12 +577,21 @@ export function listPrice(app, { short = false } = {}) {
 export const isConverted = (app) => convertedFrom(app, headlineRow(app)) != null;
 
 /* The headline price in a description: "$24/mo", "about $5.47/mo billed
-   yearly", with the year where asked: "$8.25/mo billed yearly ($99/yr)". */
+   yearly". With the year where asked: "$8.25/mo billed yearly ($99/yr)", and
+   for a plan sold both ways "$12.99/mo, or $69.99 a year billed yearly". A year
+   is only ever what the vendor bills for one, never twelve months added up;
+   where its total is not known to the cent the text gives the monthly rate. */
 export function monthlyText(app, { year = false } = {}) {
   const head = headline(app);
   const total = head?.yearly ? yearTotal(app, head.row, app.priceMonthly) : null;
-  const perYear = total ? plainUsd(total) : formatYearly(app);
-  return `${isConverted(app) ? 'about ' : ''}$${plainUsd(app.priceMonthly)}/mo${head?.yearly ? ' billed yearly' : ''}${year ? ` ($${perYear}/yr)` : ''}`;
+  const about = isConverted(app) ? 'about ' : '';
+  const text = `${about}$${plainUsd(app.priceMonthly)}/mo${head?.yearly ? ' billed yearly' : ''}`;
+  if (!year) return text;
+  if (head?.yearly) return total ? `${text} ($${plainUsd(total)}/yr)` : text;
+  const row = head?.row;
+  if (!(row?.annualPerMonth > 0 && row.annualPerMonth < row.monthly)) return text;
+  const bill = yearTotal(app, row, row.annualPerMonth);
+  return `${text}, or ${bill ? `$${plainUsd(bill)} a year` : `${about}$${plainUsd(row.annualPerMonth)}/mo`} billed yearly`;
 }
 
 /* A year of the app's price as text, for the page's "you'd save": the amount
