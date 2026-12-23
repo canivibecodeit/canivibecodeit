@@ -161,7 +161,7 @@ test('a plan without a monthly or yearly price: the cell says why', () => {
     ['Enterprise'], ['Enterprise', '10 users; 100 GB'], ['Custom module bundle'],
     ['Teams', 'Custom seats, onboarding and team controls.'], ['Business', '25+ users; custom contract'], ['Growth', '1 project', 'Quote only.'],
     ['Plus', '1 TB storage', 'Contact sales.'], ['Corporate', null, 'Contact Alfred for volume licensing.'], ['Lab plans', 'Price on request.'],
-    ['Enterprise', '$0.01/minute overage.', 'Quote required.'],
+    ['Enterprise', 'Unlimited storage; $0.01/minute overage.', 'Quote required.'],
   ]) assert.equal(word(...row), 'custom', row.join(' | '));
   for (const row of [
     ['Family', 'Up to 5 members'], ['Pro', '2 TB; analytics and custom domain.'], ['Ultra', '20,000 credits/month; up to 100 custom domains.'],
@@ -175,8 +175,18 @@ test('a plan without a monthly or yearly price: the cell says why', () => {
   assert.equal(word('Lifetime', 'All features', 'One-time purchase: $49.'), 'one-time');
   assert.equal(word('Boost', '15 clips', 'IDR 25.000 once; credits never expire.'), 'one-time');
   assert.equal(word('Agency Lifetime (Enterprise)', null, 'One-time $990 purchase.'), 'one-time');
-  assert.equal(word('Standard', 'Package price shown as $199', 'The page does not say monthly, annual, or one-time.'), 'see details');
-  assert.equal(word('M10', 'Starting at $0.08/hour'), 'see details');
+  assert.equal(word('Single Licence', '1 user on up to 2 Macs', 'One-time £40.'), 'one-time');
+  // A price that fits neither column: a dash, and the row's text has it.
+  for (const limits of [
+    '£40 once; 1 user', '€24.99 a year in Europe; 3 Macs', 'IDR 25.000 once; 15 clips', 'From $200 per passenger', 'From about $2,500 a year; SSO',
+    'About $30 per month of use', 'US$10.99 once', '15% of the tax credit obtained', '10% Substack fee on paid subscriptions', '$0.0110/hour at 0-100 ops/s',
+    'Starting at $0.08/hour', 'Dedicated cluster starting at $0.08/hour', 'Package price shown as $199', '5 users; announced: $4,800 a year plus credits.',
+  ]) assert.equal(word('Pro', limits), '—', limits);
+  assert.equal(word('Enterprise', 'From about $2,500 a year; SSO', 'Custom pricing.'), '—');
+  assert.equal(word('Enterprise', 'Quote; some contracts start at $20,000 a year'), 'custom');
+  // So far only a note has it.
+  for (const notes of ['IDR 25.000 a week.', 'Upgrades from $12.', '20% of each sale.', '$0.10 per page.', 'Sold at a promotional price; the regular price is not confirmed.']) assert.equal(word('Pro', '15 clips', notes), '—', notes);
+  for (const limits of ['99.95% uptime', '50% more credits than Pro', '3 projects']) assert.equal(word('Pro', limits), 'not published', limits);
   assert.equal(word('Pay as you go', 'Per-second billing', null, { kind: 'usage' }), 'billed by use');
   assert.equal(word('Quarterly', 'All features', '$57 every three months.'), '—');
 });
@@ -188,8 +198,8 @@ test('no plan on the site is called unpublished next to an amount, or custom wit
     const word = planPriceWord(t);
     const said = `${t.limits ?? ''} ${t.notes ?? ''}`;
     words.add(word.replace(/^\$[\d,.]+/, '$'));
-    if (word === 'not published') assert.doesNotMatch(said, /[$€£]\d|contact sales|custom (?:quote|price)/i, `${a.slug}, ${t.name}`);
+    if (word === 'not published') assert.doesNotMatch(said, /[$€£¥₹]\s?\d|\b(?:IDR|EUR|GBP|USD|INR|RON) ?\d|\d% of\b|promotional price|contact sales|custom (?:quote|price)/i, `${a.slug}, ${t.name}`);
     if (word === 'custom') assert.match(`${t.name} ${said}`, /enterprise|custom|quot|contact|contract|request/i, `${a.slug}, ${t.name}`);
   }
-  for (const w of words) assert.ok(['$ once', 'one-time', 'billed by use', 'included', 'custom', 'see details', '—', 'not published'].includes(w), w);
+  for (const w of words) assert.ok(['$ once', 'one-time', 'billed by use', 'included', 'custom', '—', 'not published'].includes(w), w);
 });

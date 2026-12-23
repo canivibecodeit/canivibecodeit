@@ -95,7 +95,13 @@ const topPlan = (app) => pricedPlans(app).reduce((top, t) => (top == null || amo
 /* ---------- the cell of a plan that has no monthly or yearly price ---------- */
 
 const ONE_TIME = /\b(?:(?<!or )one[- ]time|pay once|(?:one|single) (?:non-recurring )?payment|(?<=\d )once)\b/i;
-const AMOUNT = /[$€£]\d|\b(?:USD|EUR|GBP|IDR|INR) ?\d|\b\d+(?:\.\d+)?% (?:of|substack)\b/i;
+const MONEY = String.raw`(?:(?:US|CA|AU|S)?[$€£¥₹]\s?\d|\b(?:USD|EUR|GBP|CHF|IDR|INR|RON|SGD|JPY|AUD|CAD|BRL|Rp) ?\d|\b\d[\d.,]* ?(?:USD|EUR|GBP|CHF|IDR|INR|RON|SGD|JPY|AUD|CAD|BRL|cents?)\b|\b\d[\d.]*% (?:of|on|to|fee|commission|\w+ fee)\b)`;
+const AMOUNT = new RegExp(MONEY, 'i');
+// The text opens with the price: "$4.99 a week", "From about $2,500 a year",
+// "IDR 25.000 once", "15% of the tax credit".
+const OPENS_WITH_AMOUNT = new RegExp(String.raw`^\s*(?:(?:from|about|around|approximately|starts?|starting|at|up to|between|usually|typically) )*${MONEY}`, 'i');
+// The vendor shows a price that we do not repeat: "sold at a promotional price".
+const SHOWS_OFFER = /\b(?:promotional price|limited offer|sale price)\b/i;
 const INCLUDED = /^included (?:with|in)\b/i;
 // A price the vendor makes for the customer. "Custom" also describes features
 // ("up to 100 custom domains"), so that word counts only as the plan's name, at
@@ -107,21 +113,22 @@ const QUOTED_NAME = /\b(?:enterprise|custom)\b/i;
 /* What a table prints for a plan without a monthly and a yearly price. The
    notes are read here and never printed: they say which of these it is.
    - "$49 once": bought once, and the amount is on file
-   - "one-time": bought once, the amount is only in the text
+   - "—": the row has a price that fits neither column. It stands in the row's
+     text ("$0.08/hour", "IDR 25.000 once"), or so far only in a note
+   - "one-time": bought once, and only a note has the amount
    - "billed by use", "included" (part of another plan), "custom" (a quote)
-   - "see details": the price is in the row's own text ("$0.08/hour")
-   - "—": only a note has the price, for a term the table has no column for
-   - "not published": none of these */
+   - "not published": none of these. Never next to an amount, in limits or notes */
 export function planPriceWord(t) {
   const limits = t.limits ?? '';
-  const text = `${limits}\n${t.notes ?? ''}`;
+  const notes = t.notes ?? '';
   if (t.once > 0) return `$${formatUsd(t.once)} once`;
+  if (OPENS_WITH_AMOUNT.test(limits)) return '—';
   if (t.kind === 'usage') return 'billed by use';
   if (INCLUDED.test(t.name) || INCLUDED.test(limits)) return 'included';
-  if (ONE_TIME.test(text) && AMOUNT.test(text)) return 'one-time';
-  if (QUOTED_NAME.test(t.name) || QUOTED_ROW.test(limits) || QUOTED_ROW.test(t.notes ?? '')) return 'custom';
-  if (AMOUNT.test(limits)) return 'see details';
-  return AMOUNT.test(text) ? '—' : 'not published';
+  const once = ONE_TIME.test(`${limits}\n${notes}`);
+  if (once && AMOUNT.test(notes) && !AMOUNT.test(limits)) return 'one-time';
+  if (!(once && AMOUNT.test(limits)) && (QUOTED_NAME.test(t.name) || QUOTED_ROW.test(limits) || QUOTED_ROW.test(notes))) return 'custom';
+  return AMOUNT.test(limits) || AMOUNT.test(notes) || SHOWS_OFFER.test(`${limits} ${notes}`) ? '—' : 'not published';
 }
 
 /* ---------- the unit and the currency of a price ---------- */
