@@ -2,7 +2,7 @@
    and is gone after it; one with a new name uses that name everywhere. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allApps, alternativeProducts, appsWithAlternativesPage, dropClosedPicks, formatDay, getApp, getProduct, isOpenPick, productPageLink, productSlug, productsWithPage, sortedAlternatives } from '../src/lib/apps.js';
+import { allApps, alternativeProducts, appsWithAlternativesPage, dropClosedPicks, formatDay, freePlanLabel, getApp, getProduct, isOpenPick, productPageLink, productSlug, productsWithPage, sortedAlternatives } from '../src/lib/apps.js';
 import { HUB_GROUPS } from '../src/lib/category-hub-groups.js';
 import { CLOSING_REDIRECTS, PATH_REDIRECTS, pathRedirectTarget } from '../src/lib/path-redirects.js';
 import { OTHER_NAMES, RENAMED_PICKS, formerName, newNameFor } from '../src/lib/renamed-picks.js';
@@ -110,4 +110,25 @@ test('hosted free picks: one name has one address and one type', () => {
 test('RSS.com Free has one name and no page of its own yet', () => {
   assert.equal(alternativeProducts().find((p) => p.slug === 'rss-com-free').pairings.length, 2);
   assert.equal(productPageLink('RSS.com Free', 'https://rss.com'), null);
+});
+
+test('product pages: a free plan and a free edition are called that, only a tool free as a whole is "genuinely free"', () => {
+  const kind = (slug) => getProduct(slug).freeKind;
+  assert.equal(kind('hubspot-free-crm'), 'plan');
+  assert.equal(kind('canva-free'), 'plan');
+  assert.equal(kind('n8n-community-edition'), 'edition');
+  assert.equal(kind('pdf24'), null);
+  // The name says it is a free plan next to a paid one: the entry needs the mark.
+  for (const p of productsWithPage()) {
+    if (p.type !== 'open-source' && /\bfree\b/i.test(p.name)) assert.equal(p.freeKind, 'plan', p.name);
+  }
+});
+
+test('the limits of a hosted plan are labelled as such on software you can run yourself', () => {
+  const label = (app, name) => freePlanLabel(getApp(app).alternatives.find((a) => a.name === name).facts);
+  assert.equal(label('zapier', 'Activepieces Community Edition'), 'free hosted plan');
+  assert.equal(label('notion', 'AFFiNE'), 'free hosted plan');
+  assert.equal(label('fireflies-ai', 'OpenWhispr'), 'free plan'); // its text names both
+  assert.equal(label('jira', 'YouTrack'), 'free plan');
+  assert.equal(label('waalaxy', 'Meet Drake Free'), 'free plan');
 });

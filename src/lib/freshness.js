@@ -17,7 +17,7 @@ export function newestDay(days, now = Date.now()) {
   return best;
 }
 
-const altDays = (app) => (app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn]);
+const altDays = (app) => [app.pageNote?.date, ...(app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn])];
 
 /* /<slug>: the newest check of anything on the page (price, tier table,
    status note, free alternatives). */

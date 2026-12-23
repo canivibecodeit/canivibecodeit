@@ -53,6 +53,20 @@ export { SLUG_RE };
 
 export const COMPETITORS_MAX = 10;
 export const STATUS_NOTE_MAX = 200;
+export const PAGE_NOTE_MAX = 300;
+
+// statusNote and pageNote: one line of text, the day it was read and its source.
+function noteErrors(n, field, max, source) {
+  if (typeof n !== 'object' || Array.isArray(n)) return [`${field} must be an object { text, date, url } or null`];
+  const out = [];
+  if (!isStr(n.text) || n.text !== n.text.trim() || /[\r\n]/.test(n.text) || n.text.length > max || !n.text.endsWith('.')) {
+    out.push(`${field}.text must be one line of at most ${max} characters ending with a full stop`);
+  }
+  if (!isDay(n.date)) out.push(`${field}.date must be a real day, "YYYY-MM-DD"`);
+  if (!isHttpsUrl(n.url)) out.push(`${field}.url must be ${source}, an https URL`);
+  for (const k of Object.keys(n)) if (!['text', 'date', 'url'].includes(k)) out.push(`${field} has an unknown key "${k}"`);
+  return out;
+}
 
 /* Does a text say the product is no longer sold to new customers? An entry
    that says so must carry the flag the paid lists go by (salesEndedOn, or
@@ -345,18 +359,19 @@ export function validateApp(app) {
   // app's pages and in the price answer; `date` is the day it was read on the
   // vendor's page at `url`.
   if (app.statusNote !== undefined && app.statusNote !== null) {
-    const n = app.statusNote;
-    if (typeof n !== 'object' || Array.isArray(n)) bad('statusNote must be an object { text, date, url } or null');
-    else {
-      if (!isStr(n.text) || n.text !== n.text.trim() || /[\r\n]/.test(n.text) || n.text.length > STATUS_NOTE_MAX || !n.text.endsWith('.')) {
-        bad(`statusNote.text must be one line of at most ${STATUS_NOTE_MAX} characters ending with a full stop`);
-      }
-      if (!isDay(n.date)) bad('statusNote.date must be a real day, "YYYY-MM-DD"');
-      if (!isHttpsUrl(n.url)) bad('statusNote.url must be the vendor page, an https URL');
-      for (const k of Object.keys(n)) if (!['text', 'date', 'url'].includes(k)) bad(`statusNote has an unknown key "${k}"`);
-      if (isStr(app.discontinued)) bad('statusNote is for products that are alive; a discontinued app has its own line');
+    noteErrors(app.statusNote, 'statusNote', STATUS_NOTE_MAX, 'the vendor page').forEach(bad);
+    if (typeof app.statusNote === 'object' && !Array.isArray(app.statusNote) && isStr(app.discontinued)) {
+      bad('statusNote is for products that are alive; a discontinued app has its own line');
     }
   }
+  // Optional: what a reader has to know before using any of the free picks (a
+  // platform's rule they break). Printed with the picks, on both pages.
+  if (app.pageNote !== undefined && app.pageNote !== null) {
+    noteErrors(app.pageNote, 'pageNote', PAGE_NOTE_MAX, 'the page it was read on').forEach(bad);
+    if (!app.alternatives?.length) bad('pageNote is about the free picks, and there are none');
+  }
+  // Optional: the free picks keep the order of the file, not the one by stars.
+  if (app.picksInOrder !== undefined && app.picksInOrder !== true) bad('picksInOrder must be true or left off');
 
   // Optional: the day the vendor stopped selling to new customers while the
   // service keeps running. The price is then labelled as for existing
@@ -506,7 +521,7 @@ export function validateApp(app) {
             bad(`${fw}.license is open, so type must be open-source; a hosted plan is proprietary-free`);
           }
           if (isLicenseOnly(f)) {
-            const extra = Object.keys(f).filter((k) => !['license', 'sources', 'checkedOn'].includes(k));
+            const extra = Object.keys(f).filter((k) => !['license', 'ownFreePlan', 'sources', 'checkedOn'].includes(k));
             if (!isStr(f.license)) bad(`${fw} without runs needs a license`);
             if (extra.length) bad(`${fw} with ${extra.join(', ')} needs runs too`);
           } else {
