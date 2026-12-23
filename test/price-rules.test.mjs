@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { altHead, altIntro, altSearchName } from '../src/lib/alt-page.js';
 import { allApps, getApp, hasLivePrice, isGone, isOnSale, isRepurposed } from '../src/lib/apps.js';
-import { cheapestPlan, costAnswer, freeAnswer, isConverted, listPrice, monthlyText, needsPriceClause, noFixedPriceClause, priceClause, priceText, soldOnce, yearlyText } from '../src/lib/plan-facts.js';
+import { cheapestPlan, costAnswer, freeAnswer, isConverted, listPrice, listSpend, monthlyText, needsPriceClause, noFixedPriceClause, priceClause, priceText, soldOnce, wholeUsd, yearlyText } from '../src/lib/plan-facts.js';
 import { saidMinimum, validateApp } from '../src/lib/validate-app.js';
 
 const cost = (slug) => costAnswer(getApp(slug));
@@ -37,7 +37,7 @@ test('a middle plan is named as such, and never contradicts the start price', ()
     const low = cheapestPlan(app);
     if (soldOnce(app) || !(low?.monthly > 0) || /bills by usage/.test(costAnswer(app))) continue;
     const first = Number(costAnswer(app).match(/\$([\d,.]*\d)/)[1].replace(/,/g, ''));
-    assert.ok(first <= (isConverted(app) ? Math.round(low.monthly) : low.monthly) + 0.011, `${app.slug}: ${costAnswer(app)}`);
+    assert.ok(first <= (isConverted(app) ? wholeUsd(low.monthly) : low.monthly) + 0.011, `${app.slug}: ${costAnswer(app)}`);
   }
 });
 
@@ -278,7 +278,7 @@ test('a price that exists only with yearly billing says so, with the yearly amou
     // Not known to the cent, and fields that disagree: no amount.
     [app(4.13), '$4.13/mo, billed yearly', '$4.13 a month, billed yearly (Pro,'],
     [app(4.7, { notes: '$56 a year.' }), '$4.70/mo, billed yearly', '$4.70 a month, billed yearly (Pro,'],
-    [app(9.22, {}, { convertedFrom: 'EUR' }), 'about $9/mo, billed yearly', 'about $9 a month, billed yearly (Pro, billed in euros,'],
+    [app(9.22, {}, { convertedFrom: 'EUR' }), 'about $9.22/mo, billed yearly', 'about $9.22 a month, billed yearly (Pro, billed in euros,'],
   ];
   for (const [a, text, answer] of cases) {
     assert.equal(priceText(a), text);
@@ -310,7 +310,7 @@ test('lists print the price text of the app page, never "varies"', () => {
 test('what a buyer has to know stands next to the price', () => {
   assert.match(freeAnswer(getApp('litmaps')), /With an academic email it costs \$12\.50 a month/);
   assert.match(freeAnswer(getApp('connecteam')), /for the first 30 users, then \$1 a user/);
-  assert.match(freeAnswer(getApp('genially')), /Paid plans start at about \$11 .*about \$6 a month billed yearly \(Pro, price in Europe/);
+  assert.match(freeAnswer(getApp('genially')), /Paid plans start at about \$11 .*about \$6\.41 a month billed yearly \(Pro, price in Europe/);
   assert.match(freeAnswer(getApp('formstack-forms')), /Paid plans start at \$99 a month.*\(Forms\)/);
   assert.match(freeAnswer(getApp('tweet-hunter')), /the Entry plan at \$49 a month \(without AI writing\)/);
   // only the plan that is a conversion says so
@@ -318,7 +318,7 @@ test('what a buyer has to know stands next to the price', () => {
   assert.match(costAnswer(getApp('macwhisper')), /^MacWhisper costs about \$74 once \(MacWhisper Pro direct, billed in euros, checked 2026-12-23\)/);
 });
 
-test('converted prices are whole dollars after "about", the same on app pages, lists and guides', () => {
+test('converted prices from $10 up are whole dollars after "about", the same on app pages, lists and guides', () => {
   const jamie = getApp('jamie');
   assert.match(costAnswer(jamie), /about \$27 a month, or about \$22 a month billed yearly/);
   assert.equal(priceText(jamie), 'about $27/mo');
@@ -326,11 +326,32 @@ test('converted prices are whole dollars after "about", the same on app pages, l
   assert.equal(monthlyText(jamie, { year: true }), 'about $27/mo, or about $22/mo billed yearly');
   for (const a of allApps().filter((x) => !isGone(x) && !isRepurposed(x))) {
     const said = [costAnswer(a), freeAnswer(a), priceText(a), priceClause(a), listPrice(a, { short: true }), hasLivePrice(a) ? monthlyText(a, { year: true }) : '', a.pricing?.convertedFrom ? (a.pricing.tiers ?? []).map((t) => t.limits).join(' ') : ''].join(' ');
-    assert.doesNotMatch(said, /about \$[\d,]+\.\d/, a.slug);
+    assert.doesNotMatch(said, /about \$[\d,]*\d\d\.\d/, a.slug);
     // Rounding may not make two different prices of one plan look the same.
     for (const t of a.pricing?.tiers ?? []) {
       if (!(t.convertedFrom ?? a.pricing.convertedFrom) || !(t.monthly > 0) || !(t.annualPerMonth > 0) || t.monthly === t.annualPerMonth) continue;
-      assert.notEqual(Math.round(t.monthly), Math.round(t.annualPerMonth), `${a.slug} ${t.name}`);
+      assert.notEqual(wholeUsd(t.monthly), wholeUsd(t.annualPerMonth), `${a.slug} ${t.name}`);
     }
   }
+});
+
+test('a longer price takes the room of the words before it on alternatives pages, never the other way round', () => {
+  const head = (slug) => altHead(getApp(slug), { name: 'Thing', seoName: 'Thing', free: 4, paid: 8, checked: null }).description;
+  assert.equal(head('airtable'), '12 Thing alternatives: 4 free and open-source picks and 8 paid tools, each with its pricing and our verdict. Airtable itself costs $24 per collaborator a month.'.replace('Airtable itself', 'Thing itself'));
+  assert.match(head('headspace'), /from the directory, each with its pricing and our verdict\. Thing itself costs \$12\.99\/mo\.$/);
+  assert.match(head('surveymonkey'), /8 paid tools, with prices and verdicts\. Thing itself costs \$149 a month \(the \$25\/mo yearly rate only in the US, UK and Australia\)\.$/);
+});
+
+test('a list sorts by the price its rows show', () => {
+  for (const a of allApps()) {
+    const text = listPrice(a, { short: true });
+    const spend = listSpend(a);
+    const shown = isGone(a) || isRepurposed(a) ? null : text.match(/^(?:from )?(?:about )?\$([\d,.]*\d)\/mo/)?.[1];
+    assert.equal(spend == null, shown == null, `${a.slug}: ${text}`);
+    if (shown) assert.ok(Math.abs(Number(shown.replace(/,/g, '')) - spend.amount) <= (/about /.test(text) ? 0.5 : 0.001), `${a.slug}: ${text}`);
+  }
+  assert.deepEqual(listSpend(getApp('auphonic')), { amount: 13, perSeat: false });
+  assert.deepEqual(listSpend(getApp('hiver')), { amount: 35, perSeat: true });
+  assert.equal(listSpend(getApp('bettertouchtool')), null);
+  assert.equal(listPrice(getApp('uservoice'), { short: true }), '$1,200/mo');
 });

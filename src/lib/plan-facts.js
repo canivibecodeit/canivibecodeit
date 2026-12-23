@@ -67,7 +67,8 @@ function plansOf(app) {
     if (twin) {
       const [m, y] = t.monthly > 0 ? [t, twin] : [twin, t];
       // A yearly price that is an offer next to a regular monthly one is left out.
-      Object.assign(twin, { name: twin.shared || null, monthly: m.monthly, annualPerMonth: y.promo && !m.promo ? null : y.annualPerMonth, minSeats: m.minSeats ?? y.minSeats, promo: m.promo });
+      // The yearly row says what the vendor bills for a year (yearTotal reads it).
+      Object.assign(twin, { name: twin.shared || null, yearText: [y.notes, y.limits].filter(Boolean).join(' '), monthly: m.monthly, annualPerMonth: y.promo && !m.promo ? null : y.annualPerMonth, minSeats: m.minSeats ?? y.minSeats, promo: m.promo });
     }
     else out.push({ ...t, shared: sharedName(t), ...(t.yearlyPromo && t.monthly > 0 ? { annualPerMonth: null } : {}) });
   }
@@ -125,10 +126,10 @@ const withoutRenewal = (text) => text.split(/(?<=[.;])\s+/).filter((part) => !/\
    - "billed by use", "included" (part of another plan), "custom" (a quote)
    - "not confirmed": none of these, whether the vendor hides the price or we
      could not read it. Never next to a price, in limits or notes */
-export function planPriceWord(t) {
+export function planPriceWord(t, converted = false) {
   const limits = t.limits ?? '';
   const notes = withoutRenewal(t.notes ?? '');
-  if (t.once > 0) return `$${formatUsd(t.once)} once`;
+  if (t.once > 0) return `${usdText(t.once, converted)} once`;
   if (OPENS_WITH_AMOUNT.test(limits)) return '—';
   if (t.kind === 'usage') return 'billed by use';
   if (INCLUDED.test(t.name) || INCLUDED.test(limits)) return 'included';
@@ -213,11 +214,16 @@ const CURRENCIES = {
 };
 export const CONVERTED_CURRENCIES = Object.keys(CURRENCIES);
 const convertedFrom = (app, t) => t?.convertedFrom ?? app.pricing?.convertedFrom ?? null;
+// Is the price of this row of the plan table a conversion? One plan can be sold
+// in dollars and the next one in euros only.
+export const rowConverted = (app, t) => convertedFrom(app, t) != null;
 /* One rule for every page: a dollar figure we converted, or the vendor's own
-   estimate of one, is printed in whole dollars after "about"; the cents would
-   claim more than an exchange rate can. */
-export const usdText = (n, converted) => (converted ? `about $${formatUsd(Math.round(n))}` : `$${formatUsd(n)}`);
-const usd = (app, t, n) => usdText(n, convertedFrom(app, t) != null);
+   estimate of one, is printed after "about", from $10 up in whole dollars: the
+   cents would claim more than an exchange rate can. Below $10 half a dollar is
+   a real difference, so the cents stay. */
+export const wholeUsd = (n) => (n >= 10 ? Math.round(n) : n);
+export const usdText = (n, converted) => (converted ? `about $${formatUsd(wholeUsd(n))}` : `$${formatUsd(n)}`);
+const usd = (app, t, n) => usdText(n, rowConverted(app, t));
 const billedIn = (app, t) => (convertedFrom(app, t) ? `billed in ${CURRENCIES[convertedFrom(app, t)]}` : null);
 
 /* What a year costs when `perMonth` is a yearly price divided by twelve. A
@@ -230,7 +236,7 @@ function yearTotal(app, t, perMonth) {
   if (convertedFrom(app, t)) return null;
   const p = app.pricing ?? {};
   const fits = (year) => Math.abs(year / 12 - perMonth) < 0.0051;
-  const text = [t?.notes, t?.limits, p.native, p.basis, p.notes, p.billingTerms].filter(Boolean).join(' ');
+  const text = [t?.yearText, t?.notes, t?.limits, p.native, p.basis, p.notes, p.billingTerms].filter(Boolean).join(' ');
   const near = [...text.matchAll(DOLLARS)]
     .map((m) => Number((m[1] ?? m[2]).replace(/,/g, '')))
     .filter((year) => Math.abs(year / 12 - perMonth) < perMonth * 0.02);
@@ -550,6 +556,9 @@ export function priceSentence(app) {
 const yearlyFee = (app) => app.pricing?.native?.match(/^([\d,]+) USD (?:a|per) year$/)?.[1] ?? null;
 const QUOTED = /\b(?:custom|quote|quoted|contract)\b/i;
 
+// The plan behind "from $29/mo", for an app without a headline price.
+const fromPlan = (app) => (app.priceMonthly != null || isClosedToNew(app) || byUse(app) || rowByUse(app)?.rate ? null : cheapestPlan(app));
+
 /* The price in a few words, for the top of the app page and its alternatives
    page: "$24/mo", "$8.25/mo, billed yearly ($99)", "$9 once", "from $29/mo",
    "price on request", "charged by use". Lists print it through listPrice. */
@@ -569,7 +578,7 @@ export function priceText(app) {
   const fee = saleFee(app)?.replace(/^charges /, '');
   if (byUse(app)) return useRate(app) ?? fee ?? 'charged by use';
   if (rowByUse(app)?.rate) return useRate(app) ?? 'charged by use';
-  const low = cheapestPlan(app);
+  const low = fromPlan(app);
   if (low) return `${pricedPlans(app).length > 1 ? 'from ' : ''}${usd(app, low, amount(low))}/mo${low.monthly > 0 ? '' : billedYearly(low, low.annualPerMonth)}`;
   if (useRate(app)) return useRate(app);
   if (yearlyFee(app)) return `$${yearlyFee(app)} a year`;
@@ -585,31 +594,44 @@ export function priceText(app) {
    it. `short` is for narrow columns: a monthly price stays "$8.25/mo" there,
    or "about $27/mo". */
 export function listPrice(app, { short = false } = {}) {
-  if (short && app.priceMonthly != null) return hasLivePrice(app) && isConverted(app) ? `${usdText(app.priceMonthly, true)}/mo` : priceLabel(app);
+  if (short && app.priceMonthly != null) return hasLivePrice(app) && isConverted(app) ? `${usdText(app.priceMonthly, true)}/mo` : priceLabel(app, { grouped: true });
   const text = priceText(app);
   return text === 'not confirmed' ? 'price not confirmed' : text;
+}
+
+/* The number of that text, for sorting a list by spend, and whether a team pays
+   it for each person. Null when the text has no price by the month: bought once,
+   billed by use, on request. */
+export function listSpend(app) {
+  if (isGone(app) || isRepurposed(app) || soldOnce(app)) return null;
+  if (app.priceMonthly != null) return { amount: app.priceMonthly, perSeat: app.pricing?.unit === 'per-seat' };
+  const low = fromPlan(app);
+  return low && { amount: amount(low), perSeat: Object.values(SEATS).includes(unitOf(app, low).replace(/^ per /, '')) };
 }
 
 // Is the headline price a conversion from the vendor's own currency?
 export const isConverted = (app) => convertedFrom(app, headlineRow(app)) != null;
 
-/* The headline price in a description: "$24/mo", "about $5/mo billed
-   yearly". With the year where asked: "$8.25/mo billed yearly ($99/yr)", and
-   for a plan sold both ways "$12.99/mo, or $69.99 a year billed yearly". A year
+/* The headline price in a description, with the unit it is charged by as in the
+   answers: "$12.99/mo", "$24 per user a month", "about $5.47/mo billed yearly".
+   With the year where asked: "$8.25/mo billed yearly ($99/yr)", and for a plan
+   sold both ways "$24 per user a month, or $240 billed yearly". A yearly amount
    is only ever what the vendor bills for one, never twelve months added up;
    where its total is not known to the cent the text gives the monthly rate. */
 export function monthlyText(app, { year = false } = {}) {
   const head = headline(app);
-  const total = head?.yearly ? yearTotal(app, head.row, app.priceMonthly) : null;
+  const row = head?.row ?? null;
+  const unit = head ? unitOf(app, row) : '';
   const converted = isConverted(app);
-  const money = (n) => (converted ? usdText(n, true) : `$${plainUsd(n)}`);
-  const text = `${money(app.priceMonthly)}/mo${head?.yearly ? ' billed yearly' : ''}`;
+  const text = `${usdText(app.priceMonthly, converted)}${unit ? `${unit} a month` : '/mo'}${head?.yearly ? ' billed yearly' : ''}`;
   if (!year) return text;
-  if (head?.yearly) return total ? `${text} ($${plainUsd(total)}/yr)` : text;
-  const row = head?.row;
+  if (head?.yearly) {
+    const total = yearTotal(app, row, app.priceMonthly);
+    return total ? `${text} ($${formatUsd(total)}/yr)` : text;
+  }
   if (!(row?.annualPerMonth > 0 && row.annualPerMonth < row.monthly)) return text;
   const bill = yearTotal(app, row, row.annualPerMonth);
-  return `${text}, or ${bill ? `$${plainUsd(bill)} a year` : `${money(row.annualPerMonth)}/mo`} billed yearly`;
+  return `${text}, or ${bill ? `$${formatUsd(bill)}` : `${usdText(row.annualPerMonth, converted)}${unit ? ' a month' : '/mo'}`} billed yearly`;
 }
 
 /* A year of the app's price as text, for the page's "you'd save": the amount
@@ -618,7 +640,7 @@ export function monthlyText(app, { year = false } = {}) {
 export function yearlyText(app) {
   const head = headline(app);
   const total = head?.yearly ? yearTotal(app, head.row, app.priceMonthly) : null;
-  if (isConverted(app)) return formatUsd(Math.round(total ?? app.priceMonthly * 12));
+  if (isConverted(app)) return formatUsd(wholeUsd(total ?? app.priceMonthly * 12));
   return total ? formatUsd(total) : formatYearly(app, { grouped: true });
 }
 

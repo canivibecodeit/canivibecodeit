@@ -169,7 +169,7 @@ valuable PRs you can send.
 site multiplies it by the team size you type in. Pick the unit that matches how the
 vendor actually charges: `flat` (one price per month), `per-seat` (per user),
 `usage` (metered credits/events), `one-time` (a single purchase), `custom` ("contact
-sales").
+sales"). "Sort: spend" uses the monthly price a row shows; a "from $13/mo" price counts as 13.
 
 If the vendor sells the plan by the month, `priceMonthly` is that monthly price, and the
 lower yearly-billed rate goes in the plan table (`annualPerMonth`). Only when there is no

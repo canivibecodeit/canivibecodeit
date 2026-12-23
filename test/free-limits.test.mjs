@@ -174,6 +174,8 @@ test('a price we converted to dollars says "about"', () => {
   assert.equal(about((p) => { p.tiers.find((x) => x.name === p.freeLimits.paidPlan).notes = 'Converted from EUR 25 monthly.'; }), true);
   for (const app of withLimits.filter((a) => a.pricing.convertedFrom && paidPlan(a))) assert.equal(paidPlan(app).converted, true, app.slug);
   assert.equal(usdText(28.84, true), 'about $29');
+  assert.equal(usdText(10.4, true), 'about $10');
+  assert.equal(usdText(5.34, true), 'about $5.34');
   assert.equal(usdText(9.9, false), '$9.90');
 });
 
@@ -237,6 +239,6 @@ test('every row of the page carries the vendor link and the day', () => {
 test('the first paid plan says when its price is not the whole story', () => {
   const life = paidPlan(getApp('tidycal'));
   assert.deepEqual(life.once, { name: 'Individual Lifetime', price: 29 });
-  assert.match(paidPlan(getApp('surveymonkey')).condition, /yearly price only in the US, UK and Australia/);
+  assert.match(paidPlan(getApp('surveymonkey')).condition, /\$25\/mo yearly rate only in the US, UK and Australia/);
   assert.equal(paidPlan(getApp('tally')).once, undefined);
 });
