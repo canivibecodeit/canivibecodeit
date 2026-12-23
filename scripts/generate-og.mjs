@@ -133,7 +133,7 @@ function appCard(app) {
       el('div', { display: 'flex', alignItems: 'center', gap: 22 }, [
         el('div', {
           ...mono(30, v.fg, 700), backgroundColor: v.bg,
-          padding: '14px 28px', borderRadius: 10,
+          padding: '14px 28px', borderRadius: 10, flexShrink: 0,
         }, v.label),
         el(
           'div',
@@ -229,7 +229,7 @@ function studyCard(study) {
       el('div', { display: 'flex', alignItems: 'center', gap: 22 }, [
         el('div', {
           ...mono(30, v.fg, 700), backgroundColor: v.bg,
-          padding: '14px 28px', borderRadius: 10,
+          padding: '14px 28px', borderRadius: 10, flexShrink: 0,
         }, v.label.split(' · ')[0]),
         el('div', mono(28, COLORS.muted), 'one clone attempt, with receipts'),
       ]),
@@ -348,7 +348,7 @@ function siteCard() {
       el('div', { display: 'flex', alignItems: 'center', gap: 22 }, [
         el('div', {
           ...mono(30, COLORS.onGreen, 700), backgroundColor: COLORS.green,
-          padding: '14px 28px', borderRadius: 10,
+          padding: '14px 28px', borderRadius: 10, flexShrink: 0,
         }, 'YES · obviously'),
         el('div', mono(28, COLORS.muted), '$0/mo · this site is also just a prompt'),
       ]),
