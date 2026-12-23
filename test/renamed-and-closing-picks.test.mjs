@@ -111,3 +111,15 @@ test('RSS.com Free has one name and no page of its own yet', () => {
   assert.equal(alternativeProducts().find((p) => p.slug === 'rss-com-free').pairings.length, 2);
   assert.equal(productPageLink('RSS.com Free', 'https://rss.com'), null);
 });
+
+test('product pages: a free plan and a free edition are called that, only a tool free as a whole is "genuinely free"', () => {
+  const kind = (slug) => getProduct(slug).freeKind;
+  assert.equal(kind('hubspot-free-crm'), 'plan');
+  assert.equal(kind('canva-free'), 'plan');
+  assert.equal(kind('n8n-community-edition'), 'edition');
+  assert.equal(kind('pdf24'), null);
+  // The name says it is a free plan next to a paid one: the entry needs the mark.
+  for (const p of productsWithPage()) {
+    if (p.type !== 'open-source' && /\bfree\b/i.test(p.name)) assert.equal(p.freeKind, 'plan', p.name);
+  }
+});

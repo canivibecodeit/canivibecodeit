@@ -356,7 +356,8 @@ padding it. The one exception is a block that only has `license`, `sources` and
 only the license of a full block again, keep `checkedOn` and add
 `licenseCheckedOn`; the page prints both days. `hosted` and
 `freePlan` say what the vendor's own hosting costs;
-`"ownFreePlan": true` marks an entry that is the free plan of a paid product. A
+`"ownFreePlan": true` marks an entry that is the free plan of a paid product: its
+page then says "Free plan" instead of "Genuinely free". A
 category page shows an entry that runs in the vendor's cloud only with `hosted`
 filled in.
 

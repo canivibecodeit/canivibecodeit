@@ -482,6 +482,15 @@ export const isLicenseOnly = (facts) => facts != null && facts.runs === undefine
 export const verifiedText = (f) =>
   `${isLicenseOnly(f) ? 'license' : 'facts'} verified ${f.checkedOn}${f.licenseCheckedOn ? ` · license verified ${f.licenseCheckedOn}` : ''}`;
 
+/* What "free" means on the page of a product that is not open source: the free
+   plan of a paid product (ownFreePlan), the free edition of one, which its name
+   says, or a tool that is free as a whole. */
+const FREE_EDITION = /\b(?:community edition|self-hosted)$/i;
+export function freeKind(name, alts) {
+  if (FREE_EDITION.test(name)) return 'edition';
+  return alts.some((a) => a.ownFreePlan || a.facts?.ownFreePlan) ? 'plan' : null;
+}
+
 let productCache;
 
 export function alternativeProducts() {
@@ -521,11 +530,13 @@ export function alternativeProducts() {
         .filter((a) => a.facts)
         .map((a) => a.facts)
         .sort((a, b) => isLicenseOnly(a) - isLicenseOnly(b) || (b.checkedOn ?? '').localeCompare(a.checkedOn ?? ''))[0] ?? null;
+      const name = mode(alts.map((a) => a.name));
       return {
         slug,
-        name: mode(alts.map((a) => a.name)),
+        name,
         url: mode(alts.map((a) => a.url)),
         type: alts.some(isOpenSource) ? 'open-source' : 'free',
+        freeKind: freeKind(name, alts),
         repo,
         stars: numbers?.stars ?? null,
         lastCommit: numbers?.lastCommit ?? null,

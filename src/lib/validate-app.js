@@ -521,7 +521,7 @@ export function validateApp(app) {
             bad(`${fw}.license is open, so type must be open-source; a hosted plan is proprietary-free`);
           }
           if (isLicenseOnly(f)) {
-            const extra = Object.keys(f).filter((k) => !['license', 'sources', 'checkedOn'].includes(k));
+            const extra = Object.keys(f).filter((k) => !['license', 'ownFreePlan', 'sources', 'checkedOn'].includes(k));
             if (!isStr(f.license)) bad(`${fw} without runs needs a license`);
             if (extra.length) bad(`${fw} with ${extra.join(', ')} needs runs too`);
           } else {
