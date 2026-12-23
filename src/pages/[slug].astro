@@ -14,7 +14,7 @@ import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYear
 import { comparisonLinks } from '../lib/compare.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer, openSourceAnswer, verdictSentence } from '../lib/app-faq.js';
-import { costAnswer, freeAnswer, isConverted, monthlyText, needsPriceClause, noFixedPriceClause, olderFreeAnswer, ownFreePlanLine, planPriceWord, priceClause, priceSentence, priceSubject, priceText, soldOnce, yearlyText } from '../lib/plan-facts.js';
+import { costAnswer, freeAnswer, isConverted, monthlyText, needsPriceClause, noFixedPriceClause, olderFreeAnswer, ownFreePlanLine, planPriceWord, priceClause, priceSentence, priceSubject, priceText, soldOnce, yearlySteps, yearlyText } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -96,6 +96,10 @@ const tierPrice = (usd, per) => {
   if (usd == null) return null;
   return `${usd ? about : ''}$${formatUsd(usd)}${per === 'user' ? '/user' : per === 'workspace' ? '/workspace' : ''}`;
 };
+// A plan without a base fee is billed by use; "$0" would read as free.
+const byUse = (t) => t.kind === 'usage' && !t.monthly && !t.annualPerMonth;
+const monthlyCell = (t) => (byUse(t) ? 'billed by use' : (tierPrice(t.monthly, t.per) ?? (t.annualPerMonth == null ? planPriceWord(t) : '—')));
+const yearlyCell = (t) => (byUse(t) ? '—' : (yearlySteps(t) ?? tierPrice(t.annualPerMonth, t.per) ?? '—'));
 const title = pricingLed
   ? `${baseName} pricing ${new Date().getFullYear()}: plans, free tier, and our verdict`
   : brandTitle;
@@ -473,8 +477,8 @@ const tweet = encodeURIComponent(
                     {tiers.map((t) => (
                       <tr>
                         <td class="t-name">{t.name.toLowerCase()}</td>
-                        <td>{tierPrice(t.monthly, t.per) ?? (t.annualPerMonth == null ? planPriceWord(t) : '—')}</td>
-                        <td>{tierPrice(t.annualPerMonth, t.per) ?? '—'}</td>
+                        <td>{monthlyCell(t)}</td>
+                        <td>{yearlyCell(t)}</td>
                         <td class="t-limits">{t.limits ?? '—'}</td>
                       </tr>
                     ))}

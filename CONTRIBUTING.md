@@ -73,6 +73,8 @@ directly.
         // "minSeats": 3         // the plan starts at 3 seats; required when "limits" says so
         // "promo": "first-year price" // the price is an offer; printed next to it
         // "condition": "can renew at a higher price" // anything else to know with the price; printed next to it
+        // "yearlyTotal": { "price": 950, "upTo": 10 } // a yearly plan sold in steps of team size:
+                                 // the first step's price and users; annualPerMonth is null
         // "yearlyPromo": true   // only annualPerMonth is an offer; sentences leave it out
         // "once": 59.99         // USD paid once (monthly and annualPerMonth null)
         // "unit": "channel"     // what the price is per, when "per" cannot say it; null = flat

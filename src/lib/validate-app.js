@@ -254,6 +254,12 @@ export function validateApp(app) {
         // What our own note says about a price has to be on the row: only that is printed.
         if (priced && t.kind === undefined && NOT_ON_SALE.test(t.notes ?? '')) bad(`${w}: the note says it is not on sale yet: set kind "restricted"`);
         if (priced && t.kind === undefined && !t.promo && !t.condition && isAnOffer(t)) bad(`${w}: the note says the price is an offer: set promo`);
+        // A yearly plan sold in steps of team size has one price for the step, none per user.
+        if (t.yearlyTotal !== undefined) {
+          const y = t.yearlyTotal;
+          if (!y || typeof y !== 'object' || Object.keys(y).join() !== 'price,upTo' || !(y.price > 0) || !(Number.isInteger(y.upTo) && y.upTo > 1)) bad(`${w}.yearlyTotal must be { "price", "upTo" }: a year's price and the users it covers`);
+          else if (!(t.monthly > 0) || t.annualPerMonth !== null || t.per !== 'user') bad(`${w}.yearlyTotal is for a plan sold per user by the month, with annualPerMonth null`);
+        }
         if (t.yearlyPromo !== undefined && !(t.yearlyPromo === true && t.monthly > 0)) bad(`${w}.yearlyPromo must be true, on a row with a monthly price`);
         if (t.unit !== undefined && t.unit !== null && !(isStr(t.unit) && t.unit.length <= 30)) bad(`${w}.unit must be a short string ("LinkedIn account") or null for a flat price`);
         // Optional: what a row without a monthly price costs by use, as it reads after "costs".

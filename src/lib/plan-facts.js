@@ -251,10 +251,14 @@ function onlyYearly(app, t, perMonth) {
   return `${usd(app, t, perMonth)}${unitOf(app, t)} a month, billed yearly${total ? ` at $${formatUsd(total)}` : ''}`;
 }
 
+/* A yearly plan sold in steps of team size: "$950 a year for 1 to 10 users".
+   Everybody in the step pays the same, so there is no price per user. */
+export const yearlySteps = (t) => (t?.yearlyTotal ? `$${formatUsd(t.yearlyTotal.price, { grouped: true })} a year for 1 to ${t.yearlyTotal.upTo} users` : null);
+
 // "$15 per user a month" and "$12 a month billed yearly", the second where it exists
 function twoPrices(app, t) {
   if (!(t.monthly > 0)) return [onlyYearly(app, t, t.annualPerMonth), null];
-  const yearly = t.annualPerMonth > 0 && t.annualPerMonth < t.monthly ? `${usd(app, t, t.annualPerMonth)} a month billed yearly` : null;
+  const yearly = t.annualPerMonth > 0 && t.annualPerMonth < t.monthly ? `${usd(app, t, t.annualPerMonth)} a month billed yearly` : yearlySteps(t);
   return [`${usd(app, t, t.monthly)}${unitOf(app, t)} a month`, yearly];
 }
 const joined = ([first, second]) => (second ? `${first}, or ${second}` : first);
