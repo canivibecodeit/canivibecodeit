@@ -507,7 +507,7 @@ export function alternativeProducts() {
       const seen = new Set();
       const pairings = entries
         .filter(({ app }) => !seen.has(app.slug) && seen.add(app.slug))
-        .map(({ app, alt }) => ({ app, desc: alt.desc, gapVsPaid: alt.facts?.gapVsPaid ?? null }))
+        .map(({ app, alt }) => ({ app, desc: pickText(alt), gapVsPaid: alt.facts?.gapVsPaid ?? null }))
         .sort((a, b) => (b.app.priceMonthly ?? 0) - (a.app.priceMonthly ?? 0));
       // apps a new customer cannot buy stay in the list but don't count as
       // money the product currently replaces
@@ -645,6 +645,44 @@ export function isOpenSource(pick) {
   const kind = licenseKind(pickLicense(pick));
   return kind == null || kind === 'open';
 }
+
+/* A free plan is no open-source product, but the code behind it may be open.
+   A pick (and an app, for its own code) says so in `openCode`, never in its
+   prose, so that the card and the answers cannot contradict each other:
+   { license: "MIT" }                        all of it
+   { part: "the plugin", license, closed }   only that part; `closed` names what is not
+   The licence decides whether the code is open or only public. */
+const plural = (words) => /\band\b|\bapps$/.test(words);
+export const partIsOpen = (o, of = '') =>
+  `${o.part}${of} ${plural(o.part) ? 'are' : 'is'} open source${o.license ? ` under ${o.license}` : ''}${o.closed ? `; ${o.closed} ${plural(o.closed) ? 'are' : 'is'} not` : ''}`;
+export function openCodeText(o) {
+  if (!o) return '';
+  if (licenseKind(o.license) === 'limited') return `Hosted; its code is public under ${o.license}, which limits how it may be used.`;
+  if (!o.part) return `Hosted; its code is open under ${o.license}.`;
+  const text = `${partIsOpen(o)}.`;
+  return o.closed ? text[0].toUpperCase() + text.slice(1) : `Hosted; ${text}`;
+}
+// A pick's text as its card prints it.
+export const pickText = (pick) => (pick.openCode ? `${pick.desc} ${openCodeText(pick.openCode)}` : pick.desc);
+
+/* priorArt projects whose public code is under a licence that limits use, as
+   read in the repositories. Such a project is never called open source: its
+   text gets the licence instead, and it never carries a "Yes". */
+const LIMITED_REPOS = {
+  'github.com/open-webui/open-webui': 'the Open WebUI License',
+  'github.com/n8n-io/n8n': 'the Sustainable Use License',
+  'github.com/nocodb/nocodb': 'the Sustainable Use License',
+  'github.com/invoiceninja/invoiceninja': 'the Elastic License 2.0',
+  'github.com/baptistearno/typebot.io': 'the Functional Source License',
+  'github.com/tldraw/tldraw': 'the tldraw license',
+  'github.com/akaunting/akaunting': 'the Business Source License',
+  'github.com/remotion-dev/remotion': 'the Remotion License',
+  'github.com/elie222/inbox-zero': 'its AGPL-3.0 licence with commercial limits',
+};
+export const limitedLicense = (p) =>
+  LIMITED_REPOS[(p.url ?? '').toLowerCase().replace(/^https?:\/\/(?:www\.)?|(?:\.git)?\/?$/g, '')] ?? null;
+export const projectText = (p) =>
+  limitedLicense(p) ? `${(p.desc ?? '').replace(/\.$/, '')}; ${limitedLicense(p)} limits how it may be used.` : p.desc;
 
 // Sitemap stage 2 (2026-08-15): the launch staging (top 30 by editorial
 // weight, decided 2026-08-06) is over; every alternatives page is listed.

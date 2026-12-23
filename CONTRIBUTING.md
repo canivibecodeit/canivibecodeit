@@ -67,6 +67,7 @@ directly.
                                  // stays in the table and never sets "from $X".
                                  // restricted: only some buyers get it, or it is part of
                                  // the tool (students, a viewer seat, a side product)
+        // "rate": "$10 per hour of audio"  // what a row without a subscription costs by use
         // "minSeats": 3         // the plan starts at 3 seats; required when "limits" says so
         // "promo": "first-year price" // the price is an offer; printed next to it
         // "yearlyPromo": true   // only annualPerMonth is an offer; sentences leave it out
@@ -81,7 +82,7 @@ directly.
     // "passDays": 30,           // what "once" buys is a pass for that many days
     // "product": "Superhuman Mail",  // when the table covers one part of a suite
     // "freePlanNote": "...",    // one sentence after "X has no free plan."
-    // "priceNote": "...",       // one sentence at the end of the cost answer
+    // "priceNote": "...",       // one sentence at the end of the cost and the free answer
     "freeTierCaps": "Unlimited meetings, 30 days of history.", // numeric caps in one line, or "no free tier"
     "billingTerms": "monthly only, no annual plan",  // says plainly when there is NO annual plan
     "priceChanges": [],          // only sourced changes: { what, fromUsd, toUsd, when: "YYYY-MM", source }
@@ -108,6 +109,8 @@ directly.
       "url": "https://appflowy.io",          // homepage the visitor lands on
       "type": "open-source",                 // "open-source" | "free"
       // "ownFreePlan": true,                // only on the app's OWN free plan ("Canva Free" on Canva)
+      // "openCode": { "license": "MIT" },  // only on a free entry: the code behind the hosted plan is open; for a part of it
+      //                                    // { "part": "the plugin", "license": "GPL-3.0", "closed": "the hosted plan" }. Never say it in "desc"
       "repo": "https://github.com/AppFlowy-IO/AppFlowy",  // required if open-source, null if "free"
       "platforms": ["macos", "self-hosted"], // 1+ of: web, macos, windows, linux, ios, android, self-hosted, cli, browser-extension
       "desc": "Notion, except your data lives on your disk.",  // one dry line, site voice

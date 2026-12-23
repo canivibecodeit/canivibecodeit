@@ -2,7 +2,7 @@
    fields the pages actually read. scripts/validate-apps.mjs runs this over
    every file in data/apps (CI), and the submission pipeline runs it over
    AI-drafted entries before a PR is opened — one set of rules, two callers. */
-import { ALTERNATIVES_PAGE_MIN, CATEGORIES, MOAT_TAGS, VERDICTS, isLicenseOnly } from './apps.js';
+import { ALTERNATIVES_PAGE_MIN, CATEGORIES, MOAT_TAGS, VERDICTS, isLicenseOnly, licenseKind, limitedLicense } from './apps.js';
 import { PATH_REDIRECTS } from './path-redirects.js';
 import { CONVERTED_CURRENCIES } from './plan-facts.js';
 import { newNameFor } from './renamed-picks.js';
@@ -110,6 +110,18 @@ const REQUIRED = {
 };
 
 // Returns a list of problem strings; empty means the entry passes.
+// "The code is open under MIT", "the plugin is open source"; not "deliberately not open source".
+const SAYS_OPEN_CODE = /(?<!\bnot |\bthan )\bopen[- ]source\b|\b(?:is|are) open under\b|\bcode is (?:open|public)\b/i;
+function openCodeErrors(o, more = []) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return ['must be an object'];
+  const out = Object.keys(o).filter((k) => !['license', 'part', 'closed', ...more].includes(k)).map((k) => `has an unknown key "${k}"`);
+  for (const k of ['license', 'part', 'closed']) if (o[k] !== undefined && !(isStr(o[k]) && o[k].length <= 70 && !/[.;]$/.test(o[k]))) out.push(`.${k} must be a few words`);
+  if (o.closed !== undefined && o.part === undefined) out.push('.closed needs part: what is open');
+  if (o.part === undefined && !isStr(o.license)) out.push('needs a license, or the part that is open');
+  if (isStr(o.license) && licenseKind(o.license) === 'closed') out.push('.license must be the license of the public code');
+  return out;
+}
+
 export function validateApp(app) {
   const problems = [];
   const bad = (msg) => problems.push(msg);
@@ -223,6 +235,11 @@ export function validateApp(app) {
         if (t.promo !== undefined && !(isStr(t.promo) && t.promo.length <= 60 && !/[().]$/.test(t.promo))) bad(`${w}.promo must be a few words ("first-year price")`);
         if (t.yearlyPromo !== undefined && !(t.yearlyPromo === true && t.monthly > 0)) bad(`${w}.yearlyPromo must be true, on a row with a monthly price`);
         if (t.unit !== undefined && t.unit !== null && !(isStr(t.unit) && t.unit.length <= 30)) bad(`${w}.unit must be a short string ("LinkedIn account") or null for a flat price`);
+        // Optional: what a row without a monthly price costs by use, as it reads after "costs".
+        if (t.rate !== undefined) {
+          if (!(isStr(t.rate) && /^\$\d/.test(t.rate) && t.rate.length <= 90 && !/[.;]$/.test(t.rate))) bad(`${w}.rate must start with the price ("$10 per hour of audio")`);
+          if (t.monthly > 0 || t.annualPerMonth > 0 || t.once > 0) bad(`${w}.rate is for a row without a monthly, yearly or one-time price`);
+        }
         if (t.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(t.convertedFrom)) bad(`${w}.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
       });
       if (!isStr(p.freeTierCaps)) bad('pricing.freeTierCaps is required alongside pricing.tiers');
@@ -298,8 +315,16 @@ export function validateApp(app) {
     }
   }
 
+  // Optional: the product's own public code. `url` is the repository.
+  if (app.openCode !== undefined) {
+    openCodeErrors(app.openCode, ['url']).forEach((e) => bad(`openCode ${e}`));
+    if (!isHttpsUrl(app.openCode?.url)) bad('openCode.url must be the repository, an https URL');
+  }
   if (Array.isArray(app.priorArt)) {
     app.priorArt.forEach((p, i) => {
+      if (p && typeof p === 'object' && limitedLicense(p) && /\bopen[- ]source\b/i.test(`${p.desc ?? ''} ${p.status ?? ''}`)) {
+        bad(`priorArt[${i}] calls ${p.name} open source, but its license limits use`);
+      }
       if (!p || typeof p !== 'object' || !isStr(p.name) || !isStr(p.url)) {
         bad(`priorArt[${i}] needs a name and a url`);
       }
@@ -367,6 +392,12 @@ export function validateApp(app) {
         bad(`${where}.platforms needs 1+ of ${ALT_PLATFORMS.join(' | ')}`);
       }
       if (!isStr(a.desc)) bad(`${where}.desc is required`);
+      // Open code behind a hosted plan is a field, and the text on it is made from that.
+      if (a.openCode !== undefined) {
+        if (a.type !== 'free') bad(`${where}.openCode is for a "free" entry; an open-source one has its license in facts`);
+        else openCodeErrors(a.openCode).forEach((e) => bad(`${where}.openCode ${e}`));
+      }
+      if (a.type === 'free' && isStr(a.desc) && SAYS_OPEN_CODE.test(a.desc) && licenseKind(a.facts?.license ?? null) !== 'limited') bad(`${where}.desc says that code is open: use openCode`);
       // The vendor's own free plan: true or absent, and only on a free entry.
       if (a.ownFreePlan !== undefined && (a.ownFreePlan !== true || a.type !== 'free')) {
         bad(`${where}.ownFreePlan must be true on a "free" entry, or left out`);

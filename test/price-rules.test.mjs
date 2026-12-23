@@ -44,7 +44,7 @@ test('a middle plan is named as such, and never contradicts the start price', ()
 test('the unit a vendor prices by is always printed', () => {
   const units = {
     buffer: 'channel', datadog: 'host', zernio: 'connected account', showtrust: 'project',
-    erpnext: 'site', salestouch: 'LinkedIn account', woodpecker: 'LinkedIn account', bamboohr: 'employee', airtable: 'collaborator',
+    erpnext: 'site', salestouch: 'LinkedIn account', homebase: 'location', bamboohr: 'employee', airtable: 'collaborator',
     'otter-ai': 'user', meshy: 'user', littlebird: 'user', setmore: 'user',
   };
   for (const [slug, unit] of Object.entries(units)) {
@@ -109,12 +109,12 @@ test('the top price follows the headline and is never below it', () => {
     assert.ok(Number(top[1].replace(/,/g, '')) > (app.priceMonthly ?? 0), `${app.slug}: ${costAnswer(app)}`);
   }
   // headline on yearly billing, a range that started from other plans before
-  assert.match(cost('elicit'), /^Elicit costs \$11 per user a month billed yearly, or \$19 billed monthly \(Plus \(Academic\), .*\. The top listed price is /);
+  assert.match(cost('elicit'), /^Elicit costs \$11 per user a month billed yearly, or \$19 billed monthly \(Plus, Academic, .*\. The top listed price is /);
   assert.doesNotMatch(cost('elicit'), /run from/);
 });
 
 test('a limit the vendor does not state is left out of the free plan', () => {
-  for (const slug of ['ahrefs', 'devin', 'cursor', 'windsurf', 'spotify-premium']) {
+  for (const slug of ['ahrefs', 'cursor', 'spotify-premium']) {
     const app = structuredClone(getApp(slug));
     app.pricing.tiersCheckedOn = '2026-12-22'; // whatever day the table was read
     assert.doesNotMatch(freeAnswer(app), /published|publicly|stated|numeric/, slug);

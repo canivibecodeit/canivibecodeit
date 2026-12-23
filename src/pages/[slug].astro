@@ -10,10 +10,10 @@ import RecModule from '../components/RecModule.astro';
 import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
 import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
-import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, isOnSale, isRepurposed, listRemark, priceLabel, priceRemark, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
+import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, isOnSale, isRepurposed, listRemark, priceLabel, priceRemark, partIsOpen, projectText, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer, openSourceAnswer, verdictSentence } from '../lib/app-faq.js';
-import { costAnswer, freeAnswer, needsPriceClause, noFixedPriceClause, ownFreePlanLine, paidPlanSentence, planPriceWord, priceClause, priceSentence, priceSubject, priceText, soldOnce, yearlyText } from '../lib/plan-facts.js';
+import { costAnswer, freeAnswer, needsPriceClause, noFixedPriceClause, olderFreeAnswer, ownFreePlanLine, planPriceWord, priceClause, priceSentence, priceSubject, priceText, soldOnce, yearlyText } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -27,6 +27,13 @@ const related = relatedApps(app, await voteCounts());
 const cat = CATEGORIES[app.category];
 const v = VERDICTS[app.verdict];
 const saving = yearlySaving(app);
+// Projects with public code: the product's own first.
+const projects = [
+  ...(app.openCode
+    ? [{ name: app.name.split(' / ')[0], url: app.openCode.url, desc: app.openCode.part ? `The product's own code. ${partIsOpen(app.openCode).replace(/^./, (c) => c.toUpperCase())}.` : `The product's own code, under ${app.openCode.license}.` }]
+    : []),
+  ...app.priorArt,
+];
 // dateModified = the newest real check in the app's data (never build time).
 const lastChecked = appLastChecked(app);
 
@@ -101,9 +108,7 @@ const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text
 // the older wording until then. Null leaves the question out.
 const isItFree =
   freeAnswer(app) ??
-  (pricingLed
-    ? `${freeTier} ${paidPlanSentence(app)}`.trim()
-    : null);
+  (pricingLed ? olderFreeAnswer(app, baseName) : null);
 const topPrice = priceSentence(app);
 const topFree = isItFree ?? ownFreePlanLine(app);
 
@@ -355,18 +360,18 @@ const tweet = encodeURIComponent(
       <section>
         <span class="microlabel">prior art · use these instead of building, if you'd rather</span>
         {
-          app.priorArt.length > 0 ? (
-            app.priorArt.map((p) => (
+          projects.length > 0 ? (
+            projects.map((p) => (
               <a class="prior-card" href={p.url}>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="var(--muted)" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
                 <span class="pname">{p.name}</span>
-                <span class="pdesc">{p.desc}</span>
+                <span class="pdesc">{projectText(p)}</span>
                 <span class="arrow">↗</span>
               </a>
             ))
           ) : (
             <p class="lose-item" style="color: var(--muted);">
-              Nothing worth pointing at. That's why the prompt exists.
+              None among the tools we have checked for this page.
             </p>
           )
         }
