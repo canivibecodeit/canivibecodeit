@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsByCategory, getApp, isOnSale } from '../src/lib/apps.js';
 import { allHubs, buildHub, GATE, hubSummary, hubText, mainPrice, staleParts, usdText } from '../src/lib/category-hub.js';
-import { capsProblems, FREE_QUESTIONS, FREE_TABLES, freeLimitsProblems, freeTable, limitText, MIN_ANSWERS, MIN_ROWS, NOT_STATED, paidPlan, plural } from '../src/lib/free-limits.js';
+import { capsProblems, FREE_QUESTIONS, FREE_TABLES, freeLimitsProblems, freeTable, limitText, morePages, MIN_ANSWERS, MIN_ROWS, NOT_STATED, paidPlan, plural } from '../src/lib/free-limits.js';
 import { freePlan } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
@@ -62,6 +62,11 @@ test('the validator refuses a field it cannot print', () => {
   assert.ok(bad((p) => { p.freeLimits.limits = null; }).some((x) => x.includes('the plan table has a free plan')));
   assert.ok(freeLimitsProblems(change('savvycal', (p) => { p.freeLimits.limits = { links: { number: 1, unit: 'link' } }; })).some((x) => x.includes('says there is none')));
   assert.ok(bad((p) => { p.freeLimits.more = p.freeLimits.url; }).some((x) => x.includes('second page')));
+  assert.deepEqual(bad((p) => { p.freeLimits.more = ['https://calendly.com/a', 'https://calendly.com/b']; }), []);
+  for (const more of [[], [''], ['https://calendly.com/a', 'https://calendly.com/a']]) assert.ok(bad((p) => { p.freeLimits.more = more; }).some((x) => x.includes('second page')));
+  // only "unlimited" may say what of
+  assert.equal(limitText({ number: 'unlimited', unit: 'AI summary', note: 'AI chat included' }), 'unlimited AI summaries; AI chat included');
+  assert.ok(bad((p) => { p.freeLimits.limits.links = { number: 'limited', unit: 'link' }; }).some((x) => x.includes('goes with a number')));
   assert.ok(bad((p) => { p.freeLimits.limits.links.most = { number: 5, period: 'often' }; }).some((x) => x.includes('.most must be')));
   assert.ok(bad((p) => { p.freeLimits.only = { free: 'polls', paid: 'links' }; }).some((x) => x.includes('.only is')));
   assert.ok(freeLimitsProblems(change('acuity-scheduling', (p) => { p.freeLimits.limits = 'unread'; })).some((x) => x.includes('no free plan')));
@@ -97,7 +102,7 @@ test('a row is the entry: its limits, its first paid plan, its page and its day'
       assert.equal(r.url, f.url);
       assert.match(r.url, /^https:\/\//);
       assert.equal(r.checkedOn, f.checkedOn);
-      assert.equal(r.more, f.more ?? null);
+      assert.deepEqual(r.more, morePages(f));
       if (r.paid) {
         const tier = app.pricing.tiers?.find((x) => x.name === f.paidPlan);
         if (tier) assert.deepEqual([r.paid.monthly, r.paid.yearly], [tier.monthly, tier.annualPerMonth], r.slug);
@@ -120,7 +125,7 @@ test('the first paid plan is the cheapest one a single customer can buy', () => 
     const price = first.monthly > 0 ? first.monthly : first.yearly;
     for (const x of app.pricing.tiers ?? []) {
       if (!(sameBilling(x) > 0) || sameBilling(x) >= price) continue;
-      assert.match(`${x.name} ${x.limits} ${x.notes ?? ''}`, /minimum \d+ seats|credits|add-on/i, `${app.slug}: ${x.name} is cheaper than ${first.name}`);
+      assert.match(`${x.name} ${x.limits} ${x.notes ?? ''}`, /minimum \d+ (?:seats|users)|credits|add-on|\.edu email/i, `${app.slug}: ${x.name} is cheaper than ${first.name}`);
     }
   }
 });
@@ -225,6 +230,6 @@ test('how a limit reads', () => {
 
 test('every row of the page carries the vendor link and the day', () => {
   const src = readFileSync('src/components/FreePlanTable.astro', 'utf8');
-  assert.match(src, /class="fp-day">\s*<a href=\{r\.url\} target="_blank" rel="nofollow noopener">\{day\(r\.checkedOn\)\}/);
+  assert.match(src, /class="fp-day">\s*<span>\s*<a href=\{r\.url\} target="_blank" rel="nofollow noopener">\{day\(r\.checkedOn\)\}/);
   assert.match(readFileSync('src/components/CategoryHub.astro', 'utf8'), /\{hub\.freePlanTable && <FreePlanTable table=\{hub\.freePlanTable\} \/>\}/);
 });

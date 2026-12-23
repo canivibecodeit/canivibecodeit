@@ -56,11 +56,12 @@ export function plural(unit) {
 /* One limit as the table prints it: "1 event type", "300 minutes a month",
    "10 results per form", "unlimited", "limited, no number given",
    "15 credits a month, at most 5 a day", "10 meetings a month; unlimited in
-   its apps", "30 minutes or 60 minutes (their pages disagree)". */
+   its apps", "30 minutes or 60 minutes (their pages disagree)",
+   "unlimited AI summaries; AI chat included". */
 export function limitText(limit) {
   if (limit == null) return NOT_STATED;
   if (limit === 'stays') return 'stays on the free plan';
-  if (limit.number === 'unlimited') return 'unlimited';
+  if (limit.number === 'unlimited') return `unlimited${limit.unit ? ` ${plural(limit.unit)}` : ''}${limit.note ? `; ${limit.note}` : ''}`;
   if (limit.number === 'limited') return 'limited, no number given';
   if (limit.number === 'unclear') return 'their pages disagree';
   const { or, most, note } = limit;
@@ -94,6 +95,9 @@ export function paidPlan(app) {
   return null;
 }
 
+// The pages behind a row besides `url`: `more` is one address or a list.
+export const morePages = (f) => [f?.more ?? []].flat();
+
 /* ---------- checks (validate-app.js, tests) ---------- */
 
 const isStr = (v) => typeof v === 'string' && v.trim() !== '' && v === v.trim();
@@ -107,7 +111,11 @@ export function freeLimitsProblems(app) {
   for (const k of Object.keys(f)) if (!['checkedOn', 'url', 'more', 'paidPlan', 'limits', 'only'].includes(k)) bad.push(`pricing.freeLimits has an unknown key "${k}"`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.checkedOn ?? '') || Number.isNaN(Date.parse(f.checkedOn))) bad.push('pricing.freeLimits.checkedOn must be "YYYY-MM-DD"');
   if (!isStr(f.url) || !/^https:\/\/\S+$/.test(f.url)) bad.push('pricing.freeLimits.url must be the vendor page, an https URL');
-  if (f.more !== undefined && (!isStr(f.more) || !/^https:\/\/\S+$/.test(f.more) || f.more === f.url)) bad.push('pricing.freeLimits.more must be a second page of the vendor, an https URL');
+  if (f.more !== undefined) {
+    const pages = morePages(f);
+    const ok = pages.length > 0 && pages.every((u) => isStr(u) && /^https:\/\/\S+$/.test(u)) && new Set([f.url, ...pages]).size === pages.length + 1;
+    if (!ok) bad.push('pricing.freeLimits.more must be a second page of the vendor, an https URL, or a list of such pages');
+  }
   if (f.only !== undefined && (!isStr(f.only?.free) || !isStr(f.only?.paid) || f.limits !== null || !f.paidPlan)) {
     bad.push('pricing.freeLimits.only is { free, paid } next to limits null and a paidPlan: what is free, and what needs that plan');
   }
@@ -139,8 +147,9 @@ export function freeLimitsProblems(app) {
     else {
       const number = typeof l.number === 'number' && Number.isFinite(l.number) && l.number >= 0;
       if (!number && !LIMIT_WORDS.includes(l.number)) bad.push(`${w}.number must be a number or ${LIMIT_WORDS.join(' | ')}`);
-      if (number && !isStr(l.unit)) bad.push(`${w}.unit is required with a number, in the singular`);
-      if (!number && Object.keys(l).length > 1) bad.push(`${w}: every other field goes with a number`);
+      if ((number || l.unit !== undefined) && !isStr(l.unit)) bad.push(`${w}.unit is required with a number, in the singular`);
+      const alone = l.number === 'unlimited' ? ['number', 'unit', 'note'] : ['number'];
+      if (!number && Object.keys(l).some((k) => !alone.includes(k))) bad.push(`${w}: every other field goes with a number`);
       if (l.period !== undefined && !Object.hasOwn(PERIODS, l.period)) bad.push(`${w}.period must be ${Object.keys(PERIODS).join(' | ')}`);
       if (l.per !== undefined && !PER.includes(l.per)) bad.push(`${w}.per must be ${PER.join(' | ')}`);
       if (l.or !== undefined && (typeof l.or?.number !== 'number' || (l.or.period !== undefined && !Object.hasOwn(PERIODS, l.or.period)))) bad.push(`${w}.or must be the other number the vendor gives, with its period when that differs`);
@@ -220,8 +229,8 @@ export function freeTable(cat, apps, { maxDays, now = Date.now(), name = (a) => 
   const unread = [];
   const byName = [...apps].filter((a) => isFresh(a, maxDays, now)).sort((a, b) => name(a).localeCompare(name(b), 'en'));
   for (const app of byName) {
-    const { limits, url, more = null, only = null, checkedOn } = app.pricing.freeLimits;
-    const row = { slug: app.slug, name: name(app), url, more, checkedOn, paid: paidPlan(app) };
+    const { limits, url, only = null, checkedOn } = app.pricing.freeLimits;
+    const row = { slug: app.slug, name: name(app), url, more: morePages(app.pricing.freeLimits), checkedOn, paid: paidPlan(app) };
     if (!limits) {
       none.push({ ...row, only });
       continue;

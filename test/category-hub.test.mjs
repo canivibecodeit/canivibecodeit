@@ -17,7 +17,7 @@ const DAY = 86_400_000;
 // The newest check in the data: the rules are tested as of that day, so the
 // suite does not start failing by the calendar alone.
 const newest = Object.keys(HUB_GROUPS)
-  .flatMap((c) => appsByCategory(c).flatMap((a) => (a.alternatives ?? []).map((x) => x.facts?.checkedOn)))
+  .flatMap((c) => appsByCategory(c).flatMap((a) => [a.pricing?.tiersCheckedOn, ...(a.alternatives ?? []).map((x) => x.facts?.checkedOn)]))
   .filter(Boolean)
   .sort()
   .at(-1);

@@ -20,7 +20,7 @@ directly.
   "category": "meeting-notes",   // one of the keys in src/lib/apps.js CATEGORIES
   "subcategory": "meeting transcription + AI notes",  // optional, freeform
   "tagline": "AI meeting notepad ...",                // one line, what the app is
-  "priceMonthly": 14,            // typical paid tier, USD/month; null if it varies
+  "priceMonthly": 14,            // typical paid tier, USD billed monthly; null if it varies
   "discontinued": null,          // optional: if the product is dead, a fragment that
                                  // reads as "{name} {discontinued}." e.g. "shut down on
                                  // September 24, 2025". The page keeps the verdict but
@@ -145,8 +145,19 @@ valuable PRs you can send.
 site multiplies it by the team size you type in. Pick the unit that matches how the
 vendor actually charges: `flat` (one price per month), `per-seat` (per user),
 `usage` (metered credits/events), `one-time` (a single purchase), `custom` ("contact
-sales"). If a plan is billed yearly, convert to the monthly equivalent and say so in
-`pricing.basis`.
+sales").
+
+If the vendor sells the plan by the month, `priceMonthly` is that monthly price, and the
+lower yearly-billed rate goes in the plan table (`annualPerMonth`). Only when there is no
+monthly price, divide the yearly price by twelve and say "billed yearly" in
+`pricing.basis`. A cheap first month or a sale price is not a monthly price.
+
+`pricing.plan` names the plan the price belongs to. If that plan is in the table, one of its rows must carry
+`priceMonthly`. Pick the cheapest plan that does what the page reviews.
+
+Plan limits, billing terms and extra costs are printed on the app's page. State the fact
+a reader needs, such as "10 projects" or "the limit is not published", and leave out how
+the price page was read.
 
 Also add the app's favicon as `public/icons/<slug>.png` (64px; a favicon service export
 is fine).
@@ -173,11 +184,13 @@ until somebody reads the page again.
   ("unlimited in its apps").
 - `number` can also be `"unlimited"`, `"limited"` (the page says so without a
   number) or `"unclear"` (the vendor's own pages disagree and one of them gives no
-  number), then without a unit.
+  number), then without a unit. Only `"unlimited"` may name what is unlimited:
+  `{ "number": "unlimited", "unit": "AI summary", "note": "AI chat included" }`.
 - `"badge": "stays"` = removing the vendor's badge needs a paid plan.
 - Leave a key out when the vendor says nothing: the table prints "not stated". So
   read the whole price page first, closed questions and tabs included, and the help
-  page on plans. `more` is that second page when a limit comes from it.
+  page on plans. `more` is that second page when a limit comes from it, or a list of
+  two pages.
 - No free plan: `"limits": null`, with `only` when one thing stays free without a
   plan (`{ "free": "meeting polls", "paid": "booking links" }`). A free plan whose
   limits the page did not show you: `"limits": "unread"`.
@@ -267,6 +280,19 @@ Pages order the picks by stars. `"partialFit": true` on an entry puts it after
 the others, whatever its stars: use it when the product does only a part of what
 the page's app is for and the entry's own text says so (a workspace that also
 draws mind maps, on a mind map app). Leave it off otherwise. It adds no label.
+
+A pick whose vendor has announced its last day carries `"closesOn": "2027-06-30"`
+and `"closesSource"` (the vendor's page that says so, https). Put it at the end of
+the list: the pages show it last with the date and the source, and leave it out
+once that day is over. It cannot be a pick in a category guide. If the product
+has a page of its own (`/alternative/<name>`), say in `CLOSING_REDIRECTS`
+(`src/lib/path-redirects.js`) where that address leads afterwards.
+
+Use the name the vendor uses today. When a pick is renamed, add the old name to
+`src/lib/renamed-picks.js`: the validator then refuses it in every list, and the
+page prints "formerly ..." next to the new one. If the address of the product's
+page (`/alternative/<name>`) would change, keep it with `slug` there or add a
+redirect in `src/lib/path-redirects.js`.
 
 `facts` is optional per entry: verifiable facts checked against live primary
 sources (license file, repo, docs, pricing page), each block carrying its own

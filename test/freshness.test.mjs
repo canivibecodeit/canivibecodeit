@@ -32,8 +32,8 @@ test('app and alternatives dates come from the data, not the clock', () => {
   }
   assert.equal(dated, allApps().length);
   const moz = getApp('moz-pro');
-  assert.equal(appLastChecked(moz), '2026-12-21');
-  assert.equal(alternativesLastChecked(moz), '2026-12-21');
+  assert.equal(appLastChecked(moz), '2026-12-23');
+  assert.equal(alternativesLastChecked(moz), '2026-12-23');
   assert.equal(appLastChecked({ pricing: {}, alternatives: [] }), null);
   assert.deepEqual(webPageLd('https://canivibecodeit.com/x', null), []);
   assert.deepEqual(webPageLd('https://canivibecodeit.com/x', '2026-08-14'), [
@@ -47,8 +47,8 @@ test('sitemap: lastmod on app and alternatives URLs from the check dates only', 
   const entries = [...xml.matchAll(/<url><loc>([^<]+)<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?<\/url>/g)].map((m) => [m[1], m[2]]);
   const map = new Map(entries);
   assert.equal(map.size, entries.length, 'no duplicate URLs');
-  assert.equal(map.get('https://canivibecodeit.com/moz-pro'), '2026-12-21');
-  assert.equal(map.get('https://canivibecodeit.com/moz-pro/alternatives'), '2026-12-21');
+  assert.equal(map.get('https://canivibecodeit.com/moz-pro'), '2026-12-23');
+  assert.equal(map.get('https://canivibecodeit.com/moz-pro/alternatives'), '2026-12-23');
   for (const app of allApps()) {
     assert.equal(map.get(`https://canivibecodeit.com/${app.slug}`), appLastChecked(app) ?? undefined, app.slug);
   }

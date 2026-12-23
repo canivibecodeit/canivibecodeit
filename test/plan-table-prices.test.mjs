@@ -23,3 +23,30 @@ test('converted prices say "about", and the text names the euro price', () => {
   for (const a of converted) for (const t of a.pricing.tiers ?? []) if (t.monthly || t.annualPerMonth) assert.match(t.limits, /€\d/, `${a.slug} ${t.name}`);
   for (const a of converted) assert.match(a.pricing.native, /EUR$/, a.slug);
 });
+
+test('the headline is the monthly price when the plan is sold by the month', () => {
+  const app = structuredClone(getApp('focusmate'));
+  assert.deepEqual(validateApp(app), []);
+  app.priceMonthly = app.pricing.tiers.find((t) => t.name === 'Plus').annualPerMonth;
+  assert.match(validateApp(app).join(' '), /yearly-billed rate of "Plus"; use its monthly price, 12/);
+});
+
+test('the headline price stands on a row of the plan it names', () => {
+  const app = structuredClone(getApp('matomo-cloud'));
+  assert.deepEqual(validateApp(app), []);
+  app.pricing.plan = 'Business';
+  assert.deepEqual(validateApp(app), [], 'a plan sold in sizes is found by its first word');
+  app.priceMonthly = 27;
+  assert.match(validateApp(app).join(' '), /named "Business", but no row of that plan/);
+});
+
+test('plan texts do not describe how the price page was read', () => {
+  for (const text of ['Caps were not exposed.', 'No numeric cap.', 'Shown on the live pricing page.', '5 seats at verification']) {
+    const app = structuredClone(getApp('focusmate'));
+    app.pricing.tiers[0].limits = text;
+    assert.match(validateApp(app).join(' '), /state the fact a reader needs/, text);
+  }
+  const app = structuredClone(getApp('focusmate'));
+  app.pricing.tiers[0].limits = '5 unverified projects; 20,000 crawled pages; 2,000 verified emails; HTML editor.';
+  assert.deepEqual(validateApp(app), []);
+});
