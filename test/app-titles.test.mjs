@@ -40,7 +40,7 @@ test('NOT REALLY descriptions: price, moat tags, free alternatives count', () =>
     'NOT REALLY: Moz Pro costs $49/mo ($588/yr). Why it survives vibecoding: proprietary data. 4 free alternatives to Moz Pro.'
   );
   // past 160 characters the name is not said twice, then the end gets shorter; never the price
-  const long = noVerdictDescription(moz, { priceLine: `costs $49/mo, or $468 billed yearly${' x'.repeat(12)}`, altCount: 4, shortName: 'Moz Pro' });
+  const long = noVerdictDescription(moz, { priceLine: `costs $49/mo, or $468 billed yearly${' x'.repeat(16)}`, altCount: 4, shortName: 'Moz Pro' });
   assert.match(long, /vibecoding: proprietary data\. 4 free alternatives\.$/);
   const longer = noVerdictDescription(moz, { priceLine: `costs $49/mo, or $468 billed yearly${' x'.repeat(40)}`, altCount: 4, shortName: 'Moz Pro' });
   assert.match(longer, /costs \$49\/mo, or \$468 billed yearly(?: x){40}\. Why it survives: proprietary data\.$/);

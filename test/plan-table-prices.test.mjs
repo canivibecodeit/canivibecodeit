@@ -24,7 +24,7 @@ test('converted prices say "about", and the text names the euro price', () => {
   assert.match(page, /usdText\(usd, usd > 0 && rowConverted\(app, t\)\)/);
   const convertedRows = (slug) => getApp(slug).pricing.tiers.filter((t) => rowConverted(getApp(slug), t)).map((t) => t.name);
   assert.deepEqual(convertedRows('languagetool'), ['Team']);
-  assert.deepEqual(convertedRows('pdf-expert'), ['Essential']);
+  assert.deepEqual(convertedRows('pdf-expert'), []);
   for (const slug of ['kittl', 'quillbot', 'alfred-powerpack', 'macwhisper']) assert.ok(convertedRows(slug).length > 0, slug);
   assert.equal(convertedRows('supernotes').length, getApp('supernotes').pricing.tiers.length);
   // Older entries keep the euro price in a row's notes; the page names the currency there.

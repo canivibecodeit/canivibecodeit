@@ -314,7 +314,9 @@ test('what a buyer has to know stands next to the price', () => {
   assert.match(freeAnswer(getApp('formstack-forms')), /Paid plans start at \$99 a month.*\(Forms\)/);
   assert.match(freeAnswer(getApp('tweet-hunter')), /the Entry plan at \$49 a month \(without AI writing\)/);
   // only the plan that is a conversion says so
-  assert.match(costAnswer(getApp('pdf-expert')), /\(Essential, billed in euros\); Pro costs \$6\.67 a month, billed yearly at \$79\.99 \(checked /);
+  const mixed = structuredClone(getApp('pdf-expert'));
+  mixed.pricing.tiers[0].convertedFrom = 'EUR';
+  assert.match(costAnswer(mixed), /\(Essential, billed in euros\); Pro costs \$6\.67 a month, billed yearly at \$79\.99 \(checked /);
   assert.match(costAnswer(getApp('macwhisper')), /^MacWhisper costs about \$74 once \(MacWhisper Pro direct, billed in euros, checked 2026-12-23\)/);
 });
 
