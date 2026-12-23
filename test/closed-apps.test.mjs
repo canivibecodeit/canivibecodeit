@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { allApps, alternativeProducts, getApp, isGone, isOnSale, isRepurposed, listRemark, monthlySpend, priceLabel, yearlySaving } from '../src/lib/apps.js';
+import { allApps, alternativeProducts, appsWithSpend, getApp, isGone, isOnSale, isRepurposed, listRemark, monthlySpend, priceLabel, yearlySaving } from '../src/lib/apps.js';
 import { altHead } from '../src/lib/alt-page.js';
 import { costAnswer } from '../src/lib/plan-facts.js';
 import { mrrDestroyed } from '../src/lib/db.js';
@@ -101,4 +101,19 @@ test('the ticker lists only what a new customer can still buy', () => {
   const ticker = readFileSync('src/components/Ticker.astro', 'utf8');
   assert.match(ticker, /apps\.filter\(\(a\) => isOnSale\(a\) && !a\.paidExtra && a\.priceMonthly != null\)/);
   assert.equal(isOnSale(getApp('lex')), false);
+});
+
+test('the number of apps next to the total counts exactly the apps in the total', () => {
+  const apps = allApps();
+  const counted = appsWithSpend(apps);
+  assert.equal(mrrDestroyed(apps), Math.round(counted.reduce((sum, a) => sum + a.priceMonthly, 0)));
+  // One app less in the list is one price less in the total.
+  const cents = (list) => Math.round(list.reduce((sum, a) => sum + monthlySpend(a), 0) * 100);
+  assert.equal(cents(counted), cents(apps));
+  assert.ok(counted.every((a) => monthlySpend(a) > 0));
+  // Existing customers still pay for Lex: in the total, so in the count, but not on the tape.
+  assert.ok(counted.includes(getApp('lex')));
+  const ticker = readFileSync('src/components/Ticker.astro', 'utf8');
+  assert.match(ticker, /const total = mrrDestroyed\(apps\);\nconst counted = appsWithSpend\(apps\)\.length;/);
+  assert.match(ticker, /= \{counted\} apps · \$\{total\.toLocaleString/);
 });
