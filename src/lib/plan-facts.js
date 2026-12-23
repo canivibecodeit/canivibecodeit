@@ -212,8 +212,12 @@ export function conditions(app, t) {
   const seats = unit === '' || unit === 'user' ? 'seats' : `${unit}s`;
   return [t.minSeats > 1 ? `at least ${t.minSeats.toLocaleString('en-US')} ${seats}` : null, t.promo, t.condition];
 }
-// The plan's name with them, for the brackets after its price.
-const planAndConditions = (app, t) => [t.name, ...conditions(app, t)];
+/* "the $25/mo yearly rate only in the US": next to that yearly price the amount
+   would stand there twice, so the condition is "yearly price only in the US". */
+export const nextToYearly = (condition) => condition?.replace(/^the \$[\d.,]+\/mo yearly rate\b/, 'yearly price') ?? null;
+const bothConditions = (app, t) => conditions(app, t).map((c) => (twoPrices(app, t)[1] ? nextToYearly(c) : c));
+// The plan's name with them, for the brackets after its price or prices.
+const planAndConditions = (app, t) => [t.name, ...bothConditions(app, t)];
 
 // The vendor bills in another currency: our dollar figure is a conversion.
 const CURRENCIES = {
@@ -231,7 +235,9 @@ export const rowConverted = (app, t) => convertedFrom(app, t) != null;
 export const wholeUsd = (n) => (n >= 10 ? Math.round(n) : n);
 export const usdText = (n, converted) => (converted ? `about $${formatUsd(wholeUsd(n))}` : `$${formatUsd(n)}`);
 const usd = (app, t, n) => usdText(n, rowConverted(app, t));
-const billedIn = (app, t) => (convertedFrom(app, t) ? `billed in ${CURRENCIES[convertedFrom(app, t)]}` : null);
+// `chargedLocally`: the price list is in that currency, the bill in the buyer's own.
+const billedIn = (app, t) =>
+  convertedFrom(app, t) ? `${app.pricing?.chargedLocally ? 'listed' : 'billed'} in ${CURRENCIES[convertedFrom(app, t)]}` : null;
 
 /* What a year costs when `perMonth` is a yearly price divided by twelve. A
    dollar figure in the pricing text that comes to it wins ("$35.99" for 3.00);
@@ -291,7 +297,8 @@ const headDay = (app, row) => {
 /* A price with the facts in brackets after it, the day last. The second price
    (the other billing) comes from the table: when that is older, it gets its own
    day, so that no figure carries a newer one than its reading. */
-function dated(app, [first, second], day, facts) {
+function dated(app, [first, second], day, given) {
+  const facts = second ? given.map((fact) => nextToYearly(fact)) : given;
   const table = tableDay(app);
   if (second && table !== day) return `${first}${inBrackets(...facts, checkedOn(day))}, or ${second}${inBrackets(checkedOn(table))}`;
   return `${joined([first, second])}${inBrackets(...facts, checkedOn(day))}`;
@@ -830,7 +837,7 @@ const isPaidEdition = (app, name) =>
 // "The cheapest paid plan is Core at $25 a month." A plan with the product's
 // own name is the product: "It costs $14.99 a month."
 function cheapest(app, low, name, without) {
-  const price = `${bothPrices(app, low)}${inBrackets(...conditions(app, low), billedIn(app, low))}`;
+  const price = `${bothPrices(app, low)}${inBrackets(...bothConditions(app, low), billedIn(app, low))}`;
   if (without) return `${without} Subscriptions start at ${bothPrices(app, low)}${inBrackets(...planAndConditions(app, low), billedIn(app, low))}.`;
   // "Forms" at Formstack Forms: the first of several plans, no price of the whole.
   if (/^starting price\b/i.test(low.limits ?? '') && pricedPlans(app).length > 1) return ` Paid plans start at ${bothPrices(app, low)}${inBrackets(...planAndConditions(app, low), billedIn(app, low))}.`;

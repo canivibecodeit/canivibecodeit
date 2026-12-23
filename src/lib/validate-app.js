@@ -223,6 +223,9 @@ export function validateApp(app) {
     if (p.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(p.convertedFrom)) {
       bad(`pricing.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
     }
+    if (p.chargedLocally !== undefined && !(p.chargedLocally === true && p.convertedFrom)) {
+      bad('pricing.chargedLocally must be true, next to convertedFrom: the currency of the price list');
+    }
     if (p.once !== undefined && !(typeof p.once === 'number' && Number.isFinite(p.once) && p.once > 0 && p.unit === 'one-time')) {
       bad('pricing.once must be a number above 0, on an app with unit "one-time"');
     }
