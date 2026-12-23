@@ -357,3 +357,28 @@ test('a list sorts by the price its rows show', () => {
   assert.equal(listSpend(getApp('bettertouchtool')), null);
   assert.equal(listPrice(getApp('uservoice'), { short: true }), '$1,200/mo');
 });
+
+test('no plan table has two rows with the same name', () => {
+  for (const app of allApps()) {
+    const names = (app.pricing?.tiers ?? []).map((t) => t.name.trim().toLowerCase());
+    assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], app.slug);
+  }
+});
+
+test('a yearly amount in a condition is not repeated next to the yearly price', () => {
+  assert.match(cost('surveymonkey'), /costs \$149 a month \(Standard, yearly price only in the US, UK and Australia, checked [\d-]+\), or \$25 a month billed yearly/);
+  assert.match(clause('surveymonkey'), /\$149 a month \(the \$25\/mo yearly rate only in the US, UK and Australia\)/);
+  assert.equal((freeAnswer(getApp('surveymonkey')).match(/\$25\b/g) ?? []).length, 1);
+});
+
+test('a price list in euros with bills in the local currency is "listed in euros"', () => {
+  assert.match(cost('llm-pulse'), /listed in euros/);
+  assert.doesNotMatch(cost('llm-pulse') + freeAnswer(getApp('llm-pulse')), /billed in/);
+  const bad = structuredClone(getApp('llm-pulse'));
+  delete bad.pricing.convertedFrom;
+  assert.ok(validateApp(bad, 'llm-pulse').some((e) => /chargedLocally/.test(e)));
+});
+
+test('a price per member is multiplied by the team size', () => {
+  for (const slug of ['littlebird', 'meshy', 'letterboxd']) assert.equal(listSpend(getApp(slug)).perSeat, true, slug);
+});

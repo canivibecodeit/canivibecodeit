@@ -87,6 +87,7 @@ directly.
       }
     ],
     // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $25.66"
+    // "chargedLocally": true,   // with convertedFrom: listed in it, charged in the buyer's own currency
                                  // and name it; converted at the ECB rate of checkedOn, named in "notes"
     // "once": 9.99,             // unit "one-time" without a priced row in tiers
     // "passDays": 30,           // what "once" buys is a pass for that many days
