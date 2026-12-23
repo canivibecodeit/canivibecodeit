@@ -385,6 +385,10 @@ export const listRemark = (app) => (app.priceMonthly != null && isClosedToNew(ap
 // What the app costs a month today, for totals: nothing once it is gone.
 export const monthlySpend = (app) => (hasLivePrice(app) ? app.priceMonthly : 0);
 
+// The apps such a total is made of. A count printed next to the total is the
+// length of this list.
+export const appsWithSpend = (apps) => apps.filter((app) => monthlySpend(app) > 0);
+
 // Twelve months of the monthly price, rounded to the cent (14.95 * 12 is
 // 179.39999999999998 in floating point).
 const yearlyPrice = (app) => (app.priceMonthly != null ? Math.round(app.priceMonthly * 1200) / 100 : null);

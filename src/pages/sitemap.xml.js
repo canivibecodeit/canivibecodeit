@@ -6,6 +6,7 @@ import { STUDIES } from '../lib/studies.js';
 import { categoryHub, isUnlistedCategory } from '../lib/category-hub.js';
 import { livePairs, pairLastChecked, pairPath } from '../lib/compare.js';
 import { alternativesLastChecked, appLastChecked, newestDay } from '../lib/freshness.js';
+import { lastChecked as dataLastChecked } from '../lib/open-data.js';
 import { lastChecked as vibeToolsLastChecked } from '../lib/vibe-tools.js';
 
 export async function GET() {
@@ -28,6 +29,7 @@ export async function GET() {
     `${base}/moats`,
     `${base}/moats/abc`,
     `${base}/stats`,
+    `${base}/data`,
     `${base}/submit`,
     `${base}/newsletter`,
     `${base}/best-vibe-coding-tools`,
@@ -54,6 +56,7 @@ export async function GET() {
     const d = categoryHub(c.slug)?.lastChecked;
     if (d) lastmod.set(`${base}/category/${c.slug}`, d);
   }
+  lastmod.set(`${base}/data`, dataLastChecked());
   if (vibeToolsLastChecked()) lastmod.set(`${base}/best-vibe-coding-tools`, vibeToolsLastChecked());
 
   // Comparison pages from their answers and plan tables; the list from its
