@@ -181,8 +181,9 @@ until somebody reads the page again.
 - No free plan: `"limits": null`, with `only` when one thing stays free without a
   plan (`{ "free": "meeting polls", "paid": "booking links" }`). A free plan whose
   limits the page did not show you: `"limits": "unread"`.
-- The guide prints the monthly price of `paidPlan` everywhere on the page. When the
-  tier's `notes` say "Converted from", it is rounded and says "about".
+- The guide prints the monthly price of `paidPlan` everywhere on the page. With
+  `pricing.convertedFrom`, or when the tier's `notes` say "Converted from", it is
+  rounded and says "about".
 - `freeTierCaps` and the free plan's `limits` line must say the same numbers;
   `npm run validate` checks that.
 

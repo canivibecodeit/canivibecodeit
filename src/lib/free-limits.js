@@ -88,8 +88,9 @@ export function paidPlan(app) {
   if (!name) return null;
   const tier = (p.tiers ?? []).find((t) => t.name === name);
   // A price we converted from another currency is not the vendor's figure.
-  if (tier) return { name, monthly: tier.monthly, yearly: tier.annualPerMonth, per: tier.per, converted: /\bconverted from\b/i.test(tier.notes ?? '') };
-  if (!p.tiers && p.plan === name) return { name, monthly: app.priceMonthly, yearly: null, per: p.unit === 'per-seat' ? 'user' : 'flat', converted: p.currency === 'EUR' };
+  const converted = p.convertedFrom != null || /\bconverted (?:from|at)\b/i.test(tier?.notes ?? '');
+  if (tier) return { name, monthly: tier.monthly, yearly: tier.annualPerMonth, per: tier.per, converted };
+  if (!p.tiers && p.plan === name) return { name, monthly: app.priceMonthly, yearly: null, per: p.unit === 'per-seat' ? 'user' : 'flat', converted };
   return null;
 }
 

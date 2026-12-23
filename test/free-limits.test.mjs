@@ -163,12 +163,12 @@ test('one page prints one price per product', () => {
 });
 
 test('a price we converted to dollars says "about"', () => {
-  const t = tables['meeting-notes'];
-  const jamie = t.rows.find((r) => r.slug === 'jamie').paid;
-  assert.equal(jamie.converted, true);
-  assert.equal(usdText(jamie.monthly, jamie.converted), `about $${Math.round(jamie.monthly)}`);
-  assert.equal(tables.scheduling.rows.find((r) => r.slug === 'zeeg').paid.converted, true);
-  assert.equal(t.rows.find((r) => r.slug === 'grain').paid.converted, false);
+  const about = (edit) => paidPlan(change('grain', edit)).converted;
+  assert.equal(about(() => {}), false);
+  assert.equal(about((p) => { p.convertedFrom = 'EUR'; }), true);
+  assert.equal(about((p) => { p.tiers.find((x) => x.name === p.freeLimits.paidPlan).notes = 'Converted from EUR 25 monthly.'; }), true);
+  for (const app of withLimits.filter((a) => a.pricing.convertedFrom && paidPlan(a))) assert.equal(paidPlan(app).converted, true, app.slug);
+  assert.equal(usdText(28.84, true), 'about $29');
   assert.equal(usdText(9.9, false), '$9.90');
 });
 
