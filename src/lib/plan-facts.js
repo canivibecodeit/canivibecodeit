@@ -516,10 +516,12 @@ function byUse(app) {
    only says that this way exists. A $0 row counts when it goes on after its
    free amounts, which its `kind` or its `rate` says. */
 const NO_SUBSCRIPTION = /\bpay[- ]?(?:as[- ]?you[- ]?go|per[- ]use)\b|\bno monthly fee\b/i;
+// "5% platform fee on all payment types": a cut of the customer's own income, not a price for the use.
+const CUT_OF_SALES = /^[\d.]+% (?:platform )?fee\b/i;
 function rowByUse(app) {
   if (byUse(app) || soldOnce(app) || isClosedToNew(app) || !cheapestPlan(app)) return null;
   const rows = planTable(app).filter((t) => {
-    if (t.monthly > 0 || t.annualPerMonth > 0 || RESTRICTED_PLAN.test(t.name ?? '')) return false;
+    if (t.monthly > 0 || t.annualPerMonth > 0 || RESTRICTED_PLAN.test(t.name ?? '') || CUT_OF_SALES.test(t.limits ?? '')) return false;
     if (t.kind !== undefined && t.kind !== 'usage') return false;
     if (t.rate || t.kind === 'usage') return true;
     return t.monthly !== 0 && (NO_SUBSCRIPTION.test(t.name ?? '') || NO_SUBSCRIPTION.test(t.limits ?? ''));
@@ -732,9 +734,9 @@ export function costAnswer(app) {
   const low = cheapestPlan(app);
   const top = topPlan(app);
   const head = headline(app);
-  // The rest comes from the table: it says its day where the first sentence has another one.
-  const shown = head ? head.checked : soldOnce(app) ? onceDay(app) : low && !byUse(app) ? mainDay(app, low) : tableDay(app);
-  const other = (date) => (date !== shown ? checkedOn(date) : null);
+  // The rest comes from the table: it says its day unless the first sentence has that one day only.
+  const said = [...new Set(first.match(/(?<=\bchecked )\d{4}-\d{2}-\d{2}/g) ?? [tableDay(app)])];
+  const other = (date) => (said.length === 1 && said[0] === date ? null : checkedOn(date));
   const lowDay = low && other(oldestDay(priceDays(app, low)));
   if (soldOnce(app)) {
     if (low) out.push(`Its listed subscriptions start at ${bothPrices(app, low)}${inBrackets(...planAndConditions(app, low), lowDay)}.`);
@@ -754,8 +756,8 @@ export function costAnswer(app) {
   }
   // A note whose prices the sentences above give already says nothing new.
   const note = app.pricing?.priceNote;
-  const said = note?.match(/\$[\d,.]*\d/g) ?? [];
-  if (note && !(said.length && said.every((x) => new RegExp(`\\${x.replaceAll('.', '\\.')}(?![\\d.,]*\\d)`).test(out.join(' '))))) out.push(note);
+  const inNote = note?.match(/\$[\d,.]*\d/g) ?? [];
+  if (note && !(inNote.length && inNote.every((x) => new RegExp(`\\${x.replaceAll('.', '\\.')}(?![\\d.,]*\\d)`).test(out.join(' '))))) out.push(note);
   return out.join(' ');
 }
 

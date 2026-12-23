@@ -224,7 +224,7 @@ test('a price nobody can pay for one month alone is not the start price', () => 
   // several seats, or several months paid at once
   for (const [slug, start] of Object.entries({ smallpdf: ' costs $12 a month', paste: ' costs $3.99 per user a month', rezi: ' costs $29 a month', 'tensor-art': ' costs $9.90 a month', macrofactor: ' costs $11.99 a month' })) {
     assert.equal(clause(slug), start);
-    assert.ok(cost(slug).includes(`${start} (`), cost(slug));
+    assert.ok([' (', ', or $'].some((next) => cost(slug).includes(`${start}${next}`)), cost(slug));
   }
   assert.doesNotMatch(cost('legalzoom'), /43\.17/);
 });
