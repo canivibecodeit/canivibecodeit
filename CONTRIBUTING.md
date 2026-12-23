@@ -74,7 +74,8 @@ directly.
         // "promo": "first-year price" // the price is an offer; printed next to it
         // "condition": "can renew at a higher price" // anything else to know with the price; printed next to it
         // "yearlyPromo": true   // only annualPerMonth is an offer; sentences leave it out
-        // "once": 59.99         // USD paid once (monthly and annualPerMonth null)
+        // "once": 59.99         // USD paid once (monthly and annualPerMonth null);
+        //                       // null: a license that costs less than the others, price not confirmed
         // "unit": "channel"     // what the price is per, when "per" cannot say it; null = flat
         // "convertedFrom": "EUR" // this row's USD figure is converted
       }

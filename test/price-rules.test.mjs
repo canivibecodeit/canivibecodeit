@@ -218,6 +218,27 @@ test('passes, sale fees and closed products have their own words', () => {
   assert.match(cost('buttondown'), /^Buttondown costs \$9 a month, or \$7\.50 a month billed yearly \(Up to 1,000 subscribers, /);
 });
 
+test('a price nobody can pay for one month alone is not the start price', () => {
+  // several seats, or several months paid at once
+  for (const [slug, start] of Object.entries({ smallpdf: ' costs $12 a month', paste: ' costs $3.99 per user a month', rezi: ' costs $29 a month', 'tensor-art': ' costs $9.90 a month', macrofactor: ' costs $11.99 a month' })) {
+    assert.equal(clause(slug), start);
+    assert.ok(cost(slug).includes(`${start} (`), cost(slug));
+  }
+  assert.doesNotMatch(cost('legalzoom'), /43\.17/);
+});
+
+test('a pass and a license next to a cheaper one: the price line says what it buys', () => {
+  assert.equal(priceText(getApp('openpte')), 'from $3.99 for a 3-day pass');
+  // "once": null = a cheaper license without a confirmed price, so nothing starts "from" the next one
+  assert.equal(priceText(getApp('luminar-neo')), '$259 once (All Platforms)');
+  assert.equal(clause('luminar-neo'), ' costs $259 once (All Platforms) or $399 (Max)');
+  assert.match(cost('luminar-neo'), /^Luminar Neo costs \$259 once \(All Platforms\) or \$399 \(Max\) .* regular prices; .* Desktop Only license costs less\.$/);
+  const app = structuredClone(getApp('luminar-neo'));
+  delete app.pricing.tiers.find((t) => t.name === 'Desktop Only').once;
+  assert.equal(priceText(app), 'from $259 once');
+  assert.deepEqual(validateApp(getApp('luminar-neo'), 'luminar-neo.json'), []);
+});
+
 test('without a monthly price the page says what is stored', () => {
   const app = (pricing, more = {}) => ({ name: 'Thing', category: 'productivity', priceMonthly: null, pricing: { checkedOn: '2026-12-22', ...pricing }, ...more });
   const row = (name, once) => ({ name, monthly: null, annualPerMonth: null, per: 'flat', once });
