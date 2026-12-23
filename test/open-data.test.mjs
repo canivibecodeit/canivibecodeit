@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { allApps, getApp, isGone, isRepurposed } from '../src/lib/apps.js';
 import { newestDay } from '../src/lib/freshness.js';
 import {
-  FILES, FILE_NAMES, dataFile, dataset, datasetLd, hasFreePlan, lastChecked, mainPrice, numbers,
+  FILES, FILE_NAMES, dataFile, dataset, datasetLd, freeTools, hasFreePlan, lastChecked, mainPrice, numbers,
   pageDescription, pageTitle, planPrices, statements, toCsv,
 } from '../src/lib/open-data.js';
 
@@ -15,13 +15,13 @@ import {
    here: is it meant for readers? Notes, confidence marks, and anything about
    sponsors, votes or visitors never are. */
 const ALLOWED = {
-  apps: ['slug', 'name', 'page', 'website', 'category', 'verdict', 'verdict_reason', 'verified_in_one_shot', 'product_status', 'price_usd_month', 'price_plan', 'price_unit', 'price_billing', 'price_status', 'original_currency', 'original_price_month', 'price_checked_on', 'price_source', 'free_plan', 'free_plan_limits', 'free_picks', 'open_source_picks'],
+  apps: ['slug', 'name', 'page', 'website', 'category', 'verdict', 'verdict_reason', 'verified_in_one_shot', 'product_status', 'price_usd_month', 'price_usd_once', 'price_plan', 'price_unit', 'price_billing', 'price_status', 'original_currency', 'original_price_month', 'price_checked_on', 'price_source', 'free_plan', 'free_plan_limits', 'free_picks', 'open_source_picks'],
   plans: ['app', 'app_name', 'plan', 'price_usd_month', 'price_usd_month_billed_yearly', 'price_usd_once', 'priced_per', 'limits', 'price_status', 'original_currency', 'original_price_month', 'original_price_month_billed_yearly', 'checked_on', 'source'],
   picks: ['app', 'app_name', 'pick', 'pick_url', 'type', 'license', 'repository', 'platforms', 'hosting', 'runs', 'what_it_lacks', 'checked_on'],
 };
 const JSON_HEAD = ['name', 'source', 'license', 'license_url', 'newest_check', 'rows', 'data'];
 
-const text = (name) => dataFile(name).body.toString('utf8');
+const text = (name) => dataFile(name).body.toString('utf8').replace(/^\uFEFF/, '');
 const parseCsv = (s) => {
   const rows = [[]];
   let cell = '';
@@ -105,6 +105,8 @@ test('CSV and JSON hold the same rows, and no cell runs as a formula', () => {
       assert.equal(dataFile(`${key}.${ext}`), f, 'built once');
     }
   }
+  // A spreadsheet reads € and é right only with the UTF-8 mark; JSON has none.
+  for (const name of FILE_NAMES) assert.equal(dataFile(name).body.toString('utf8').startsWith('\uFEFF'), name.endsWith('.csv'), name);
   assert.equal(toCsv([{ a: '=1+1', b: 'x, "y"\nz', c: -5 }], ['a', 'b', 'c']), 'a,b,c\r\n\'=1+1,"x, ""y""\nz",-5\r\n');
 });
 
@@ -119,6 +121,9 @@ test('every price row has its check date, and a closed product is marked', () =>
     assert.ok(['yes', 'no', 'unknown'].includes(r.free_plan), r.slug);
     assert.equal(r.verified_in_one_shot, a.verifiedOneShot === true);
   }
+  for (const [app, plan] of [['getwaitlist', 'Legacy Free'], ['heptabase', 'Pro (early bird)'], ['proton-mail-plus', 'Proton Visionary'], ['drafts-pro', 'Drafts Pro Patron']]) {
+    assert.equal(plans.find((r) => r.app === app && r.plan === plan)?.price_status, 'existing customers only', app);
+  }
   for (const r of plans) assert.equal(r.price_status === 'last seen', isGone(getApp(r.app)) || isRepurposed(getApp(r.app)), r.app);
 });
 
@@ -132,7 +137,9 @@ test('a converted price carries the vendor’s own amount, or is left out', () =
   assert.equal(planPrices(at, tier({ notes: 'Annual price converted to a monthly equivalent.' })).month, 25.66);
   assert.deepEqual(planPrices({ ...at, pricing: { convertedFrom: 'EUR' } }, tier({ vendorPrice: { monthly: 24 } })).own, [24, null]);
   assert.equal(mainPrice({ slug: 'x', priceMonthly: 11, pricing: { notes: 'Approximate USD equivalent.' } }).price, null);
-  assert.deepEqual(mainPrice({ slug: 'x', priceMonthly: 17.57, pricing: { native: '79,90 RON' } }), { price: 17.57, currency: 'RON', own: 79.9 });
+  assert.deepEqual(mainPrice({ slug: 'x', priceMonthly: 17.57, pricing: { native: '79,90 RON' } }), { price: 17.57, once: null, plan: null, billing: null, currency: 'RON', own: 79.9 });
+  // A main price goes when its plan row went.
+  assert.equal(mainPrice({ slug: 'x', priceMonthly: 25.66, pricing: { plan: 'Pro', tiers: [tier({ notes: 'Published in EUR; converted at the ECB rate.' })] } }).price, null);
   // An amount from vendor-prices.json counts only next to the price it belongs to.
   const amie = structuredClone(getApp('amie'));
   const pro = amie.pricing.tiers.find((t) => t.name === 'Pro');
@@ -152,6 +159,60 @@ test('a converted price carries the vendor’s own amount, or is left out', () =
   assert.ok(rates.size > 30);
   // Weglot's dollar amounts are the vendor's own estimates, in whole dollars.
   for (const [app, list] of rates) assert.ok(Math.max(...list) / Math.min(...list) < (app === 'weglot' ? 1.04 : 1.01), `${app}: ${list}`);
+});
+
+test('the main price says how it is billed, as its plan row does', () => {
+  const app = (priceMonthly, tiers, pricing = {}) => ({ slug: 'x', priceMonthly, pricing: { ...pricing, tiers: tiers.map(([name, monthly, annualPerMonth]) => ({ name, monthly, annualPerMonth, limits: null, notes: null })) } });
+  const said = (a) => { const { price, once, plan, billing } = mainPrice(a); return [price, once, plan, billing]; };
+  assert.deepEqual(said(app(12, [['Pro', 15, 12]], { plan: 'Pro', basis: 'monthly per seat' })), [12, null, 'Pro', 'yearly']);
+  assert.deepEqual(said(app(9, [['Solo', 9, 8], ['Team', null, 9]], { plan: 'Team' })), [9, null, 'Team', 'yearly']);
+  assert.deepEqual(said(app(9, [['Small add-ons', 9, null]], { plan: 'Basic', basis: 'monthly' })), [9, null, 'Basic', 'monthly']);
+  assert.deepEqual(said(app(7, [], { basis: 'monthly; a one-time unlock is also offered' })), [7, null, null, 'monthly']);
+  assert.deepEqual(said(app(18, [], { plan: '30-day pass', unit: 'one-time' })), [null, 18, '30-day pass', 'once']);
+  // The two files agree.
+  const { apps, plans } = dataset();
+  let compared = 0;
+  for (const r of apps) {
+    const row = plans.find((p) => p.app === r.slug && p.plan === r.price_plan);
+    if (r.price_usd_month == null || !row) continue;
+    const key = r.price_billing === 'yearly' ? 'price_usd_month_billed_yearly' : 'price_usd_month';
+    if (![row.price_usd_month, row.price_usd_month_billed_yearly].includes(r.price_usd_month)) continue;
+    compared++;
+    assert.equal(row[key], r.price_usd_month, r.slug);
+  }
+  assert.ok(compared > 600, String(compared));
+});
+
+/* limits and free_plan_limits are the vendor's terms. How we read the page is
+   no limit of a plan. The entry has to change, on the site as well, so nothing
+   is filtered here. "Crawl" alone is fine: some apps sell crawled pages. */
+const EDITOR_WORDS = /\b(?:exposed|(?:not|never) expose|exposes no|publicly rendered|crawled (?:text|page|official)|in the crawl|crawlable (?:page|public)|parsed page|rendered page|placeholder|could not be verified|not reliably|at verification|documents checked|internally inconsistent)\b/i;
+test('no plan limit talks about how we read the page', () => {
+  assert.match('exact quota not exposed in the crawl', EDITOR_WORDS);
+  for (const s of ['20,000 crawled pages/month', '30,000 crawl pages/month', 'shared feeds expose up to 50 items', 'the credit amount is not published']) assert.doesNotMatch(s, EDITOR_WORDS);
+  const { apps, plans } = dataset();
+  const found = [
+    ...apps.filter((r) => EDITOR_WORDS.test(r.free_plan_limits ?? '')).map((r) => `${r.slug} (free plan): ${r.free_plan_limits}`),
+    ...plans.filter((r) => EDITOR_WORDS.test(r.limits ?? '')).map((r) => `${r.app}, ${r.plan}: ${r.limits}`),
+  ];
+  assert.equal(found.length, 0, `${found.length} texts to rewrite in data/apps:\n${found.join('\n')}`);
+});
+
+test('a free tool under two names counts once', () => {
+  const pick = (app, name, url, repository = null, type = 'free') => ({ app, pick: name, pick_url: url, repository, type });
+  const tools = freeTools([
+    pick('a', 'Tool', 'https://tool.example/'), pick('b', 'Tool Free', 'https://tool.example/free'), pick('b', 'Tool', 'https://tool.example/'),
+    pick('a', 'Suite Files', 'https://suite.example/files', 'https://github.com/suite/server', 'open-source'), pick('c', 'Suite', 'https://suite.example', 'https://github.com/suite/server/', 'open-source'),
+    pick('a', 'Suite Talk', 'https://suite.example/talk', 'https://github.com/suite/talk', 'open-source'),
+  ]);
+  assert.deepEqual(tools.map((t) => [t.name, t.apps, t.open]), [['Suite Files', 2, true], ['Tool', 2, false], ['Suite Talk', 1, true]]);
+  const real = freeTools(dataset().picks);
+  const of = (name) => real.filter((t) => t.names.includes(name));
+  for (const [x, y] of [['Adobe Express', 'Adobe Express Free'], ['Activepieces', 'Activepieces Free Cloud'], ['Mixpost', 'Mixpost Lite'], ['NotebookLM', 'Gemini Notebook']]) {
+    assert.deepEqual(of(x), of(y), x);
+    assert.equal(of(x).length, 1, x);
+  }
+  assert.equal(new Set([...of('OnyX'), ...of('Onyx')]).size, 2);
 });
 
 test('free plan: yes, no, or unknown when the entry is not clear', () => {
@@ -208,6 +269,7 @@ test('the page types no number, and the site links to it', () => {
   const page = readFileSync('src/pages/data.astro', 'utf8').split('<style>')[0].split('<main')[1];
   assert.equal(page.match(/<h1[\s>]/g).length, 1);
   assert.doesNotMatch(page.replace(/style="[^"]*"/g, '').replace(/<\/?h\d/g, ''), /\d{2,}|%|\$\d|—/);
+  assert.match(page, /download data-astro-prefetch="false"/, 'the mouse over a link must not load the file');
   assert.ok(!allApps().some((a) => a.slug === 'data'), 'the address is taken');
   for (const f of ['src/layouts/Base.astro', 'src/pages/stats.astro', 'src/pages/terms.astro']) assert.match(readFileSync(f, 'utf8'), /'\/data'|"\/data"/, f);
   assert.match(readFileSync('src/pages/sitemap.xml.js', 'utf8'), /\/data`/);

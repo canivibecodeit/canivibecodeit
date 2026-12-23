@@ -10,14 +10,15 @@
    a file. */
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { allApps, alternativeProducts, isClosedToNew, isGone, isRepurposed } from './apps.js';
+import { allApps, isClosedToNew, isGone, isRepurposed, productSlug } from './apps.js';
 import { appLastChecked, newestDay } from './freshness.js';
 import { freePlan, listNames } from './plan-facts.js';
 /* The vendor's own amounts where an entry records them only in an editor's
    note: [monthly, a month when a year is paid], next to the dollar prices they
-   belong to. An entry counts only while the plan still has those dollar
-   prices, so a re-checked price never carries an old amount
-   (src/data/vendor-prices.json). */
+   belong to. Only amounts the note states go in, or that follow from what it
+   states ("1 month free"); never one worked back from our dollar price. An
+   entry counts only while the plan still has those dollar prices, so a
+   re-checked price never carries an old amount. */
 import VENDOR_PRICES from '../data/vendor-prices.json' with { type: 'json' };
 
 export const DATA_URL = 'https://canivibecodeit.com/data';
@@ -49,7 +50,7 @@ export function hasFreePlan(app) {
   const said = (p.freeTierCaps ?? p.freeTier ?? '').trim();
   if (freePlan(app) === 'no') return 'no';
   if (SAYS_NO_FREE.test(said)) return BUT_FREE.test(said.replace(SAYS_NO_FREE, '')) ? 'unknown' : 'no';
-  if ((p.tiers ?? []).some(isStayFree)) return 'yes';
+  if ((p.tiers ?? []).some((t) => isStayFree(t) && !isClosedPlan(t))) return 'yes';
   if (!(p.tiers ?? []).some((t) => t.monthly === 0) && SAYS_FREE.test(said)) return 'yes';
   // Entries without a plan table have one sentence about the free plan.
   if (!p.tiers && /\bfree (?:[\w-]+ )?plan\b|\bfree tier\b/i.test(p.freeTier ?? '')) return 'yes';
@@ -103,31 +104,41 @@ export function planPrices(app, tier) {
   return { month, yearly, currency: own.some((x) => x != null) ? currency : null, own };
 }
 
-/* The same for the main price: the plan in the table it was taken from
-   decides; without one, what the entry says about its currency. */
+/* The same for the main price, with how it is billed. The plan row that
+   carries the price decides both; only without one do the entry's own words
+   (pricing.basis, which can hold an editor's remark and is never printed). */
 export function mainPrice(app) {
   const p = app.pricing ?? {};
+  const none = { price: null, once: null, plan: null, billing: null, currency: null, own: null };
   const price = usd(app.priceMonthly);
-  if (!positive(price)) return { price, currency: null, own: null };
+  if (price == null) return none;
+  // A single payment ("30-day pass") is no monthly price.
+  if (p.unit === 'one-time') return { ...none, once: price, plan: p.plan ?? null, billing: 'once' };
+
+  // The plan the price is named after first, then any plan with that price.
+  // The main price is never an add-on's.
+  const rows = (p.tiers ?? []).filter((t) => positive(price) && !/\badd-?ons?\b/i.test(t.name));
+  const has = (t, key) => usd(t[key]) === price;
+  const tier = rows.find((t) => t.name === p.plan && (has(t, 'monthly') || has(t, 'annualPerMonth')))
+    ?? rows.find((t) => has(t, 'monthly')) ?? rows.find((t) => has(t, 'annualPerMonth'));
+  const yearly = tier != null && usd(tier.monthly) !== price;
+  const billing = tier ? (yearly ? 'yearly' : 'monthly') : billingInWords(p.basis ?? '');
+
+  const plan = tier?.name ?? p.plan ?? null;
+
   const native = /(\d[\d.,]*)\s*(EUR|GBP|RON|IDR|SGD)\b/.exec(p.native ?? '');
-  if (native) return { price, currency: native[2], own: amount(native[1]) };
-  for (const tier of p.tiers ?? []) {
-    const i = [tier.monthly, tier.annualPerMonth].findIndex((n) => usd(n) === price);
-    if (i < 0) continue;
-    const plan = planPrices(app, tier);
-    if ((i ? plan.yearly : plan.month) == null) continue;
-    return { price, currency: plan.currency, own: plan.own[i] };
+  if (native) return { ...none, price, plan, billing, currency: native[2], own: amount(native[1]) };
+  if (tier) {
+    const row = planPrices(app, tier);
+    const kept = yearly ? row.yearly : row.month;
+    return kept == null ? none : { ...none, price, plan, billing, currency: row.currency, own: row.own[yearly ? 1 : 0] };
   }
-  const converted = appCurrency(p) || SAYS_CONVERTED.test(p.notes ?? '');
-  return { price: converted ? null : price, currency: null, own: null };
+  return appCurrency(p) || SAYS_CONVERTED.test(p.notes ?? '') ? none : { ...none, price, plan, billing };
 }
 
-// How the main price is billed, from pricing.basis (which itself can hold an
-// editor's remark and is never printed).
-function billing(app) {
-  const basis = app.pricing?.basis ?? '';
-  if (app.pricing?.unit === 'one-time' || /one-time/i.test(basis)) return 'once';
+function billingInWords(basis) {
   if (/^monthly;/i.test(basis)) return 'monthly';
+  if (/one-time/i.test(basis)) return 'once';
   if (/annual|year/i.test(basis)) return 'yearly';
   return /month/i.test(basis) ? 'monthly' : null;
 }
@@ -135,6 +146,9 @@ function billing(app) {
 /* 'last seen': the product is gone, or the name now belongs to another one.
    'existing customers only': no longer sold to new ones. */
 const priceStatus = (app) => (isGone(app) || isRepurposed(app) ? 'last seen' : isClosedToNew(app) ? 'existing customers only' : 'for new customers');
+// A plan of a product that is on sale, but that a new customer cannot take.
+const CLOSED_PLAN = /\b(?:not (?:available|sold|generally available) to new\b|existing customers only\b|available only to accounts created before\b|only offered as an upgrade for existing\b|available as an upgrade in eligible accounts\b)/i;
+const isClosedPlan = (tier) => [tier.limits, tier.notes].some((s) => CLOSED_PLAN.test(s ?? ''));
 function productStatus(app) {
   if (isGone(app)) return 'closed';
   if (isRepurposed(app)) return 'replaced by another product';
@@ -147,7 +161,7 @@ function productStatus(app) {
 const pageUrl = (app) => `https://canivibecodeit.com/${app.slug}`;
 function appRow(app) {
   const p = app.pricing ?? {};
-  const { price, currency, own } = mainPrice(app);
+  const { price, once, plan, billing, currency, own } = mainPrice(app);
   const free = hasFreePlan(app);
   return {
     slug: app.slug,
@@ -160,10 +174,11 @@ function appRow(app) {
     verified_in_one_shot: app.verifiedOneShot === true,
     product_status: productStatus(app),
     price_usd_month: price,
-    price_plan: price == null ? null : p.plan ?? null,
+    price_usd_once: once,
+    price_plan: plan,
     price_unit: p.unit ?? null,
-    price_billing: price == null ? null : billing(app),
-    price_status: price == null ? null : priceStatus(app),
+    price_billing: billing,
+    price_status: price == null && once == null ? null : priceStatus(app),
     original_currency: currency,
     original_price_month: own,
     price_checked_on: p.checkedOn ?? null,
@@ -187,7 +202,7 @@ function planRow(app, tier) {
     price_usd_once: usd(tier.once),
     priced_per: tier.per ?? null,
     limits: tier.limits ?? null,
-    price_status: priceStatus(app),
+    price_status: priceStatus(app) === 'for new customers' && isClosedPlan(tier) ? 'existing customers only' : priceStatus(app),
     original_currency: currency,
     original_price_month: own[0],
     original_price_month_billed_yearly: own[1],
@@ -233,6 +248,7 @@ export const FILES = {
       verified_in_one_shot: 'true only when a build from a single prompt is on record',
       product_status: 'on sale, closed to new customers, closing, closed, or replaced by another product',
       price_usd_month: 'the usual paid plan, US dollars a month; empty when there is no single monthly price',
+      price_usd_once: 'US dollars, for a product that is paid once',
       price_plan: 'the plan that price belongs to',
       price_unit: 'flat, per-seat, usage, one-time or custom',
       price_billing: 'monthly, yearly (shown per month) or once; empty when not recorded',
@@ -255,7 +271,7 @@ export const FILES = {
       app: 'slug of the app',
       app_name: 'the app',
       plan: 'the plan, as the vendor names it',
-      price_usd_month: 'US dollars a month, billed monthly; empty when not offered or not published',
+      price_usd_month: 'US dollars a month when not paid by the year; a plan paid every 3 or 6 months is shown per month; empty when not offered or not published',
       price_usd_month_billed_yearly: 'US dollars a month when a year is paid',
       price_usd_once: 'US dollars, paid once',
       priced_per: 'user, workspace or flat',
@@ -317,6 +333,46 @@ const perMonth = (days) => {
   return counts;
 };
 
+/* The free tools behind the picks. The site's product key (productSlug) splits
+   a tool that is listed under two names ("Adobe Express", "Adobe Express
+   Free"). Here two names are one tool when they have the same repository, or
+   differ only in case, punctuation or the word "free". The pairs those rules
+   cannot see are in SAME_TOOL. An app counts once per tool. */
+const SAME_TOOL = {
+  'activepieces-free-cloud': 'activepieces-community-edition',
+  'gemini-notebook': 'notebooklm', // renamed; one address
+  'lumi-h5p-desktop-editor': 'lumi',
+};
+// OnyX, a Mac utility, and Onyx, an AI assistant.
+const TWO_TOOLS = /^onyx$/i;
+const plainName = (name) => name.toLowerCase().replace(/\bfree\b/g, '').replace(/[^a-z0-9]+/g, '');
+const address = (url) => url?.toLowerCase().replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/+$/, '');
+export function freeTools(picks) {
+  const tools = new Map();
+  const at = new Map();
+  for (const r of picks) {
+    const slug = productSlug(r.pick, r.pick_url);
+    const keys = [`slug ${SAME_TOOL[slug] ?? slug}`, ...(TWO_TOOLS.test(r.pick) ? [] : [`name ${plainName(r.pick)}`]), ...(r.repository ? [`at ${address(r.repository)}`] : [])];
+    const found = [...new Set(keys.map((k) => at.get(k)).filter(Boolean))];
+    const tool = found[0] ?? { names: new Map(), apps: new Set(), open: false };
+    for (const other of found.slice(1)) {
+      for (const [name, count] of other.names) tool.names.set(name, (tool.names.get(name) ?? 0) + count);
+      for (const app of other.apps) tool.apps.add(app);
+      tool.open ||= other.open;
+      tools.delete(other);
+      for (const [k, v] of at) if (v === other) at.set(k, tool);
+    }
+    tool.names.set(r.pick, (tool.names.get(r.pick) ?? 0) + 1);
+    tool.apps.add(r.app);
+    tool.open ||= r.type === 'open-source';
+    tools.set(tool, true);
+    for (const k of keys) at.set(k, tool);
+  }
+  return [...tools.keys()]
+    .map((t) => ({ name: [...t.names].sort((a, b) => b[1] - a[1])[0][0], names: [...t.names.keys()], apps: t.apps.size, open: t.open }))
+    .sort((a, b) => b.apps - a.apps || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
+}
+
 /* Everything the page states, counted from the rows of the files, so that a
    reader who downloads them gets the same numbers. */
 let numberCache;
@@ -328,9 +384,7 @@ export function numbers() {
   const free = { yes: count('free_plan', 'yes'), no: count('free_plan', 'no'), unknown: count('free_plan', 'unknown') };
   const current = plans.filter((r) => r.price_status !== 'last seen');
   const both = current.filter((r) => r.price_usd_month > 0 && r.price_usd_month_billed_yearly > 0);
-  const tools = alternativeProducts();
-  const top = [...tools].sort((a, b) => b.pairings.length - a.pairings.length || (a.name < b.name ? -1 : 1));
-  const atLeast = top[4]?.pairings.length ?? 0;
+  const tools = freeTools(picks);
   const months = { prices: perMonth(apps.map((r) => r.price_checked_on)), plans: perMonth(plans.filter((r, i) => r.app !== plans[i - 1]?.app).map((r) => r.checked_on)), picks: perMonth(picks.map((r) => r.checked_on)) };
   numberCache = {
     apps: apps.length,
@@ -344,9 +398,9 @@ export function numbers() {
     free: { ...free, known: free.yes + free.no, share: share(free.yes, free.yes + free.no) },
     yearly: { plans: both.length, off: Math.round(median(both.map((r) => 1 - r.price_usd_month_billed_yearly / r.price_usd_month)) * 100) },
     tools: tools.length,
-    openSourceTools: tools.filter((t) => t.type === 'open-source').length,
+    openSourceTools: tools.filter((t) => t.open).length,
     // The five most listed tools, and any other with as many apps as the fifth.
-    top: top.filter((t) => t.pairings.length >= atLeast).map((t) => ({ name: t.name, slug: t.slug, apps: t.pairings.length })),
+    top: tools.filter((t) => t.apps >= (tools[4]?.apps ?? 0)),
     months: [...new Set(Object.values(months).flatMap((m) => Object.keys(m)))].sort().reverse().map((ym) => ({ ym, prices: months.prices[ym] ?? 0, plans: months.plans[ym] ?? 0, picks: months.picks[ym] ?? 0 })),
     withPlans: new Set(plans.map((r) => r.app)).size,
     lastSeen: new Set([...apps, ...plans].filter((r) => r.price_status === 'last seen' && (r.price_usd_month > 0 || r.price_usd_month_billed_yearly > 0)).map((r) => r.slug ?? r.app)).size,
@@ -401,7 +455,7 @@ export function statements() {
     {
       id: 'free-tools',
       claim,
-      how: `${rest}We count the paid apps that have the tool as a free pick. The list has ${n(d.tools)} different tools, ${n(d.openSourceTools)} of them open source.`,
+      how: `${rest}We count the paid apps that have the tool as a free pick. A tool listed under two names counts once. The list has ${n(d.tools)} different tools, ${n(d.openSourceTools)} of them open source.`,
     },
   ];
 }
@@ -471,7 +525,8 @@ export function dataFile(name) {
   if (!fileCache.has(name)) {
     const [key, format] = name.split('.');
     const rows = dataset()[key];
-    const body = Buffer.from(format === 'csv' ? toCsv(rows, Object.keys(FILES[key].columns)) : toJson(key, rows));
+    // The mark in front tells a spreadsheet that the file is UTF-8 (€, accents).
+    const body = Buffer.from(format === 'csv' ? `\uFEFF${toCsv(rows, Object.keys(FILES[key].columns))}` : toJson(key, rows));
     fileCache.set(name, {
       name,
       type: TYPES[format],
