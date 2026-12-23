@@ -135,7 +135,7 @@ test('open-source answer: "Yes" only with an open-source pick, "closed source" o
   const out = { rejectedAlternatives: [{ name: 'P', url: 'https://github.com/x/p', desc: 'Stopped in 2024.' }] };
   assert.equal(say([pick('A', 'free')], out), 'We looked at this project with public code and left it out: P (Stopped in 2024).');
   assert.match(say([], { priorArt: [{ name: 'P', url: 'https://github.com/x/p', desc: 'a project' }] }), /^Yes: P \(a project\)\. /);
-  assert.match(say([], { priorArt: [{ name: 'P', url: 'https://docs.example.com/', desc: 'an API' }] }), /^No mature open-source alternative /);
+  assert.match(say([], { priorArt: [{ name: 'P', url: 'https://docs.example.com/', desc: 'an API' }] }), /^None among the tools we have checked for this page\. /);
   // public code under a licence that limits use is no "Yes", in whatever way its link is written
   const n8n = { name: 'n8n', url: 'https://github.com/n8n-io/n8n/', desc: 'a workflow engine' };
   assert.match(say([], { priorArt: [n8n, { name: 'P', url: 'https://github.com/x/p', desc: 'a project' }] }), /^Yes: P \(a project\)\. Using/);
@@ -151,7 +151,12 @@ test('open-source answer, all apps', () => {
       continue;
     }
     assert.doesNotMatch(a, /undefined|null| {2}|no open-source licence on record/, app.slug);
-    if (picks.length) assert.equal(a.startsWith('Yes'), picks.some(isOpenSource), app.slug);
+    // "Yes" needs an open-source pick, or code on record as open: the product's own, or behind a hosted plan.
+    const codes = [app.openCode, ...(app.alternatives ?? []).map((p) => p.openCode)].filter((o) => o && !o.part && licenseKind(o.license) === 'open');
+    if (picks.length && !codes.length) assert.equal(a.startsWith('Yes'), picks.some(isOpenSource), app.slug);
+    // One thing at a time: no pick with open code is called closed.
+    const closed = a.match(/losed source: ([^.]*)\./)?.[1] ?? '';
+    for (const p of picks.filter((x) => x.openCode)) assert.ok(!closed.includes(p.name), `${app.slug}: ${p.name}`);
     if (a.startsWith('Yes')) for (const p of picks.filter((x) => !isOpenSource(x))) assert.ok(!a.includes(`${p.name} (${p.desc})`), `${app.slug}: ${p.name}`);
     if (a.startsWith('Not among')) assert.ok(picks.every((p) => licenseKind(pickLicense(p)) !== 'open' && pickLicense(p)), app.slug);
   }

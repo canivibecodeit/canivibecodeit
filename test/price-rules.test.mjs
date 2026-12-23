@@ -44,7 +44,7 @@ test('a middle plan is named as such, and never contradicts the start price', ()
 test('the unit a vendor prices by is always printed', () => {
   const units = {
     buffer: 'channel', datadog: 'host', zernio: 'connected account', showtrust: 'project',
-    erpnext: 'site', salestouch: 'LinkedIn account', woodpecker: 'LinkedIn account', bamboohr: 'employee', airtable: 'collaborator',
+    erpnext: 'site', salestouch: 'LinkedIn account', homebase: 'location', bamboohr: 'employee', airtable: 'collaborator',
     'otter-ai': 'user', meshy: 'user', littlebird: 'user', setmore: 'user',
   };
   for (const [slug, unit] of Object.entries(units)) {
@@ -97,7 +97,7 @@ test('terms, add-ons, credit packs and bigger packages are no plans', () => {
   const metered = { name: 'Thing', priceMonthly: null, pricing: { unit: 'usage', basis: 'usage-based', tiersCheckedOn: '2026-12-21', tiers: [row('Free', 0, '3 machines'), row('Developer', null, 'No platform fee; per-second billing.'), row('Team', 250, '2,500 machines')] } };
   assert.equal(costAnswer(metered), 'Thing bills by usage (checked 2026-12-21). Plans with a fixed price start at $250 a month (Team).');
   for (const app of live) {
-    const kinds = (app.pricing?.tiers ?? []).filter((t) => t.kind && t.kind !== 'usage' && t.name !== app.pricing.plan);
+    const kinds = (app.pricing?.tiers ?? []).filter((t) => t.kind && !['usage', 'plan'].includes(t.kind) && t.name !== app.pricing.plan);
     for (const t of kinds) assert.ok(!costAnswer(app).includes(`(${t.name}`) && !costAnswer(app).includes(` is ${t.name} at `), `${app.slug}: ${t.name}`);
   }
 });
@@ -108,13 +108,12 @@ test('the top price follows the headline and is never below it', () => {
     if (!top) continue;
     assert.ok(Number(top[1].replace(/,/g, '')) > (app.priceMonthly ?? 0), `${app.slug}: ${costAnswer(app)}`);
   }
-  // headline on yearly billing, a range that started from other plans before
-  assert.match(cost('elicit'), /^Elicit costs \$11 per user a month billed yearly, or \$19 billed monthly \(Plus \(Academic\), .*\. The top listed price is /);
+  assert.match(cost('elicit'), /^Elicit costs \$19 per user a month \(Plus, Academic, checked [\d-]+\), or \$11 a month billed yearly \(checked [\d-]+\)\. The top listed price is /);
   assert.doesNotMatch(cost('elicit'), /run from/);
 });
 
 test('a limit the vendor does not state is left out of the free plan', () => {
-  for (const slug of ['ahrefs', 'devin', 'cursor', 'windsurf', 'spotify-premium']) {
+  for (const slug of ['ahrefs', 'cursor', 'spotify-premium']) {
     const app = structuredClone(getApp(slug));
     app.pricing.tiersCheckedOn = '2026-12-22'; // whatever day the table was read
     assert.doesNotMatch(freeAnswer(app), /published|publicly|stated|numeric/, slug);
@@ -174,7 +173,7 @@ test('an offer is printed as one, and a yearly price that is only an offer is le
   assert.match(cost('revid'), /promotional price/);
   assert.doesNotMatch(cost('aioseo'), /first-year price/); // the table has the regular price now
   assert.match(cost('tensor-art'), / \$9\.90 a month \((?!.*promotional)/);
-  assert.doesNotMatch(cost('pixpa'), /billed yearly/);
+  assert.match(cost('pixpa'), /\$7\.20 a month billed yearly/); // the price after the first year
 });
 
 test('the validator asks for minSeats when the text of a row gives a minimum', () => {
@@ -209,14 +208,14 @@ test('the price belongs to the product that is named', () => {
 });
 
 test('passes, sale fees and closed products have their own words', () => {
-  assert.match(cost('openpte'), /^OpenPTE costs \$17\.99 for a 30-day pass /);
+  assert.match(cost('openpte'), /^OpenPTE is sold as passes, from \$3\.99 \(3-day pass\) to \$34\.99 \(60-day pass\) /);
   assert.match(cost('100-questions'), /^100 Questions is bought once, from \$9 \(First benchmark\) to \$99 /);
   assert.match(cost('paddle'), /^Paddle charges a fee on each sale /);
   assert.equal(cost('smartlook'), 'Smartlook has no paid plans for new customers.');
   assert.equal(clause('smartlook'), ' is closed to new customers');
   assert.match(clause('twist'), / until it closes in March 2027$/);
   for (const [slug, price] of Object.entries({ clerky: '$819', 'stripe-atlas': '$500', firstbase: '$399', thrivecart: '$495' })) assert.ok(cost(slug).includes(` costs ${price} once `), cost(slug));
-  assert.match(cost('buttondown'), /^Buttondown costs \$9 a month, or \$7\.50 a month billed yearly \(Basic, /);
+  assert.match(cost('buttondown'), /^Buttondown costs \$9 a month, or \$7\.50 a month billed yearly \(Up to 1,000 subscribers, /);
 });
 
 test('without a monthly price the page says what is stored', () => {

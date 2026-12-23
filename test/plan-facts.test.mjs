@@ -152,7 +152,7 @@ test('cost, all apps: whole sentences, the headline price named, no plan table l
     }
   }
   // A figure instead of "usage-based or varies".
-  assert.match(costAnswer(getApp('gitkraken')), /^GitKraken has paid plans from \$/);
+  assert.match(costAnswer(getApp('gitkraken')), /^GitKraken costs \$10 per user a month, billed yearly at \$120 \(Pro, /);
 });
 
 test('a plan without a monthly or yearly price: the cell says why', () => {

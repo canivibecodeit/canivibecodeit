@@ -20,7 +20,7 @@ directly.
   "category": "meeting-notes",   // one of the keys in src/lib/apps.js CATEGORIES
   "subcategory": "meeting transcription + AI notes",  // optional, freeform
   "tagline": "AI meeting notepad ...",                // one line, what the app is
-  "priceMonthly": 14,            // typical paid tier, USD/month; null if it varies
+  "priceMonthly": 14,            // typical paid tier, USD billed monthly; null if it varies
   "discontinued": null,          // optional: if the product is dead, a fragment that
                                  // reads as "{name} {discontinued}." e.g. "shut down on
                                  // September 24, 2025". The page keeps the verdict but
@@ -63,12 +63,16 @@ directly.
                                  // unit comes first ("$1 per credit; ...")
         "notes": null
         // Optional, when the row is no plan a new customer takes by itself:
-        // "kind": "add-on"      // add-on | usage | term | volume | restricted. Such a row
+        // "kind": "add-on"      // add-on | usage | term | volume | restricted | plan. Such a row
                                  // stays in the table and never sets "from $X".
                                  // restricted: only some buyers get it, or it is part of
-                                 // the tool (students, a viewer seat, a side product)
+                                 // the tool (students, a viewer seat, a side product), or
+                                 // it is not on sale yet. "plan" is the opposite: a plan
+                                 // for everybody whose name sounds restricted
+        // "rate": "$10 per hour of audio"  // what a row without a subscription costs by use
         // "minSeats": 3         // the plan starts at 3 seats; required when "limits" says so
         // "promo": "first-year price" // the price is an offer; printed next to it
+        // "condition": "can renew at a higher price" // anything else to know with the price; printed next to it
         // "yearlyPromo": true   // only annualPerMonth is an offer; sentences leave it out
         // "once": 59.99         // USD paid once (monthly and annualPerMonth null)
         // "unit": "channel"     // what the price is per, when "per" cannot say it; null = flat
@@ -81,7 +85,7 @@ directly.
     // "passDays": 30,           // what "once" buys is a pass for that many days
     // "product": "Superhuman Mail",  // when the table covers one part of a suite
     // "freePlanNote": "...",    // one sentence after "X has no free plan."
-    // "priceNote": "...",       // one sentence at the end of the cost answer
+    // "priceNote": "...",       // one sentence at the end of the cost and the free answer
     "freeTierCaps": "Unlimited meetings, 30 days of history.", // numeric caps in one line, or "no free tier"
     "billingTerms": "monthly only, no annual plan",  // says plainly when there is NO annual plan
     "priceChanges": [],          // only sourced changes: { what, fromUsd, toUsd, when: "YYYY-MM", source }
@@ -108,6 +112,8 @@ directly.
       "url": "https://appflowy.io",          // homepage the visitor lands on
       "type": "open-source",                 // "open-source" | "free"
       // "ownFreePlan": true,                // only on the app's OWN free plan ("Canva Free" on Canva)
+      // "openCode": { "license": "MIT" },  // only on a free entry: the code behind the hosted plan is open; for a part of it
+      //                                    // { "part": "the plugin", "license": "GPL-3.0", "closed": "the hosted plan" }. Never say it in "desc"
       "repo": "https://github.com/AppFlowy-IO/AppFlowy",  // required if open-source, null if "free"
       "platforms": ["macos", "self-hosted"], // 1+ of: web, macos, windows, linux, ios, android, self-hosted, cli, browser-extension
       "desc": "Notion, except your data lives on your disk.",  // one dry line, site voice
@@ -157,8 +163,19 @@ valuable PRs you can send.
 site multiplies it by the team size you type in. Pick the unit that matches how the
 vendor actually charges: `flat` (one price per month), `per-seat` (per user),
 `usage` (metered credits/events), `one-time` (a single purchase), `custom` ("contact
-sales"). If a plan is billed yearly, convert to the monthly equivalent and say so in
-`pricing.basis`.
+sales").
+
+If the vendor sells the plan by the month, `priceMonthly` is that monthly price, and the
+lower yearly-billed rate goes in the plan table (`annualPerMonth`). Only when there is no
+monthly price, divide the yearly price by twelve and say "billed yearly" in
+`pricing.basis`. A cheap first month or a sale price is not a monthly price.
+
+`pricing.plan` names the plan the price belongs to. If that plan is in the table, one of its rows must carry
+`priceMonthly`. Pick the cheapest plan that does what the page reviews.
+
+Plan limits, billing terms and extra costs are printed on the app's page. State the fact
+a reader needs, such as "10 projects" or "the limit is not published", and leave out how
+the price page was read.
 
 Also add the app's favicon as `public/icons/<slug>.png` (64px; a favicon service export
 is fine).
@@ -258,7 +275,9 @@ draws mind maps, on a mind map app). Leave it off otherwise. It adds no label.
 A pick whose vendor has announced its last day carries `"closesOn": "2027-06-30"`
 and `"closesSource"` (the vendor's page that says so, https). Put it at the end of
 the list: the pages show it last with the date and the source, and leave it out
-once that day is over. It cannot be a pick in a category guide.
+once that day is over. It cannot be a pick in a category guide. If the product
+has a page of its own (`/alternative/<name>`), say in `CLOSING_REDIRECTS`
+(`src/lib/path-redirects.js`) where that address leads afterwards.
 
 Use the name the vendor uses today. When a pick is renamed, add the old name to
 `src/lib/renamed-picks.js`: the validator then refuses it in every list, and the
