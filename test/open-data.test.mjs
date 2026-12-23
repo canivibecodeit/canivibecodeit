@@ -392,6 +392,34 @@ test('the numbers on the page can be counted again from the files', () => {
   }
 });
 
+test('a download is asked for again each time, and a browser that has it gets a 304', async () => {
+  const { GET } = await import('../src/pages/data/[file].js');
+  const get = (file, ip, headers = {}) => GET({ params: { file }, request: new Request(`http://localhost/data/${file}`, { headers: { 'x-forwarded-for': ip, ...headers } }), clientAddress: ip });
+  const secret = process.env.ORIGIN_VERIFY_SECRET;
+  delete process.env.ORIGIN_VERIFY_SECRET;
+  try {
+    for (const name of FILE_NAMES) {
+      const first = get(name, '192.0.2.1');
+      assert.equal(first.status, 200, name);
+      assert.equal(first.headers.get('cache-control'), 'private, no-cache', name);
+      const etag = first.headers.get('etag');
+      assert.match(etag, /^W\/"[\w-]{20}"$/, name);
+      const again = get(name, '192.0.2.1', { 'if-none-match': etag });
+      assert.deepEqual([again.status, again.headers.get('cache-control'), again.headers.get('etag'), await again.text()], [304, 'private, no-cache', etag, ''], name);
+      assert.equal(get(name, '192.0.2.1', { 'if-none-match': 'W/"an-older-file"' }).status, 200, name);
+    }
+    // 60 downloads in five minutes, repeated ones counted; then a pause, for this address only.
+    const etag = get('picks.json', '192.0.2.2').headers.get('etag');
+    for (let i = 1; i < 60; i++) assert.equal(get('picks.json', '192.0.2.2', { 'if-none-match': etag }).status, 304);
+    const stop = get('picks.json', '192.0.2.2');
+    assert.deepEqual([stop.status, stop.headers.get('cache-control')], [429, 'no-store']);
+    assert.ok(Number(stop.headers.get('retry-after')) > 0);
+    assert.equal(get('picks.json', '192.0.2.3').status, 200);
+  } finally {
+    if (secret !== undefined) process.env.ORIGIN_VERIFY_SECRET = secret;
+  }
+});
+
 test('title, description and structured data', () => {
   assert.ok(pageTitle().length <= 65, pageTitle());
   assert.ok(pageDescription().length <= 160, pageDescription());
