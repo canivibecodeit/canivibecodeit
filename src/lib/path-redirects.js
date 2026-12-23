@@ -8,6 +8,7 @@ export const PATH_REDIRECTS = {
   '/alternative/glide-free': '/glide',
   '/alternative/tabby': '/github-copilot/alternatives',
   '/alternative/huly': '/linear/alternatives',
+  '/scite-ai': '/scite',
   '/category/cron': '/category/monitoring',
   '/category/docs-databases': '/category/notes-knowledge',
   '/category/link-in-bio': '/category/website-builder',
