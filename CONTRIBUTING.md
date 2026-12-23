@@ -227,6 +227,17 @@ the others, whatever its stars: use it when the product does only a part of what
 the page's app is for and the entry's own text says so (a workspace that also
 draws mind maps, on a mind map app). Leave it off otherwise. It adds no label.
 
+A pick whose vendor has announced its last day carries `"closesOn": "2027-06-30"`
+and `"closesSource"` (the vendor's page that says so, https). Put it at the end of
+the list: the pages show it last with the date and the source, and leave it out
+once that day is over. It cannot be a pick in a category guide.
+
+Use the name the vendor uses today. When a pick is renamed, add the old name to
+`src/lib/renamed-picks.js`: the validator then refuses it in every list, and the
+page prints "formerly ..." next to the new one. If the address of the product's
+page (`/alternative/<name>`) would change, keep it with `slug` there or add a
+redirect in `src/lib/path-redirects.js`.
+
 `facts` is optional per entry: verifiable facts checked against live primary
 sources (license file, repo, docs, pricing page), each block carrying its own
 `sources` and `checkedOn`. Inside it `null` is a finding, not a blank:

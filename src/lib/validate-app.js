@@ -4,6 +4,7 @@
    AI-drafted entries before a PR is opened — one set of rules, two callers. */
 import { ALTERNATIVES_PAGE_MIN, CATEGORIES, MOAT_TAGS, VERDICTS, isLicenseOnly } from './apps.js';
 import { PATH_REDIRECTS } from './path-redirects.js';
+import { newNameFor } from './renamed-picks.js';
 
 const UNITS = ['flat', 'per-seat', 'usage', 'one-time', 'custom'];
 const ALT_TYPES = ['open-source', 'free'];
@@ -325,6 +326,14 @@ export function validateApp(app) {
       if (!isStr(a.desc)) bad(`${where}.desc is required`);
       if (!ALT_SELF_HOST.includes(a.selfHost)) bad(`${where}.selfHost must be ${ALT_SELF_HOST.join(' | ')}`);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(a.checkedOn ?? '')) bad(`${where}.checkedOn must be "YYYY-MM-DD"`);
+      // Optional: the day the vendor ends the product, as its own page says.
+      // The pick is then listed last, with the date, and is gone after it.
+      if (a.closesOn !== undefined || a.closesSource !== undefined) {
+        if (!isDay(a.closesOn)) bad(`${where}.closesOn must be a real day, "YYYY-MM-DD", or left off`);
+        if (!isHttpsUrl(a.closesSource)) bad(`${where}.closesSource must be the vendor's https page that says so`);
+        if (isDay(a.closesOn) && isDay(a.checkedOn) && a.closesOn <= a.checkedOn) bad(`${where} was closed when it was checked: remove it`);
+        if (app.alternatives.slice(i + 1).some((b) => b && b.closesOn === undefined)) bad(`${where} closes, so it belongs at the end of the list`);
+      }
       if (a.partialFit !== undefined && a.partialFit !== true) bad(`${where}.partialFit must be true or left off`);
       // Optional verified fact block (license/runtime/install/data facts).
       // null inside it is data ("verified none"/"does not apply"), not "unknown":
@@ -371,6 +380,14 @@ export function validateApp(app) {
       }
       if (a.url && urls.has(a.url)) bad(`${where}.url duplicates another entry`);
       urls.add(a.url);
+    });
+  }
+
+  // One product, one name: the vendor's current one (src/lib/renamed-picks.js).
+  for (const field of ['alternatives', 'rejectedAlternatives', 'priorArt']) {
+    (Array.isArray(app[field]) ? app[field] : []).forEach((x, i) => {
+      const now = newNameFor(x?.name);
+      if (now) bad(`${field}[${i}] is called "${now}" now, not "${x.name}"`);
     });
   }
 
