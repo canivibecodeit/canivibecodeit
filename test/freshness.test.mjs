@@ -20,14 +20,14 @@ test('app and alternatives dates come from the data, not the clock', () => {
   for (const app of allApps()) {
     const d = appLastChecked(app);
     assert.equal(appLastChecked(app, late), d, `${app.slug}: same date whatever the clock says`);
-    const fields = [app.pricing?.checkedOn, app.pricing?.tiersCheckedOn, app.statusNote?.date, ...(app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn])];
+    const fields = [app.pricing?.checkedOn, app.pricing?.tiersCheckedOn, app.statusNote?.date, ...(app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn])];
     if (d) {
       dated++;
       assert.ok(fields.includes(d), `${app.slug}: ${d} is one of its check dates`);
       assert.ok(fields.filter((f) => typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f)).every((f) => f <= d));
     }
-    // The alternatives date is the one the page has always printed.
-    const old = (app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn]).filter(Boolean).sort().at(-1) ?? null;
+    // The alternatives date is the newest check of an entry, its facts or its license.
+    const old = (app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn]).filter(Boolean).sort().at(-1) ?? null;
     assert.equal(alternativesLastChecked(app), old, app.slug);
   }
   assert.equal(dated, allApps().length);
