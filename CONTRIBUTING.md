@@ -389,6 +389,8 @@ this from the pair file:
 - `example` (optional) — one sentence with a case from daily use: `text`, the `questions`
   its facts come from, and `sums` for a figure that is worked out
   (`{ "text": "$134.90", "side": "a", "plan": "Starter", "people": 10 }`).
+- `priceScope` (optional) — an answer (`value`, `url`, `checkedOn`) that says which product
+  the prices are for, when a vendor sells two under nearly the same name. Printed after them.
 - `rebuild` — one or two sentences on what an AI agent can rebuild and what is hard to
   copy, in line with the verdicts of both apps.
 - `questions` — what decides between the two, in this order: what the app is for, people

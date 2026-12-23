@@ -143,11 +143,12 @@ export function pairHead(pair) {
 export const conditions = (pair, side) => (side === 'a' ? pair.chooseA : pair.chooseB).map((c) => c.condition);
 
 /* The answer as the page prints it, in one piece, for the FAQPage data: what
-   each app is for, what a team pays, the example, the reasons. */
+   each app is for, what a team pays, the example, which product the prices are
+   for, the reasons. */
 export function pickAnswer(pair) {
   const names = pairNames(pair);
   const reasons = ['a', 'b'].map((s) => `Pick ${names[s]} if: ${conditions(pair, s).join('; ')}.`);
-  return [pair.about, ...teamLines(pair), seatStepLine(pair), pair.example?.text, ...reasons].filter(Boolean).join(' ');
+  return [pair.about, ...teamLines(pair), seatStepLine(pair), pair.example?.text, pair.priceScope?.value, ...reasons].filter(Boolean).join(' ');
 }
 
 /* ---------- sources, moving, rebuilding ---------- */
@@ -376,6 +377,7 @@ const answerDays = (pair) =>
     ...pair.limits.b,
     pair.moving.aToB,
     pair.moving.bToA,
+    pair.priceScope,
   ].filter(Boolean).map((x) => x.checkedOn);
 
 export const answersLastChecked = (pair, now) => newestDay(answerDays(pair), now);

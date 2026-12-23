@@ -13,7 +13,7 @@ const CHECKER_WORDS = /could not be read|not readable|pages? read\b|read today|r
 // A page that does not mention something has not said "no".
 const NOT_LISTED = /\b(?:no|not) [\w -]{0,30}\b(?:listed|stated|shown|printed|given|named)\b/i;
 
-const TOP = ['a', 'b', 'names', 'reviewedOn', 'reviewedTables', 'liveSince', 'removedOn', 'about', 'description', 'team', 'example', 'questions', 'chooseA', 'chooseB', 'limits', 'moving', 'rebuild', 'picksFrom'];
+const TOP = ['a', 'b', 'names', 'reviewedOn', 'reviewedTables', 'liveSince', 'removedOn', 'about', 'description', 'team', 'example', 'priceScope', 'questions', 'chooseA', 'chooseB', 'limits', 'moving', 'rebuild', 'picksFrom'];
 
 // The sentences written per pair, with the length each may have.
 const WRITTEN = { about: [80, 340], description: [80, 165], rebuild: [60, 260] };
@@ -103,6 +103,11 @@ export function validatePair(pair, { file, slugs }) {
         bad('example.sums must hold { "text": "$134.90", "side", "plan", "people" }, each text a price of the example');
       }
     }
+  }
+  if (pair.priceScope !== undefined) {
+    const x = pair.priceScope;
+    answer(x, 'priceScope');
+    if (!isStr(x?.value) || !x.value.endsWith('.') || x.value.length > 200 || JUDGES.test(x.value)) bad('priceScope.value must be at most 200 characters, end with a full stop and name no winner');
   }
 
   if (!Array.isArray(pair.questions) || !pair.questions.length) return [...problems, 'questions must be a non-empty array'];
@@ -240,6 +245,7 @@ export function checkAgainstTables(pair, pricing) {
   for (const s of ['a', 'b']) pair.limits[s].forEach((x, i) => look(x.value, [s], `limits.${s}[${i}]`, x.outsideTable));
   for (const k of ['aToB', 'bToA']) if (isAnswer(pair.moving[k])) look(pair.moving[k].value, ['a', 'b'], `moving.${k}`, pair.moving[k].outsideTable);
   for (const k of ['about', 'description', 'rebuild']) if (pair[k]) look(pair[k], ['a', 'b'], k);
+  if (isAnswer(pair.priceScope)) look(pair.priceScope.value, ['a', 'b'], 'priceScope', pair.priceScope.outsideTable);
   // The line for five people has to come out, and a sum in the example has to be right.
   const app = { a: { pricing: pricing.a }, b: { pricing: pricing.b } };
   (pair.team ?? []).forEach((t, i) => {
