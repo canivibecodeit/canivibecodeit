@@ -600,6 +600,12 @@ export const FACT_RUNS_LABELS = {
 // The same, with what the vendor's own hosting costs (facts.hosted): "their
 // cloud" alone means the hosted plan is free.
 const HOSTED_NOTES = { paid: ' (paid)', trial: ' (trial only)' };
+/* The limits in `freePlan` are those of the vendor's hosting. On software that
+   can also run on the reader's own machine the label has to say that, unless the
+   entry is itself the free plan of a paid product, or the text names both. */
+export const freePlanLabel = ({ runs, freePlan, ownFreePlan }) =>
+  runs === 'both' && !ownFreePlan && !/\bin their cloud\b/.test(freePlan ?? '') ? 'free hosted plan' : 'free plan';
+
 export function runsText({ runs, hosted }) {
   if (runs === undefined) return null;
   if (runs === 'both' && hosted === 'none') return 'your machine or your server';

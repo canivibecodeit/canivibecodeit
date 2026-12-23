@@ -2,7 +2,7 @@
    and is gone after it; one with a new name uses that name everywhere. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allApps, alternativeProducts, appsWithAlternativesPage, dropClosedPicks, formatDay, getApp, getProduct, isOpenPick, productPageLink, productSlug, productsWithPage, sortedAlternatives } from '../src/lib/apps.js';
+import { allApps, alternativeProducts, appsWithAlternativesPage, dropClosedPicks, formatDay, freePlanLabel, getApp, getProduct, isOpenPick, productPageLink, productSlug, productsWithPage, sortedAlternatives } from '../src/lib/apps.js';
 import { HUB_GROUPS } from '../src/lib/category-hub-groups.js';
 import { CLOSING_REDIRECTS, PATH_REDIRECTS, pathRedirectTarget } from '../src/lib/path-redirects.js';
 import { OTHER_NAMES, RENAMED_PICKS, formerName, newNameFor } from '../src/lib/renamed-picks.js';
@@ -122,4 +122,13 @@ test('product pages: a free plan and a free edition are called that, only a tool
   for (const p of productsWithPage()) {
     if (p.type !== 'open-source' && /\bfree\b/i.test(p.name)) assert.equal(p.freeKind, 'plan', p.name);
   }
+});
+
+test('the limits of a hosted plan are labelled as such on software you can run yourself', () => {
+  const label = (app, name) => freePlanLabel(getApp(app).alternatives.find((a) => a.name === name).facts);
+  assert.equal(label('zapier', 'Activepieces Community Edition'), 'free hosted plan');
+  assert.equal(label('notion', 'AFFiNE'), 'free hosted plan');
+  assert.equal(label('fireflies-ai', 'OpenWhispr'), 'free plan'); // its text names both
+  assert.equal(label('jira', 'YouTrack'), 'free plan');
+  assert.equal(label('waalaxy', 'Meet Drake Free'), 'free plan');
 });
