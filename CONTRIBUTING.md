@@ -97,7 +97,12 @@ directly.
     "priceChanges": [],          // only sourced changes: { what, fromUsd, toUsd, when: "YYYY-MM", source }
     "hiddenCosts": null,         // overages, add-ons, seat minimums in one line, or null
     "tiersCheckedOn": "2026-08-11",
-    "tiersSources": ["https://www.granola.ai/pricing"]
+    "tiersSources": ["https://www.granola.ai/pricing"],
+    "freeLimits": {              // optional: the free plan's limits as numbers, see below
+      "checkedOn": "2026-12-22", "url": "https://www.granola.ai/pricing",
+      "paidPlan": "Business",
+      "limits": { "history": { "number": 30, "unit": "day" } }
+    }
   },
   "verdict": "yes",              // "yes" | "kinda" | "no"
   "verdictConfidence": "medium", // how sure we are
@@ -185,6 +190,44 @@ the price page was read.
 
 Also add the app's favicon as `public/icons/<slug>.png` (64px; a favicon service export
 is fine).
+
+### `pricing.freeLimits`
+
+What the free plan allows, as numbers. The guides for scheduling, forms and
+meeting notes compare these in one table; other categories don't show them yet.
+Read the vendor's page yourself on `checkedOn`, and read the price of `paidPlan`
+(the cheapest plan one customer can buy, by its name in `tiers`: no minimum number
+of seats, no add-on) the same day. After 120 days the product drops out of the table
+until somebody reads the page again.
+
+- Keys: `users`, `links` (booking pages, links or event types), `bookings`,
+  `calendars`, `forms`, `responses`, `badge`, `recordings`, `length` (longest
+  meeting), `history` (how long things are kept), `ai`.
+- A limit is `{ "number": 300, "unit": "minute", "period": "month", "per": "user" }`:
+  the unit in the singular, `period` (`day`, `week`, `month`, `quarter`, `year`,
+  `total`, `unknown`) and `per` only when the page gives them. `unknown` = the page
+  gives a number but not whether it renews.
+- Next to a number: `or` = the other number the vendor's own pages give
+  (`{ "number": 75, "period": "quarter" }`), `most` = a second cap inside the first
+  (`{ "number": 5, "period": "day" }`), `note` = a few words the number needs
+  ("unlimited in its apps").
+- `number` can also be `"unlimited"`, `"limited"` (the page says so without a
+  number) or `"unclear"` (the vendor's own pages disagree and one of them gives no
+  number), then without a unit. Only `"unlimited"` may name what is unlimited:
+  `{ "number": "unlimited", "unit": "AI summary", "note": "AI chat included" }`.
+- `"badge": "stays"` = removing the vendor's badge needs a paid plan.
+- Leave a key out when the vendor says nothing: the table prints "not stated". So
+  read the whole price page first, closed questions and tabs included, and the help
+  page on plans. `more` is that second page when a limit comes from it, or a list of
+  two pages.
+- No free plan: `"limits": null`, with `only` when one thing stays free without a
+  plan (`{ "free": "meeting polls", "paid": "booking links" }`). A free plan whose
+  limits the page did not show you: `"limits": "unread"`.
+- The guide prints the monthly price of `paidPlan` everywhere on the page. With
+  `pricing.convertedFrom`, or when the tier's `notes` say "Converted from", it is
+  rounded and says "about".
+- `freeTierCaps` and the free plan's `limits` line must say the same numbers;
+  `npm run validate` checks that.
 
 ## Verdict criteria
 

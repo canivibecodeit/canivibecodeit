@@ -100,6 +100,24 @@ export const HUB_GROUPS = {
       ['Reservio Free', 'acuity-scheduling'],
     ],
   },
+  'meeting-notes': {
+    noun: 'AI meeting note takers',
+    groups: [
+      ['Notes on your own computer', [
+        ['Meetily', 'granola'],
+        ['Muesli', 'granola'],
+        ['Meeting Transcriber', 'sembly-ai'],
+        ['OpenWhispr', 'granola'],
+        ['Anarlog', 'jamie'],
+      ]],
+      ['Notes on your own server', [
+        ['Speakr', 'fireflies-ai'],
+      ]],
+      ['Text and summaries from recordings you already have', [
+        ['Vibe', 'notta'],
+      ]],
+    ],
+  },
   'video-conferencing': {
     noun: 'video conferencing software',
     groups: [
