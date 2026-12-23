@@ -373,7 +373,7 @@ test('the page types no number, and the site links to it', () => {
   assert.equal(page.match(/<h1[\s>]/g).length, 1);
   assert.doesNotMatch(page.replace(/style="[^"]*"/g, '').replace(/<\/?h\d/g, ''), /\d{2,}|%|\$\d|—/);
   // Nobody has tested the verdicts by building, so no number may sound like a test result.
-  assert.match(page, /The verdict is our judgment[^<]* It is not a test result: we have not built every app\./);
+  assert.match(page, /The verdict is our judgment[^<]* It is not a test result\.</);
   assert.doesNotMatch(page + JSON.stringify(statements()) + JSON.stringify(Object.values(FILES).map((f) => f.columns)), /one.shot|single prompt/i);
   assert.match(page, /download data-astro-prefetch="false"/, 'the mouse over a link must not load the file');
   assert.ok(!allApps().some((a) => a.slug === 'data'), 'the address is taken');
