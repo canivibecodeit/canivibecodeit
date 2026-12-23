@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { allApps, getApp, isGone, isRepurposed, licenseKind, sortedAlternatives } from '../src/lib/apps.js';
 import { newestDay } from '../src/lib/freshness.js';
-import { costAnswer, isItFree, priceText } from '../src/lib/plan-facts.js';
+import { costAnswer, isItFree, priceText, tableDays } from '../src/lib/plan-facts.js';
 import {
   FILES, FILE_NAMES, dataFile, dataset, datasetLd, freeTools, hasFreePlan, lastChecked, mainPrice, numbers,
   pageDescription, pageTitle, planPrices, statements, toCsv,
@@ -18,7 +18,7 @@ import { TIER_KINDS, READING_NOTES } from '../src/lib/validate-app.js';
    sponsors, votes or visitors never are. */
 const ALLOWED = {
   apps: ['slug', 'name', 'page', 'website', 'category', 'verdict', 'verdict_reason', 'product_status', 'price_usd_month', 'price_usd_once', 'price_plan', 'price_unit', 'price_billing', 'price_terms', 'price_note', 'price_from_article', 'price_status', 'original_currency', 'original_price_month', 'original_price_once', 'price_checked_on', 'price_source', 'free_plan', 'free_plan_limits', 'free_picks', 'open_source_picks'],
-  plans: ['app', 'app_name', 'plan', 'kind', 'price_usd_month', 'price_usd_month_billed_yearly', 'price_usd_once', 'priced_per', 'price_terms', 'price_note', 'price_from_article', 'limits', 'price_status', 'original_currency', 'original_price_month', 'original_price_month_billed_yearly', 'original_price_once', 'checked_on', 'source'],
+  plans: ['app', 'app_name', 'plan', 'kind', 'price_usd_month', 'price_usd_month_billed_yearly', 'price_usd_once', 'priced_per', 'price_terms', 'price_note', 'price_from_article', 'limits', 'price_status', 'original_currency', 'original_price_month', 'original_price_month_billed_yearly', 'original_price_once', 'checked_on', 'price_updated_on', 'source'],
   picks: ['app', 'app_name', 'pick', 'pick_url', 'type', 'license', 'repository', 'platforms', 'hosting', 'runs', 'what_it_lacks', 'closes_on', 'checked_on'],
 };
 const JSON_HEAD = ['name', 'source', 'license', 'license_url', 'newest_check', 'rows', 'data'];
@@ -151,6 +151,23 @@ test('the day of a price and the free plan are the ones the page gives', () => {
   const sold = getApp('things-3').pricing;
   const row = dataset().apps.find((r) => r.slug === 'things-3');
   if (sold.tiersCheckedOn < sold.checkedOn) assert.deepEqual([row.price_checked_on, row.price_source], [sold.tiersCheckedOn, sold.tiersSources[0]]);
+});
+
+test('a plan price read after its table has its own day, the one under the table on the page', () => {
+  const { plans } = dataset();
+  const seen = new Set();
+  for (const r of plans) {
+    const { pricing } = getApp(r.app);
+    const tier = pricing.tiers.find((t) => t.name === r.plan);
+    assert.equal(r.price_updated_on, tier.updatedPrices ? pricing.tiersPricesUpdatedOn : null, `${r.app}: ${r.plan}`);
+    if (!r.price_updated_on) continue;
+    seen.add(r.app);
+    assert.ok(r.price_updated_on > r.checked_on, r.app);
+    assert.ok(tableDays(getApp(r.app), 'verified').endsWith(`${r.checked_on} · latest price update ${r.price_updated_on}`), r.app);
+  }
+  // Every table with such a line has a row that carries the day.
+  assert.deepEqual([...seen].sort(), allApps().filter((a) => a.pricing.tiersPricesUpdatedOn && !isGone(a) && !isRepurposed(a)).map((a) => a.slug).sort());
+  assert.ok(seen.size > 0);
 });
 
 test('a converted price carries the vendor’s own amount, or is left out', () => {
@@ -362,7 +379,7 @@ test('title, description and structured data', () => {
   assert.doesNotMatch(pageTitle() + pageDescription(), /\b(?:best|top|largest|biggest|only|ultimate)\b|—/i);
   const ld = datasetLd();
   assert.equal(ld.dateModified, lastChecked());
-  assert.equal(lastChecked(), newestDay(allApps().flatMap((a) => [a.pricing.checkedOn, a.pricing.tiersCheckedOn, a.statusNote?.date, ...a.alternatives.flatMap((x) => [x.checkedOn, x.facts?.checkedOn])])));
+  assert.equal(lastChecked(), newestDay(allApps().flatMap((a) => [a.pricing.checkedOn, a.pricing.tiersCheckedOn, a.pricing.tiersPricesUpdatedOn, a.statusNote?.date, ...a.alternatives.flatMap((x) => [x.checkedOn, x.facts?.checkedOn])])));
   assert.ok(ld.description.length >= 50 && ld.description.length <= 5000);
   assert.deepEqual(ld.distribution.map((x) => x.contentUrl), FILE_NAMES.map((f) => `https://canivibecodeit.com/data/${f}`));
   assert.ok(ld.distribution.every((x) => ['text/csv', 'application/json'].includes(x.encodingFormat)));

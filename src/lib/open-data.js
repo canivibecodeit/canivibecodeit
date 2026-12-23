@@ -216,7 +216,7 @@ function appRow(app) {
   const p = app.pricing ?? {};
   // Where the day is the plan table's, the page is the table's as well.
   const day = mainPriceDay(app);
-  const fromTable = day !== p.checkedOn && day === p.tiersCheckedOn;
+  const fromTable = day !== p.checkedOn && (day === p.tiersCheckedOn || day === p.tiersPricesUpdatedOn);
   const { price, once, plan, billing, currency, own, terms } = mainPrice(app);
   const free = hasFreePlan(app);
   const picks = freePicks(app);
@@ -273,6 +273,7 @@ function planRow(app, tier) {
     original_price_month_billed_yearly: own[1],
     original_price_once: once.own,
     checked_on: p.tiersCheckedOn ?? null,
+    price_updated_on: tier.updatedPrices ? p.tiersPricesUpdatedOn : null,
     source: p.tiersSources?.[0] ?? p.source ?? null,
   };
 }
@@ -355,6 +356,7 @@ export const FILES = {
       original_price_month_billed_yearly: 'the vendor’s own amount a month when a year is paid',
       original_price_once: 'the vendor’s own amount, paid once',
       checked_on: 'the day we last read the plans; for plans from an article, the date of the article',
+      price_updated_on: 'the day we last updated a price of this plan, when that is later than checked_on; of its two prices, one may still be from checked_on',
       source: 'the page the plans come from: the vendor’s own, its page in an app store, or the article',
     },
   },
