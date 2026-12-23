@@ -246,7 +246,7 @@ let cache;
 let nextClosing = null;
 
 export function allApps() {
-  if (cache && nextClosing && today() > nextClosing) cache = productCache = productLinkCache = undefined;
+  if (cache && nextClosing && today() > nextClosing) cache = productCache = productLinkCache = productLicenses = undefined;
   if (!cache) {
     cache = dropClosedPicks(shareRepoNumbers(readdirSync(DATA_DIR)
       .filter((f) => f.endsWith('.json'))
@@ -397,12 +397,17 @@ export function formatYearly(app, { grouped = false } = {}) {
   return y.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: grouped });
 }
 
+// The app's own free plan, when the curated list carries it (ownFreePlan). It
+// is a fact about the app, shown as such, and never one of its alternatives.
+export const ownFreePlanPick = (app) => (app.alternatives ?? []).find((a) => a.ownFreePlan) ?? null;
+
 // Curated free/OSS alternatives, best first: stars decide where they exist,
 // seeded order breaks ties and places the star-less free tools. A pick that does
 // only a part of what the page reviews (partialFit) comes after the full fits,
 // however many stars it has; one that is about to close (closesOn) comes last.
+// The app's own free plan is left out, here and in every count of free picks.
 export function sortedAlternatives(app) {
-  return [...(app.alternatives ?? [])].sort(
+  return (app.alternatives ?? []).filter((a) => !a.ownFreePlan).sort(
     (a, b) =>
       (typeof a.closesOn === 'string') - (typeof b.closesOn === 'string') ||
       (a.partialFit === true) - (b.partialFit === true) ||
@@ -412,6 +417,8 @@ export function sortedAlternatives(app) {
 
 // Apps that earn a dedicated /<slug>/alternatives page. Thin pages hurt SEO,
 // so the bar is 3+ — below that the verdict-page section is the whole story.
+// Counted on the whole curated list, so a page does not come and go with the
+// ownFreePlan mark on one entry.
 export const ALTERNATIVES_PAGE_MIN = 3;
 
 // Apps whose bare name loses its Google SERP to the everyday word (granola is
@@ -500,7 +507,7 @@ export function alternativeProducts() {
       const seen = new Set();
       const pairings = entries
         .filter(({ app }) => !seen.has(app.slug) && seen.add(app.slug))
-        .map(({ app, alt }) => ({ app, desc: alt.desc, gapVsPaid: alt.facts?.gapVsPaid ?? null }))
+        .map(({ app, alt }) => ({ app, desc: pickText(alt), gapVsPaid: alt.facts?.gapVsPaid ?? null }))
         .sort((a, b) => (b.app.priceMonthly ?? 0) - (a.app.priceMonthly ?? 0));
       // apps a new customer cannot buy stay in the list but don't count as
       // money the product currently replaces
@@ -515,7 +522,7 @@ export function alternativeProducts() {
         slug,
         name: mode(alts.map((a) => a.name)),
         url: mode(alts.map((a) => a.url)),
-        type: alts.some((a) => a.type === 'open-source') ? 'open-source' : 'free',
+        type: alts.some(isOpenSource) ? 'open-source' : 'free',
         repo,
         stars: numbers?.stars ?? null,
         lastCommit: numbers?.lastCommit ?? null,
@@ -596,6 +603,86 @@ export function formatLicense(license) {
     .replace(/-or-later\b/g, '+')
     .replace(/(?<=[a-zA-Z])-(?=[A-Za-z][a-z])/g, ' ');
 }
+
+/* What a licence on record allows. A public repository under a licence that
+   limits use (Commons Clause, BUSL, "sustainable use") is not open. Whether a
+   pick counts as open source is isOpenSource() below. */
+const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL(?:v[23])?\b|MPL-|BSD-|EPL-|EUPL-|OSL-|ISC|Unlicense|WTFPL|CC0)|\bpublic domain\b/;
+const LIMITED_LICENSE = /LicenseRef|Commons Clause|^(?:FSL|BUSL|SSPL|Elastic|PolyForm)|\b(?:Community|Open WebUI) License\b/i;
+export function licenseKind(license) {
+  if (license == null) return null;
+  if (license === 'proprietary-free') return 'closed';
+  return OPEN_LICENSE.test(license) && !LIMITED_LICENSE.test(license) ? 'open' : 'limited';
+}
+
+/* The licence of a pick: its own record, else the one another app's page has
+   for the same product when all of those agree. Null when nobody recorded it. */
+let productLicenses;
+export function pickLicense(pick) {
+  if (pick.facts?.license) return pick.facts.license;
+  if (!productLicenses) {
+    productLicenses = new Map();
+    for (const app of allApps()) {
+      for (const alt of app.alternatives ?? []) {
+        if (!alt.facts?.license) continue;
+        const slug = productSlug(alt.name, alt.url);
+        if (!productLicenses.has(slug)) productLicenses.set(slug, []);
+        productLicenses.get(slug).push(alt.facts.license);
+      }
+    }
+  }
+  if (!pick.url) return null;
+  const known = productLicenses.get(productSlug(pick.name, pick.url)) ?? [];
+  return new Set(known.map(licenseKind)).size === 1 ? known[0] : null;
+}
+
+/* Both have to say so: the pick is typed "open-source", and the licence on
+   record is an open one. A pick typed "free" never counts, whatever its licence
+   line says (an audiobook in the public domain is no open-source software).
+   Without any licence on record the hand-set type is all there is. */
+export function isOpenSource(pick) {
+  if (pick.type !== 'open-source') return false;
+  const kind = licenseKind(pickLicense(pick));
+  return kind == null || kind === 'open';
+}
+
+/* A free plan is no open-source product, but the code behind it may be open.
+   A pick (and an app, for its own code) says so in `openCode`, never in its
+   prose, so that the card and the answers cannot contradict each other:
+   { license: "MIT" }                        all of it
+   { part: "the plugin", license, closed }   only that part; `closed` names what is not
+   The licence decides whether the code is open or only public. */
+const plural = (words) => /\band\b|\bapps$/.test(words);
+export const partIsOpen = (o, of = '') =>
+  `${o.part}${of} ${plural(o.part) ? 'are' : 'is'} open source${o.license ? ` under ${o.license}` : ''}${o.closed ? `; ${o.closed} ${plural(o.closed) ? 'are' : 'is'} not` : ''}`;
+export function openCodeText(o) {
+  if (!o) return '';
+  if (licenseKind(o.license) === 'limited') return `Hosted; its code is public under ${o.license}, which limits how it may be used.`;
+  if (!o.part) return `Hosted; its code is open under ${o.license}.`;
+  const text = `${partIsOpen(o)}.`;
+  return o.closed ? text[0].toUpperCase() + text.slice(1) : `Hosted; ${text}`;
+}
+// A pick's text as its card prints it.
+export const pickText = (pick) => (pick.openCode ? `${pick.desc} ${openCodeText(pick.openCode)}` : pick.desc);
+
+/* priorArt projects whose public code is under a licence that limits use, as
+   read in the repositories. Such a project is never called open source: its
+   text gets the licence instead, and it never carries a "Yes". */
+const LIMITED_REPOS = {
+  'github.com/open-webui/open-webui': 'the Open WebUI License',
+  'github.com/n8n-io/n8n': 'the Sustainable Use License',
+  'github.com/nocodb/nocodb': 'the Sustainable Use License',
+  'github.com/invoiceninja/invoiceninja': 'the Elastic License 2.0',
+  'github.com/baptistearno/typebot.io': 'the Functional Source License',
+  'github.com/tldraw/tldraw': 'the tldraw license',
+  'github.com/akaunting/akaunting': 'the Business Source License',
+  'github.com/remotion-dev/remotion': 'the Remotion License',
+  'github.com/elie222/inbox-zero': 'its AGPL-3.0 licence with commercial limits',
+};
+export const limitedLicense = (p) =>
+  LIMITED_REPOS[(p.url ?? '').toLowerCase().replace(/^https?:\/\/(?:www\.)?|(?:\.git)?\/?$/g, '')] ?? null;
+export const projectText = (p) =>
+  limitedLicense(p) ? `${(p.desc ?? '').replace(/\.$/, '')}; ${limitedLicense(p)} limits how it may be used.` : p.desc;
 
 // Sitemap stage 2 (2026-08-15): the launch staging (top 30 by editorial
 // weight, decided 2026-08-06) is over; every alternatives page is listed.

@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, getApp } from '../src/lib/apps.js';
+import { planPriceWord } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 const page = readFileSync('src/pages/[slug].astro', 'utf8');
 
 test('a plan bought once has its price, and no monthly one', () => {
-  assert.match(page, /t\.once \? `\$\$\{formatUsd\(t\.once\)\} once`/);
+  assert.match(page, /planPriceWord\(t\)/);
+  assert.equal(planPriceWord({ name: 'Lifetime', once: 249.99 }), '$249.99 once');
   assert.equal(getApp('superwhisper').pricing.tiers.find((t) => t.name === 'Pro Lifetime').once, 249.99);
   const app = structuredClone(getApp('superwhisper'));
   app.pricing.tiers.find((t) => t.once).monthly = 5;
@@ -17,11 +19,11 @@ test('a plan bought once has its price, and no monthly one', () => {
 });
 
 test('converted prices say "about", and the text names the euro price', () => {
-  assert.match(page, /const about = app\.pricing\?\.convertedFrom \? 'about ' : ''/);
-  const converted = allApps().filter((a) => a.pricing?.convertedFrom === 'EUR');
+  assert.match(page, /const about = isConverted\(app\) \? 'about ' : ''/);
+  // Older entries keep the euro price in a row's notes; the page names the currency there.
+  const converted = allApps().filter((a) => a.pricing?.convertedFrom === 'EUR' && /EUR$/.test(a.pricing.native) && a.pricing.tiers);
   assert.ok(converted.length >= 2);
   for (const a of converted) for (const t of a.pricing.tiers ?? []) if (t.monthly || t.annualPerMonth) assert.match(t.limits, /€\d/, `${a.slug} ${t.name}`);
-  for (const a of converted) assert.match(a.pricing.native, /EUR$/, a.slug);
 });
 
 test('the headline is the monthly price when the plan is sold by the month', () => {

@@ -1,0 +1,66 @@
+/* An app's own free plan is a fact about the app, not one of its
+   alternatives (ownFreePlan). Run: npm test */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { ALTERNATIVES_PAGE_MIN, allApps, appsWithAlternativesPage, getApp, ownFreePlanPick, sortedAlternatives } from '../src/lib/apps.js';
+import { sameProduct } from '../src/lib/alt-page.js';
+import { ownFreePlanLine } from '../src/lib/plan-facts.js';
+import { validateApp } from '../src/lib/validate-app.js';
+
+test('the own free plan is in no list and no count of alternatives', () => {
+  const canva = getApp('canva');
+  assert.equal(ownFreePlanPick(canva).name, 'Canva Free');
+  assert.equal(sortedAlternatives(canva).length, canva.alternatives.length - 1);
+  for (const app of allApps()) assert.ok(!sortedAlternatives(app).some((a) => a.ownFreePlan), app.slug);
+});
+
+test('it is shown as a fact with its limits', () => {
+  assert.match(ownFreePlanLine(getApp('canva')), /^Canva has its own free plan: 5 GB storage .+\. Checked \d{4}-\d{2}-\d{2}\.$/);
+  // no limits in the plan data: the description of the entry
+  assert.match(ownFreePlanLine(getApp('photopea-premium'), 'Photopea'), /^Photopea has its own free plan\. The same editor/);
+  assert.match(ownFreePlanLine(getApp('raycast-pro')), /^Raycast Pro is a paid plan, but there is also a free one: /);
+  assert.match(ownFreePlanLine(getApp('raycast-pro'), 'Raycast'), /^Raycast has its own free plan: /);
+  assert.equal(ownFreePlanLine(getApp('moz-pro')), null);
+  for (const app of allApps().filter(ownFreePlanPick)) {
+    assert.doesNotMatch(ownFreePlanLine(app), /undefined|null|\.\.|;\.| \.| {2}|: no /i, app.slug);
+  }
+});
+
+test('no page is lost: the page rule counts the whole curated list', () => {
+  for (const app of allApps()) {
+    assert.equal(appsWithAlternativesPage().includes(app), app.alternatives.length >= ALTERNATIVES_PAGE_MIN, app.slug);
+  }
+  for (const app of appsWithAlternativesPage()) assert.ok(sortedAlternatives(app).length >= 2, app.slug);
+});
+
+test('every free entry that is the app itself is marked, except editions you host yourself', () => {
+  const HOSTED_BY_YOU = ['convex', 'inbox-zero', 'invoice-ninja', 'n8n-cloud'];
+  const apps = allApps();
+  const open = apps.filter((app) => app.alternatives.some((a) => a.type === 'free' && !a.ownFreePlan && sameProduct(app, a, apps))).map((a) => a.slug);
+  assert.deepEqual(open, HOSTED_BY_YOU);
+});
+
+test('the validator takes ownFreePlan only as true and only on a free entry', () => {
+  const base = structuredClone(getApp('canva'));
+  const problems = (v, type) => {
+    const app = structuredClone(base);
+    const pick = app.alternatives.find((a) => a.ownFreePlan);
+    pick.ownFreePlan = v;
+    if (type) pick.type = type;
+    return validateApp(app).filter((p) => p.includes('ownFreePlan'));
+  };
+  assert.deepEqual(problems(true), []);
+  assert.equal(problems(false).length, 1);
+  assert.equal(problems('yes').length, 1);
+  assert.equal(problems(true, 'open-source').length, 1);
+});
+
+test('titles and descriptions count what the page lists', () => {
+  const app = readFileSync('src/pages/[slug].astro', 'utf8');
+  const alts = readFileSync('src/pages/[slug]/alternatives.astro', 'utf8');
+  assert.match(app, /noVerdictTitle\(app, hasAltPage \? alternatives\.length : 0\)/);
+  assert.match(alts, /const n = alternatives\.length;/);
+  assert.match(alts, /legacyAltHead\(searchLabel, seoName, n\)/);
+  assert.match(alts, /altHead\(app, \{ name: searchLabel, seoName, free: n, paid: paid\.length/);
+});

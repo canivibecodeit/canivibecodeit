@@ -27,9 +27,9 @@ export function noVerdictTitle(app, altPageCount) {
 
 /* Price line (as the page builds it), why it survives in the moat tags' own
    words, free alternatives count. */
-export function noVerdictDescription(app, { priceLine, altCount, shortName = app.name }) {
+export function noVerdictDescription(app, { priceLine, altCount, shortName = app.name, subject = app.name }) {
   const moat = moatLabels(app);
   const why = moat.length > 0 ? `Why it survives vibecoding: ${listJoin(moat)}.` : "Here's why it survives vibecoding.";
   const alts = altCount > 0 ? ` ${altCount} free alternative${altCount === 1 ? '' : 's'} to ${shortName}.` : '';
-  return `NOT REALLY: ${app.name} ${priceLine}. ${why}${alts}`;
+  return `NOT REALLY: ${subject} ${priceLine}. ${why}${alts}`;
 }
