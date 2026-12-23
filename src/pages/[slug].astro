@@ -10,11 +10,11 @@ import RecModule from '../components/RecModule.astro';
 import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
 import { fitting, noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
-import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, isOnSale, isRepurposed, listRemark, priceLabel, priceRemark, partIsOpen, projectText, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
+import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, isOnSale, isRepurposed, lastPrice, listRemark, priceLabel, priceRemark, partIsOpen, projectText, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { comparisonLinks } from '../lib/compare.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer, openSourceAnswer, verdictSentence } from '../lib/app-faq.js';
-import { costAnswer, freeAnswer, isConverted, listPrice, monthlyText, needsPriceClause, noFixedPriceClause, olderFreeAnswer, ownFreePlanLine, planPriceWord, priceClause, priceSentence, priceSubject, priceText, rowConverted, soldOnce, usdText, yearlySteps, yearlyText } from '../lib/plan-facts.js';
+import { costAnswer, freeAnswer, isConverted, listPrice, monthlyText, needsPriceClause, noFixedPriceClause, olderFreeAnswer, ownFreePlanLine, planPriceWord, priceClause, priceSentence, reportedBy, priceSubject, priceText, rowConverted, soldOnce, usdText, yearlySteps, yearlyText } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -59,7 +59,7 @@ const closedToNew = isClosedToNew(app);
 // The vendor now sells something else under the name: the page stays a review
 // of the product as it was, so no plan table and no saving.
 const repurposed = isRepurposed(app);
-const lastSeenPrice = repurposed && app.priceMonthly != null ? `$${formatUsd(app.priceMonthly)}` : null;
+const lastSeenPrice = repurposed && app.priceMonthly != null ? lastPrice(app) : null;
 // A free app with an optional paid extra (paidExtra): the price is the extra's.
 const priceLine = app.paidExtra && app.priceMonthly != null
   ? `is free; ${app.paidExtra} costs ${priceLabel(app, { grouped: true })}`
@@ -244,7 +244,10 @@ const tweet = encodeURIComponent(
         {topPrice && (
           <p class="p-row">
             <span class="p-k">price</span>
-            <span class="p-v">{topPrice}</span>
+            <span class="p-v">
+              {topPrice}
+              {reportedBy(app) && <>{' '}{reportedBy(app)}{' '}<a href={app.pricing.source} rel="nofollow noopener" target="_blank">source ↗</a></>}
+            </span>
           </p>
         )}
         {topFree && (

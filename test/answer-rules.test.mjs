@@ -192,7 +192,8 @@ test('one price the buyer chooses, a plan open to everybody, a licence for good,
   assert.match(costAnswer(getApp('connected-papers')), / \$6 a month, billed yearly at \$72 \(Academic, for academic and personal use/);
   assert.match(costAnswer(getApp('photoleap')), /It can also be bought once, for \$279\.99 \(Photoleap Pro Lifetime\)\./);
   assert.doesNotMatch(costAnswer(getApp('scantoexcel')), /bought once/, 'a pack of pages is no licence');
-  assert.match(costAnswer(getApp('termsfeed')), /^TermsFeed costs \$19, \$29 or \$89 per document \(checked/);
+  const papers = { ...getApp('termsfeed'), pricing: { ...getApp('termsfeed').pricing, tiersCheckedOn: '2026-12-22', tiers: [{ name: 'One document', monthly: null, annualPerMonth: null, per: 'flat', limits: null, notes: null, rate: '$19, $29 or $89 per document' }] } };
+  assert.match(costAnswer(papers), /^TermsFeed costs \$19, \$29 or \$89 per document \(checked/);
 });
 
 test('descriptions: a converted price says about, a yearly price says so, with the year it is billed at', () => {

@@ -353,6 +353,10 @@ export const isOnSale = (app) => !isGone(app) && !isClosedToNew(app) && !isRepur
 // Does the product the page describes have a price today?
 export const hasLivePrice = (app) => !isGone(app) && !isRepurposed(app) && app.priceMonthly != null;
 
+// The last price of a product that is gone or was replaced, with "about" when
+// the vendor billed in another currency: "$24", "about $53".
+export const lastPrice = (app, { grouped = false } = {}) => `${app.pricing?.convertedFrom ? 'about ' : ''}$${formatUsd(app.priceMonthly, { grouped })}`;
+
 // An app's price as text, the one way pages print it: "$24/mo", in the past
 // tense when the product is gone or no longer what the vendor sells ("was
 // $24/mo", or "gone" when it is gone and never had a fixed price). A live app
@@ -361,8 +365,8 @@ export const hasLivePrice = (app) => !isGone(app) && !isRepurposed(app) && app.p
 // (the preview images).
 export function priceLabel(app, { grouped = false, none = null } = {}) {
   const price = app.priceMonthly != null ? `$${formatUsd(app.priceMonthly, { grouped })}/mo` : null;
-  if (isGone(app)) return price ? `was ${price}` : 'gone';
-  if (isRepurposed(app)) return price ? `was ${price}` : (none ?? 'no longer sold');
+  if (isGone(app)) return price ? `was ${lastPrice(app, { grouped })}/mo` : 'gone';
+  if (isRepurposed(app)) return price ? `was ${lastPrice(app, { grouped })}/mo` : (none ?? 'no longer sold');
   return price ?? none ?? 'no fixed price';
 }
 

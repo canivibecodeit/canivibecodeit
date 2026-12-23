@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { altHead, altIntro, altSearchName } from '../src/lib/alt-page.js';
 import { allApps, getApp, hasLivePrice, isGone, isOnSale, isRepurposed } from '../src/lib/apps.js';
-import { cheapestPlan, costAnswer, freeAnswer, isConverted, listPrice, listSpend, monthlyText, needsPriceClause, noFixedPriceClause, priceClause, priceText, soldOnce, wholeUsd, yearlyText } from '../src/lib/plan-facts.js';
+import { cheapestPlan, costAnswer, freeAnswer, isConverted, listPrice, listSpend, monthlyText, needsPriceClause, noFixedPriceClause, priceClause, priceText, reportedBy, soldOnce, wholeUsd, yearlyText } from '../src/lib/plan-facts.js';
 import { saidMinimum, validateApp } from '../src/lib/validate-app.js';
 
 const cost = (slug) => costAnswer(getApp(slug));
@@ -123,7 +123,9 @@ test('a limit the vendor does not state is left out of the free plan', () => {
 
 test('no page falls back to "usage-based" for a price it does not know', () => {
   assert.doesNotMatch(readFileSync('src/pages/alternative/[slug].astro', 'utf8'), /'usage-based'/);
-  assert.equal(noFixedPriceClause(getApp('sage-accounting')), 'has no US dollar price');
+  assert.equal(noFixedPriceClause({ pricing: { currency: 'GBP' } }), 'has no US dollar price');
+  assert.equal(noFixedPriceClause(getApp('make')), 'has no confirmed price on this page');
+  assert.equal(noFixedPriceClause(getApp('personio')), 'has no fixed price on this page');
   for (const app of live.filter((a) => a.priceMonthly == null)) {
     const says = /usage/.test(noFixedPriceClause(app));
     const billed = app.pricing?.unit === 'usage' || app.pricing?.tiers?.some((t) => t.kind === 'usage' || /pay[- ]?as/i.test(t.name));
@@ -381,4 +383,18 @@ test('a price list in euros with bills in the local currency is "listed in euros
 
 test('a price per member is multiplied by the team size', () => {
   for (const slug of ['littlebird', 'meshy', 'letterboxd']) assert.equal(listSpend(getApp(slug)).perSeat, true, slug);
+});
+
+test('a price from somebody else\'s page says whose and links it', () => {
+  const reported = allApps().filter((a) => reportedBy(a));
+  assert.ok(reported.length >= 5);
+  for (const app of reported) {
+    const p = app.pricing;
+    const month = new Date(`${p.checkedOn}T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    assert.ok(p.priceNote.endsWith(` in ${month}.`), app.slug);
+    assert.ok(!new URL(p.source).hostname.endsWith(app.domain), app.slug);
+    assert.ok(costAnswer(app).includes(p.priceNote), app.slug);
+  }
+  assert.equal(reportedBy(getApp('sejda-web')), null);
+  assert.match(readFileSync('src/pages/[slug].astro', 'utf8'), /\{reportedBy\(app\)\}\{' '\}<a href=\{app\.pricing\.source\}/);
 });

@@ -2,7 +2,7 @@
    pricing fields only (tiers, freeTierCaps, plan, unit, priceMonthly), never
    from prose or notes. Every sentence is a fixed pattern; when the fields do
    not carry it, the function returns null and the page leaves it out. */
-import { formatUsd as plainUsd, formatYearly, hasLivePrice, isClosedToNew, isGone, isRepurposed, ownFreePlanPick, pickText, priceLabel } from './apps.js';
+import { formatUsd as plainUsd, formatYearly, hasLivePrice, isClosedToNew, isGone, isRepurposed, lastPrice, ownFreePlanPick, pickText, priceLabel } from './apps.js';
 
 // "no free tier; 14-day trial", "no permanent free tier; ...". The leading
 // "no" is how the field says it; "no numeric cap" further on does not count.
@@ -662,6 +662,8 @@ export function yearlyText(app) {
   return total ? formatUsd(total) : formatYearly(app, { grouped: true });
 }
 
+const notConfirmed = (app) => `This page has no confirmed price for ${pricedName(app)} today.`;
+
 // No figure to give: say why, from the way the vendor charges.
 function noPrice(app) {
   const p = app.pricing ?? {};
@@ -680,7 +682,7 @@ function noPrice(app) {
   if (isClosedToNew(app)) return `${name} has no paid plans for new customers.`;
   if (p.unit === 'usage') return `${name} bills by usage and lists no fixed monthly price.`;
   if (p.unit === 'custom' && QUOTED.test(basis)) return `${name} does not publish its prices; the vendor quotes them on request.`;
-  return `This page has no confirmed price for ${name} today.`;
+  return notConfirmed(app);
 }
 
 /* "How much does X cost?" for an app that is still sold: the price sentence,
@@ -719,14 +721,18 @@ export function costAnswer(app) {
   return out.join(' ');
 }
 
+/* The price comes from somebody else's page: the sentence that says whose and
+   from which month. Null when the vendor's own page is the source. */
+export const reportedBy = (app) => (/^Price as reported by /.test(app.pricing?.priceNote ?? '') ? app.pricing.priceNote : null);
+
 /* The price as the end of "X itself ...", for a sentence on another subject:
    " costs $15 per user a month", " has paid plans from $39 a month", ", once
    $24 a month, is no longer available". Empty when there is nothing to say. */
 export function priceClause(app) {
   // Without a past price there is nothing to add to the page's own line on how
   // the product ended (one retired in the US only is still sold elsewhere).
-  if (isGone(app)) return app.priceMonthly != null ? `, once $${formatUsd(app.priceMonthly)} a month, is no longer available` : '';
-  if (isRepurposed(app)) return app.priceMonthly != null ? ` was last seen at $${formatUsd(app.priceMonthly)} a month` : '';
+  if (isGone(app)) return app.priceMonthly != null ? `, once ${lastPrice(app)} a month, is no longer available` : '';
+  if (isRepurposed(app)) return app.priceMonthly != null ? ` was last seen at ${lastPrice(app)} a month` : '';
   if (soldOnce(app)) return ` ${oncePrice(app).text}`;
   const head = headline(app);
   if (head && app.paidExtra) return ` is free; ${app.paidExtra} costs ${head.short}`;
@@ -759,7 +765,7 @@ export function needsPriceClause(app) {
    "costs $59.99 once", "has paid plans from $29 a month". */
 export function noFixedPriceClause(app) {
   if ((app.pricing?.currency ?? 'USD') !== 'USD') return 'has no US dollar price';
-  return priceClause(app).trim() || (app.pricing?.unit === 'usage' ? 'has usage-based pricing' : 'has no fixed price on this page');
+  return priceClause(app).trim() || (app.pricing?.unit === 'usage' ? 'has usage-based pricing' : `has no ${noPrice(app) === notConfirmed(app) ? 'confirmed' : 'fixed'} price on this page`);
 }
 
 /* The paid side of an older free-tier sentence: "Plus costs $12 a month
