@@ -3,6 +3,7 @@
    every file in data/apps (CI), and the submission pipeline runs it over
    AI-drafted entries before a PR is opened — one set of rules, two callers. */
 import { ALTERNATIVES_PAGE_MIN, CATEGORIES, MOAT_TAGS, VERDICTS, isLicenseOnly } from './apps.js';
+import { freeLimitsProblems } from './free-limits.js';
 import { PATH_REDIRECTS } from './path-redirects.js';
 import { newNameFor } from './renamed-picks.js';
 
@@ -228,6 +229,8 @@ export function validateApp(app) {
         bad('pricing.tiersSources must be a non-empty array of URLs');
       }
     }
+    // Optional: the free plan's limits as numbers, for the comparison tables.
+    freeLimitsProblems(app).forEach(bad);
   }
 
   // Optional death notice: a sentence fragment that reads as "{name} {discontinued}."

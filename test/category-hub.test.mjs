@@ -62,10 +62,15 @@ test('counts in the title and the summary are the picks and apps shown', () => {
     const sold = appsByCategory(h.cat).filter(isOnSale);
     assert.equal(h.title, hubTitle(HUB_GROUPS[h.cat].noun, picks.length));
     const s = hubSummary(h);
-    assert.ok(s.picks.startsWith(`${picks.length} free picks, ${picks.filter((p) => p.openSource).length} of them marked open source`), h.cat);
+    const open = picks.filter((p) => p.openSource).length;
+    const start = s.then ? `${picks.length} free, open-source picks, ` : `${picks.length} free picks, ${open} of them marked open source`;
+    assert.ok(s.picks.startsWith(start) && (!s.then || open === picks.length), h.cat);
     assert.equal(s.paid, `all ${sold.length} paid apps`);
     const yes = sold.filter((a) => a.verdict === 'yes').length;
-    assert.ok(s.rebuild.includes(yes ? `. ${yes} of them ${yes === 1 ? 'is' : 'are'} a YES on this site: ` : '. None of them is a YES'), h.cat);
+    const [some, none] = s.then
+      ? [`; ${yes} of them ${yes === 1 ? 'gets' : 'get'} a YES: `, '; none of them gets a YES']
+      : [`. ${yes} of them ${yes === 1 ? 'is' : 'are'} a YES on this site: `, '. None of them is a YES'];
+    assert.ok(s.rebuild.includes(yes ? some : none), h.cat);
     assert.equal(h.rebuild.length, yes);
   }
 });
@@ -86,12 +91,15 @@ test('time alone never changes a title, an H1 or the picks', () => {
     const later = buildHub(h.cat, { now: now + 1000 * DAY });
     assert.equal(later.title, h.title);
     assert.equal(later.description, h.description);
-    assert.deepEqual(hubSummary(later), hubSummary(h));
+    // the pointer to the free plans table goes with the table
+    const { ask, plans, ...rest } = hubSummary(h);
+    assert.deepEqual(hubSummary(later), rest);
     assert.deepEqual(later.sections, h.sections, h.cat);
     assert.deepEqual(hubProblems(later, allHubs({ now: now + 1000 * DAY })), [], h.cat);
     // left-out reasons, free plans and prices do go with age
     assert.deepEqual(later.leftOut, []);
     assert.deepEqual(later.freePlans, []);
+    assert.equal(later.freePlanTable, null, h.cat);
     assert.ok(later.rebuild.every((r) => !r.price || r.price === 'varies'), h.cat);
   }
 });
