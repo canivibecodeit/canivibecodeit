@@ -24,12 +24,14 @@ import {
   SELF_HOST_LABELS,
   CATEGORIES,
 } from '../../lib/apps.js';
+import { ownPlanOf } from '../../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const p = getProduct(slug);
 if (!p || !productsWithPage().includes(p)) return new Response(null, { status: 404 });
 
 const n = p.pairings.length;
+const own = ownPlanOf(p.ownApp);
 const host = (() => {
   try {
     return new URL(p.url).hostname.replace(/^www\./, '');
@@ -121,6 +123,7 @@ const jsonld = [
       it can stand in for. Each pairing below is curated and verified by hand, with the honest
       catch spelled out. No votes, no pay-to-list.
     </p>
+    {own && <p class="alt-intro own-plan">{own.lead} <a href={`/${p.ownApp.slug}`}>{own.name}</a>.</p>}
 
     <div class="alt-strip">
       <span class="alt-pill zero">{p.name} <b>$0</b></span>
@@ -269,6 +272,11 @@ const jsonld = [
     height: 26px;
     border-radius: 6px;
     font-size: 13px;
+  }
+
+  .own-plan a {
+    color: var(--primary);
+    font-weight: 500;
   }
 
   .prod-links {

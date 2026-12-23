@@ -910,3 +910,11 @@ export function ownFreePlanLine(app, name = app.name.split(' / ')[0]) {
   const lead = isPaidEdition(app, name) ? `${name} is a paid plan, but there is also a free one` : `${name} has its own free plan`;
   return `${lead}${known ? `: ${freeLimits(app)}.` : `. ${pickText(pick).replace(/\.?$/, '.')}`}${date ? ` Checked ${date}.` : ''}`;
 }
+
+/* The same fact from the free plan's side, for its own page: "It is also the
+   free plan of Canva." Null without such an app, or when that product is gone. */
+export function ownPlanOf(app) {
+  if (!app || isGone(app) || isRepurposed(app)) return null;
+  const name = app.name.split(' / ')[0];
+  return { lead: isPaidEdition(app, name) ? 'Its paid plan is' : 'It is also the free plan of', name };
+}

@@ -319,8 +319,11 @@ vendor's marketing line.
 An app's own free plan ("Canva Free" on Canva) is not an alternative to it. If it
 is on the list, mark it `ownFreePlan: true`: the pages then state it as a fact
 about the app, with the limits from `pricing.freeTierCaps`, and leave it out of
-the alternatives. A self-hosted or open-source edition of the same product is a
-real alternative and gets no mark.
+the alternatives. The page of the free plan (`/alternative/canva-free`) does not
+count the app among those it replaces. If fewer than two others are left, there is
+no such page and its address leads to the app (`OWN_PLAN_REDIRECTS`). A
+self-hosted or open-source edition of the same product is a real alternative and
+gets no mark.
 
 The same product can be an alternative to many apps. The site shows one pair of
 `stars` and `lastCommit` per repository: the pair of the entry with the newest
