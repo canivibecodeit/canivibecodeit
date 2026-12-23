@@ -1,6 +1,8 @@
 /* The downloads of the open dataset: /data/apps.csv, /data/apps.json, the same
    for plans and picks. Built once per process and served from memory
-   (lib/open-data.js); caches may keep a file for an hour. */
+   (lib/open-data.js). No shared cache keeps a copy and a browser asks again
+   each time, so a file is never older than the page that links to it; the
+   ETag makes the second request cheap. */
 import { dataFile } from '../../lib/open-data.js';
 import { overLimit } from '../../lib/flood-guard.js';
 import { clientIp } from '../../lib/request.js';
@@ -24,7 +26,7 @@ export function GET({ params, request, clientAddress }) {
 
   const etag = `W/"${file.etag}"`;
   const headers = {
-    'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+    'Cache-Control': 'private, no-cache',
     ETag: etag,
     Vary: 'Accept-Encoding',
     // Open data: a page or notebook elsewhere may read it directly.
