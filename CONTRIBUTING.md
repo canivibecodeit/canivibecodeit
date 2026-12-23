@@ -241,7 +241,9 @@ draws mind maps, on a mind map app). Leave it off otherwise. It adds no label.
 A pick whose vendor has announced its last day carries `"closesOn": "2027-06-30"`
 and `"closesSource"` (the vendor's page that says so, https). Put it at the end of
 the list: the pages show it last with the date and the source, and leave it out
-once that day is over. It cannot be a pick in a category guide.
+once that day is over. It cannot be a pick in a category guide. If the product
+has a page of its own (`/alternative/<name>`), say in `CLOSING_REDIRECTS`
+(`src/lib/path-redirects.js`) where that address leads afterwards.
 
 Use the name the vendor uses today. When a pick is renamed, add the old name to
 `src/lib/renamed-picks.js`: the validator then refuses it in every list, and the
