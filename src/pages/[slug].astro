@@ -11,9 +11,10 @@ import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
 import { fitting, noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
 import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, isOnSale, isRepurposed, listRemark, priceLabel, priceRemark, partIsOpen, projectText, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
+import { comparisonLinks } from '../lib/compare.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer, openSourceAnswer, verdictSentence } from '../lib/app-faq.js';
-import { costAnswer, freeAnswer, isConverted, listPrice, monthlyText, needsPriceClause, noFixedPriceClause, olderFreeAnswer, ownFreePlanLine, planPriceWord, priceClause, priceSentence, priceSubject, priceText, rowConverted, soldOnce, usdText, yearlyText } from '../lib/plan-facts.js';
+import { costAnswer, freeAnswer, isConverted, listPrice, monthlyText, needsPriceClause, noFixedPriceClause, olderFreeAnswer, ownFreePlanLine, planPriceWord, priceClause, priceSentence, priceSubject, priceText, rowConverted, soldOnce, usdText, yearlySteps, yearlyText } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -24,6 +25,7 @@ const inStack = user ? (await stackSlugs(user.id)).includes(app.slug) : false;
 
 const votes = await voteCount(app.slug);
 const related = relatedApps(app, await voteCounts());
+const comparisons = comparisonLinks(app.slug);
 const cat = CATEGORIES[app.category];
 const v = VERDICTS[app.verdict];
 const saving = yearlySaving(app);
@@ -95,6 +97,10 @@ const tierPrice = (t, usd) => {
   if (usd == null) return null;
   return `${usdText(usd, usd > 0 && rowConverted(app, t))}${t.per === 'user' ? '/user' : t.per === 'workspace' ? '/workspace' : ''}`;
 };
+// A plan without a base fee is billed by use; "$0" would read as free.
+const byUse = (t) => t.kind === 'usage' && t.monthly === 0 && !t.annualPerMonth;
+const monthlyCell = (t) => (byUse(t) ? 'billed by use' : (tierPrice(t, t.monthly) ?? (t.annualPerMonth == null ? planPriceWord(t, rowConverted(app, t)) : '—')));
+const yearlyCell = (t) => (byUse(t) ? '—' : (yearlySteps(t) ?? tierPrice(t, t.annualPerMonth) ?? '—'));
 const title = pricingLed
   ? `${baseName} pricing ${new Date().getFullYear()}: plans, free tier, and our verdict`
   : brandTitle;
@@ -254,6 +260,14 @@ const tweet = encodeURIComponent(
       VIBE_CODING_TOOL_SLUGS.has(app.slug) && (
         <p class="bvct-backlink">
           ⌨️ featured in <a href="/best-vibe-coding-tools">the best vibe coding tools</a>
+        </p>
+      )
+    }
+
+    {
+      comparisons.length > 0 && (
+        <p class="bvct-backlink">
+          ⚖️ compare: {comparisons.map((c, i) => <>{i > 0 && ' · '}<a href={c.href}>{c.label}</a></>)}
         </p>
       )
     }
@@ -465,8 +479,8 @@ const tweet = encodeURIComponent(
                     {tiers.map((t) => (
                       <tr>
                         <td class="t-name">{t.name.toLowerCase()}</td>
-                        <td>{tierPrice(t, t.monthly) ?? (t.annualPerMonth == null ? planPriceWord(t, rowConverted(app, t)) : '—')}</td>
-                        <td>{tierPrice(t, t.annualPerMonth) ?? '—'}</td>
+                        <td>{monthlyCell(t)}</td>
+                        <td>{yearlyCell(t)}</td>
                         <td class="t-limits">{t.limits ?? '—'}</td>
                       </tr>
                     ))}

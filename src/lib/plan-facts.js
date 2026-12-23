@@ -139,6 +139,13 @@ export function planPriceWord(t, converted = false) {
   return AMOUNT.test(limits) || AMOUNT.test(notes) || SHOWS_OFFER.test(`${limits} ${notes}`) ? '—' : 'not confirmed';
 }
 
+/* The price such a row opens with, up to the first semicolon: "$179,000 a year
+   for 801 to 1,000 users". For tables that do not print the row's text. */
+export function priceInWords(t) {
+  if (t.once > 0 || t.monthly != null || t.annualPerMonth != null || !OPENS_WITH_AMOUNT.test(t.limits ?? '')) return null;
+  return t.limits.split(';')[0].trim().replace(/\.$/, '');
+}
+
 /* ---------- the unit and the currency of a price ---------- */
 
 // Priced for one person whatever the table calls the seat.
@@ -200,7 +207,7 @@ const inBrackets = (...parts) => {
 
 /* What has to be said with a plan's price: "at least 3 seats", "at least 3
    hosts", "first-year price". */
-function conditions(app, t) {
+export function conditions(app, t) {
   const unit = unitOf(app, t).replace(/^ per /, '');
   const seats = unit === '' || unit === 'user' ? 'seats' : `${unit}s`;
   return [t.minSeats > 1 ? `at least ${t.minSeats.toLocaleString('en-US')} ${seats}` : null, t.promo, t.condition];
@@ -232,7 +239,7 @@ const billedIn = (app, t) => (convertedFrom(app, t) ? `billed in ${CURRENCIES[co
    the cent: 16.58 comes from $199, but 4.13 may be $49.50 or $49.60. Null when
    nothing is sure, and for a converted price. */
 const DOLLARS = /(?:\$|\bUSD ?)([\d,]+(?:\.\d+)?)|\b([\d,]+(?:\.\d+)?) ?USD\b/g;
-function yearTotal(app, t, perMonth) {
+export function yearTotal(app, t, perMonth) {
   if (convertedFrom(app, t)) return null;
   const p = app.pricing ?? {};
   const fits = (year) => Math.abs(year / 12 - perMonth) < 0.0051;
@@ -254,10 +261,14 @@ function onlyYearly(app, t, perMonth) {
   return `${usd(app, t, perMonth)}${unitOf(app, t)} a month, billed yearly${total ? ` at $${formatUsd(total)}` : ''}`;
 }
 
+/* A yearly plan sold in steps of team size: "$950 a year for 1 to 10 users".
+   Everybody in the step pays the same, so there is no price per user. */
+export const yearlySteps = (t) => (t?.yearlyTotal ? `$${formatUsd(t.yearlyTotal.price, { grouped: true })} a year for 1 to ${t.yearlyTotal.upTo} users` : null);
+
 // "$15 per user a month" and "$12 a month billed yearly", the second where it exists
 function twoPrices(app, t) {
   if (!(t.monthly > 0)) return [onlyYearly(app, t, t.annualPerMonth), null];
-  const yearly = t.annualPerMonth > 0 && t.annualPerMonth < t.monthly ? `${usd(app, t, t.annualPerMonth)} a month billed yearly` : null;
+  const yearly = t.annualPerMonth > 0 && t.annualPerMonth < t.monthly ? `${usd(app, t, t.annualPerMonth)} a month billed yearly` : yearlySteps(t);
   return [`${usd(app, t, t.monthly)}${unitOf(app, t)} a month`, yearly];
 }
 const joined = ([first, second]) => (second ? `${first}, or ${second}` : first);
