@@ -2,17 +2,44 @@
    fields the pages actually read. scripts/validate-apps.mjs runs this over
    every file in data/apps (CI), and the submission pipeline runs it over
    AI-drafted entries before a PR is opened — one set of rules, two callers. */
-import { ALTERNATIVES_PAGE_MIN, CATEGORIES, MOAT_TAGS, VERDICTS } from './apps.js';
+import { ALTERNATIVES_PAGE_MIN, CATEGORIES, MOAT_TAGS, VERDICTS, isLicenseOnly, licenseKind, limitedLicense } from './apps.js';
+import { freeLimitsProblems } from './free-limits.js';
 import { PATH_REDIRECTS } from './path-redirects.js';
+import { CONVERTED_CURRENCIES } from './plan-facts.js';
+import { newNameFor } from './renamed-picks.js';
 
 const UNITS = ['flat', 'per-seat', 'usage', 'one-time', 'custom'];
+// Remarks about how a price page was read. Readers need the plan, not our notes.
+export const READING_NOTES = /\b(?:(?:not|be|cleanly|publicly) exposed|exposed (?:in|on|by) |(?:not|never) exposes?|exposes no|publicly rendered|crawled (?:text|page|official)|crawlable|in the crawl|parsed page|rendered page|did not render|placeholders?|not be (?:verified|read|stated)|not (?:independently |yet )?(?:verified|verifiable|confirmed|inferred)|not reliably|not safely|at verification|(?:documents?|page|pages|card) checked|(?:tier|plan|caps|allowance|commitment|only) verified|JavaScript-only|(?:live|official|accessible) (?:\w+ ){0,2}pages?|first-party (?:copy|pages?)|numeric(?:ally)?|(?:figure|description) on file|internally (?:inconsistent|contradictory)|requires review|recheck(?:ed)?)\b/i;
 const ALT_TYPES = ['open-source', 'free'];
 const ALT_PLATFORMS = ['web', 'macos', 'windows', 'linux', 'ios', 'android', 'self-hosted', 'cli', 'browser-extension'];
 const ALT_SELF_HOST = ['hosted', 'one-click', 'docker', 'ops'];
+// Public code under these terms is not open source: such an entry is "free".
+const LIMITED_LICENSE = /LicenseRef|Commons Clause|^(?:FSL|BUSL|SSPL|Elastic|PolyForm)|\b(?:Community|Open WebUI) License\b/i;
+// ... and a tool whose licence is open is not "free". The free plan of a hosted
+// service has the licence of the service (proprietary-free), whatever its code
+// is under; `desc` names that. Recordings in the public domain are not code.
+const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL(?:-\d|\b)|MPL-|BSD-|EPL-|EUPL-|OSL-|ISC|Unlicense|WTFPL|CC0)/;
 const FACT_RUNS = ['local', 'cloud', 'both', 'self-hosted'];
 const FACT_HOSTED = ['free', 'paid', 'trial', 'none'];
 const TIER_PER = ['user', 'workspace', 'flat'];
-const CONVERTED_CURRENCIES = ['EUR', 'GBP', 'AUD', 'SGD', 'IDR', 'RON'];
+// Rows of a plan table that are not plans by themselves (lib/plan-facts.js).
+export const TIER_KINDS = ['add-on', 'usage', 'term', 'volume', 'restricted', 'plan'];
+
+/* A row whose text gives a minimum number of seats must carry it as `minSeats`,
+   or the pages would offer the price to a single buyer. `minSeats: null` says
+   the text means something else. */
+const NUMBER = '(\\d[\\d,]*)';
+const BUYERS = '(?:paid |billable |enrolled |recorder |connected |social |linkedin )*(?:seats?|users?|members?|licen[cs]es?|hosts?|makers?|accounts?|profiles?)\\b';
+const SAYS_MINIMUM = new RegExp(
+  `\\b(?:minimum(?: of)?|at least|starts at) ${NUMBER} ${BUYERS}|${NUMBER}[- ](?:seat|user|member|host|maker) min|(?:^|; )${NUMBER}\\+ (?:paid )?(?:users|seats)\\b|(?:^|; |: )from ${NUMBER} ${BUYERS}|(?:^|; )${NUMBER} to \\d[\\d,]* ${BUYERS}`,
+  'i',
+);
+export function saidMinimum(t) {
+  const m = `${t.limits ?? ''}; ${t.notes ?? ''}`.match(SAYS_MINIMUM);
+  const n = m ? Number(m.slice(1).find(Boolean).replace(/,/g, '')) : 0;
+  return n > 1 ? n : null;
+}
 
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 // The slug is the one field that becomes URLs, file paths (/icons/<slug>.png)
@@ -86,6 +113,24 @@ const REQUIRED = {
 };
 
 // Returns a list of problem strings; empty means the entry passes.
+// "Coming soon and not purchasable when checked." and "regular price $399": the
+// price of the row is then one that nobody can have yet, or not for long.
+const NOT_ON_SALE = /\bcoming soon\b|\bnot (?:yet )?(?:purchasable|on sale)\b/i;
+const IS_AN_OFFER = /(?:, |licen[cs]e, )regular price \$|\bdiscount from a \$|\bcampaign(?:\/\w+)? checkout\b|\bstrikes through\b|%-off price is\b|\bcurrent purchase price\b/i;
+// "regular price $259" on a row that costs $259 is the usual price, no offer.
+const isAnOffer = (t) => IS_AN_OFFER.test(t.notes ?? '') && ![t.monthly, t.annualPerMonth, t.once].includes(Number(t.notes.match(/regular price \$([\d.,]*\d)/i)?.[1].replace(/,/g, '')));
+// "The code is open under MIT", "the plugin is open source"; not "deliberately not open source".
+const SAYS_OPEN_CODE = /(?<!\bnot |\bthan )\bopen[- ]source\b|\b(?:is|are) open under\b|\bcode is (?:open|public)\b/i;
+function openCodeErrors(o, more = []) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return ['must be an object'];
+  const out = Object.keys(o).filter((k) => !['license', 'part', 'closed', ...more].includes(k)).map((k) => `has an unknown key "${k}"`);
+  for (const k of ['license', 'part', 'closed']) if (o[k] !== undefined && !(isStr(o[k]) && o[k].length <= 70 && !/[.;]$/.test(o[k]))) out.push(`.${k} must be a few words`);
+  if (o.closed !== undefined && o.part === undefined) out.push('.closed needs part: what is open');
+  if (o.part === undefined && !isStr(o.license)) out.push('needs a license, or the part that is open');
+  if (isStr(o.license) && licenseKind(o.license) === 'closed') out.push('.license must be the license of the public code');
+  return out;
+}
+
 export function validateApp(app) {
   const problems = [];
   const bad = (msg) => problems.push(msg);
@@ -150,10 +195,34 @@ export function validateApp(app) {
     // facts. The fields travel together: a tiers array without the caps and
     // billing lines renders a half-empty pricing section.
     const p = app.pricing;
-    // Optional: the currency the vendor charges in when our dollar prices are
-    // conversions. Pages then say "about".
+    // Printed texts state facts about the plan, never how we read the page.
+    for (const [where, text] of [
+      ['basis', p.basis], ['billingTerms', p.billingTerms], ['hiddenCosts', p.hiddenCosts], ['freeTierCaps', p.freeTierCaps],
+      ...(Array.isArray(p.tiers) ? p.tiers.map((t, i) => [`tiers[${i}].limits`, t?.limits]) : []),
+    ]) {
+      const hit = isStr(text) && text.match(READING_NOTES);
+      if (hit) bad(`pricing.${where} says "${hit[0]}"; state the fact a reader needs, or leave the part out`);
+    }
+
+    // Optional: the currency the vendor bills in when our dollar prices are
+    // conversions, and the price of a product without a table bought once.
     if (p.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(p.convertedFrom)) {
       bad(`pricing.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
+    }
+    if (p.once !== undefined && !(typeof p.once === 'number' && Number.isFinite(p.once) && p.once > 0 && p.unit === 'one-time')) {
+      bad('pricing.once must be a number above 0, on an app with unit "one-time"');
+    }
+    if (p.passDays !== undefined && !(Number.isInteger(p.passDays) && p.passDays > 0 && p.once > 0)) {
+      bad('pricing.passDays must be a whole number of days, next to pricing.once');
+    }
+    // Optional: the product a plan table covers when the app is a suite, and
+    // one sentence each on a free plan elsewhere in it and on a price rule the
+    // table cannot show. Printed as they stand.
+    if (p.product !== undefined && !(isStr(p.product) && p.product.length <= 60)) bad('pricing.product must be a name of at most 60 characters');
+    for (const key of ['freePlanNote', 'priceNote']) {
+      if (p[key] !== undefined && !(isStr(p[key]) && p[key].length <= STATUS_NOTE_MAX && p[key] === p[key].trim() && p[key].endsWith('.'))) {
+        bad(`pricing.${key} must be one sentence of at most ${STATUS_NOTE_MAX} characters ending with a full stop`);
+      }
     }
     if (p.tiers !== undefined) {
       const strOrNull = (v) => v === null || isStr(v);
@@ -169,12 +238,80 @@ export function validateApp(app) {
         if (!TIER_PER.includes(t.per)) bad(`${w}.per must be ${TIER_PER.join(' | ')}`);
         if (!strOrNull(t.limits)) bad(`${w}.limits must be a string or null`);
         if (!strOrNull(t.notes)) bad(`${w}.notes must be a string or null`);
-        // Optional: the price of a plan that is bought once.
-        if (t.once !== undefined) {
+        // Optional: what a row is when it is not a plan by itself, its price
+        // when it is bought once, a unit of its own, the vendor's currency.
+        if (t.kind !== undefined && !TIER_KINDS.includes(t.kind)) bad(`${w}.kind must be ${TIER_KINDS.join(' | ')}`);
+        // null: a licence that costs less than the others, without a price we could confirm
+        if (t.once !== undefined && t.once !== null) {
           if (!(typeof t.once === 'number' && Number.isFinite(t.once) && t.once > 0)) bad(`${w}.once must be a number above 0`);
           if (t.monthly || t.annualPerMonth) bad(`${w}: a price paid once and a monthly price belong in two rows`);
         }
+        const priced = t.monthly > 0 || t.annualPerMonth > 0 || t.once > 0;
+        if (t.minSeats !== undefined && t.minSeats !== null && !(Number.isInteger(t.minSeats) && t.minSeats > 1)) bad(`${w}.minSeats must be a whole number above 1, or null`);
+        if (priced && t.kind === undefined && t.minSeats === undefined && saidMinimum(t)) {
+          bad(`${w}: the text gives a minimum of ${saidMinimum(t)} seats: set minSeats (null when it means something else)`);
+        }
+        if (t.promo !== undefined && !(isStr(t.promo) && t.promo.length <= 60 && !/[().]$/.test(t.promo))) bad(`${w}.promo must be a few words ("first-year price")`);
+        if (t.condition !== undefined && !(isStr(t.condition) && t.condition.length <= 60 && !/[().]$/.test(t.condition))) bad(`${w}.condition must be a few words ("can renew at a higher price")`);
+        // What our own note says about a price has to be on the row: only that is printed.
+        if (priced && t.kind === undefined && NOT_ON_SALE.test(t.notes ?? '')) bad(`${w}: the note says it is not on sale yet: set kind "restricted"`);
+        if (priced && t.kind === undefined && !t.promo && !t.condition && isAnOffer(t)) bad(`${w}: the note says the price is an offer: set promo`);
+        // A yearly plan sold in steps of team size has one price for the step, none per user.
+        if (t.yearlyTotal !== undefined) {
+          const y = t.yearlyTotal;
+          if (!y || typeof y !== 'object' || Object.keys(y).join() !== 'price,upTo' || !(y.price > 0) || !(Number.isInteger(y.upTo) && y.upTo > 1)) bad(`${w}.yearlyTotal must be { "price", "upTo" }: a year's price and the users it covers`);
+          else if (!(t.monthly > 0) || t.annualPerMonth !== null || t.per !== 'user') bad(`${w}.yearlyTotal is for a plan sold per user by the month, with annualPerMonth null`);
+        }
+        // Seats sold in steps: the team sizes there are.
+        if (t.seatSteps !== undefined) {
+          const l = t.seatSteps;
+          if (!Array.isArray(l) || l.length < 2 || l.some((n, i) => !Number.isInteger(n) || n <= (l[i - 1] ?? 0))) bad(`${w}.seatSteps must be a rising list of team sizes`);
+          else if (t.per !== 'user' || l[0] !== (t.minSeats ?? 1)) bad(`${w}.seatSteps is for a price per user, and starts at minSeats`);
+        }
+        // How many people a price for the whole account covers, and what one more costs a month.
+        if (t.seats !== undefined) {
+          const s = t.seats;
+          const count = (v) => Number.isInteger(v) && v > 0;
+          if (!s || typeof s !== 'object' || Object.keys(s).some((k) => !['included', 'extra', 'max'].includes(k)) || !(s.included === 'unlimited' || count(s.included)) || (s.extra !== undefined && !(s.extra > 0)) || (s.max !== undefined && !(count(s.max) && s.max >= s.included))) {
+            bad(`${w}.seats must be { "included": people or "unlimited", "extra": price a month, "max": people }`);
+          } else if (t.per === 'user') bad(`${w}.seats is for a price per account; this one is per user`);
+        }
+        if (t.yearlyPromo !== undefined && !(t.yearlyPromo === true && t.monthly > 0)) bad(`${w}.yearlyPromo must be true, on a row with a monthly price`);
+        if (t.unit !== undefined && t.unit !== null && !(isStr(t.unit) && t.unit.length <= 30)) bad(`${w}.unit must be a short string ("LinkedIn account") or null for a flat price`);
+        // Optional: what a row without a monthly price costs by use, as it reads after "costs".
+        if (t.rate !== undefined) {
+          if (!(isStr(t.rate) && /^\$\d/.test(t.rate) && t.rate.length <= 90 && !/[.;]$/.test(t.rate))) bad(`${w}.rate must start with the price ("$10 per hour of audio")`);
+          if (t.monthly > 0 || t.annualPerMonth > 0 || t.once > 0) bad(`${w}.rate is for a row without a monthly, yearly or one-time price`);
+        }
+        if (t.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(t.convertedFrom)) bad(`${w}.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
+        if (t.vendorPrice !== undefined) {
+          const v = t.vendorPrice;
+          const amount = (n) => n === null || (typeof n === 'number' && Number.isFinite(n) && n >= 0);
+          if (!v || typeof v !== 'object' || Object.keys(v).sort().join() !== 'annualPerMonth,monthly' || !amount(v.monthly) || !amount(v.annualPerMonth)) bad(`${w}.vendorPrice must be { monthly, annualPerMonth } in the vendor's currency`);
+          if (!(t.convertedFrom ?? p.convertedFrom)) bad(`${w}.vendorPrice needs convertedFrom, the currency it is in`);
+        }
       });
+      // The headline is the monthly price when the plan is sold by the month.
+      if (typeof app.priceMonthly === 'number' && Array.isArray(p.tiers)) {
+        const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
+        const row = p.tiers.find((t) => same(t?.annualPerMonth) && t.monthly > app.priceMonthly + 0.02);
+        if (row && !p.tiers.some((t) => same(t?.monthly))) {
+          bad(`priceMonthly is the yearly-billed rate of "${row.name}"; use its monthly price, ${row.monthly}`);
+        }
+      }
+      // The headline names a plan. When that plan is in the table, one of its rows
+      // carries the headline price: "Starter" also finds "Starter, 50,000 hits".
+      if (typeof app.priceMonthly === 'number' && Array.isArray(p.tiers) && isStr(p.plan)) {
+        const plan = p.plan.trim().toLowerCase();
+        const rows = p.tiers.filter((t) => {
+          const name = String(t?.name ?? '').trim().toLowerCase();
+          return name === plan || (name.startsWith(plan) && /^\s*[,(:/–-]/.test(name.slice(plan.length)));
+        });
+        const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
+        if (rows.length && !rows.some((t) => same(t.monthly) || same(t.annualPerMonth))) {
+          bad(`priceMonthly is named "${p.plan}", but no row of that plan in pricing.tiers has that price`);
+        }
+      }
       if (!isStr(p.freeTierCaps)) bad('pricing.freeTierCaps is required alongside pricing.tiers');
       if (!isStr(p.billingTerms)) bad('pricing.billingTerms is required alongside pricing.tiers');
       if (!Array.isArray(p.priceChanges)) bad('pricing.priceChanges must be an array (empty when unsourceable)');
@@ -189,6 +326,8 @@ export function validateApp(app) {
         bad('pricing.tiersSources must be a non-empty array of URLs');
       }
     }
+    // Optional: the free plan's limits as numbers, for the comparison tables.
+    freeLimitsProblems(app).forEach(bad);
   }
 
   // Optional death notice: a sentence fragment that reads as "{name} {discontinued}."
@@ -248,8 +387,16 @@ export function validateApp(app) {
     }
   }
 
+  // Optional: the product's own public code. `url` is the repository.
+  if (app.openCode !== undefined) {
+    openCodeErrors(app.openCode, ['url']).forEach((e) => bad(`openCode ${e}`));
+    if (!isHttpsUrl(app.openCode?.url)) bad('openCode.url must be the repository, an https URL');
+  }
   if (Array.isArray(app.priorArt)) {
     app.priorArt.forEach((p, i) => {
+      if (p && typeof p === 'object' && limitedLicense(p) && /\bopen[- ]source\b/i.test(`${p.desc ?? ''} ${p.status ?? ''}`)) {
+        bad(`priorArt[${i}] calls ${p.name} open source, but its license limits use`);
+      }
       if (!p || typeof p !== 'object' || !isStr(p.name) || !isStr(p.url)) {
         bad(`priorArt[${i}] needs a name and a url`);
       }
@@ -304,7 +451,9 @@ export function validateApp(app) {
       if (!ALT_TYPES.includes(a.type)) bad(`${where}.type must be ${ALT_TYPES.join(' | ')}`);
       if (a.type === 'open-source') {
         if (!isStr(a.repo) || !/^https?:\/\//.test(a.repo)) bad(`${where}.repo is required for open-source entries`);
-        if (typeof a.stars !== 'number' || a.stars < 0) bad(`${where}.stars is required for open-source entries`);
+        // not every code host counts stars; GitHub always does
+        const starless = a.stars === null && isStr(a.repo) && !/^https?:\/\/github\.com\//.test(a.repo);
+        if (!starless && (typeof a.stars !== 'number' || a.stars < 0)) bad(`${where}.stars is required for open-source entries`);
         if (!/^\d{4}-\d{2}$/.test(a.lastCommit ?? '')) bad(`${where}.lastCommit must be "YYYY-MM" for open-source entries`);
       } else if (a.type === 'free') {
         if (a.repo !== null) bad(`${where}.repo must be null for free entries`);
@@ -315,11 +464,31 @@ export function validateApp(app) {
         bad(`${where}.platforms needs 1+ of ${ALT_PLATFORMS.join(' | ')}`);
       }
       if (!isStr(a.desc)) bad(`${where}.desc is required`);
+      // Open code behind a hosted plan is a field, and the text on it is made from that.
+      if (a.openCode !== undefined) {
+        if (a.type !== 'free') bad(`${where}.openCode is for a "free" entry; an open-source one has its license in facts`);
+        else openCodeErrors(a.openCode).forEach((e) => bad(`${where}.openCode ${e}`));
+      }
+      if (a.type === 'free' && isStr(a.desc) && SAYS_OPEN_CODE.test(a.desc) && licenseKind(a.facts?.license ?? null) !== 'limited') bad(`${where}.desc says that code is open: use openCode`);
+      // The vendor's own free plan: true or absent, and only on a free entry.
+      if (a.ownFreePlan !== undefined && (a.ownFreePlan !== true || a.type !== 'free')) {
+        bad(`${where}.ownFreePlan must be true on a "free" entry, or left out`);
+      }
       if (!ALT_SELF_HOST.includes(a.selfHost)) bad(`${where}.selfHost must be ${ALT_SELF_HOST.join(' | ')}`);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(a.checkedOn ?? '')) bad(`${where}.checkedOn must be "YYYY-MM-DD"`);
+      // Optional: the day the vendor ends the product, as its own page says.
+      // The pick is then listed last, with the date, and is gone after it.
+      if (a.closesOn !== undefined || a.closesSource !== undefined) {
+        if (!isDay(a.closesOn)) bad(`${where}.closesOn must be a real day, "YYYY-MM-DD", or left off`);
+        if (!isHttpsUrl(a.closesSource)) bad(`${where}.closesSource must be the vendor's https page that says so`);
+        if (isDay(a.closesOn) && isDay(a.checkedOn) && a.closesOn <= a.checkedOn) bad(`${where} was closed when it was checked: remove it`);
+        if (app.alternatives.slice(i + 1).some((b) => b && b.closesOn === undefined)) bad(`${where} closes, so it belongs at the end of the list`);
+      }
+      if (a.partialFit !== undefined && a.partialFit !== true) bad(`${where}.partialFit must be true or left off`);
       // Optional verified fact block (license/runtime/install/data facts).
       // null inside it is data ("verified none"/"does not apply"), not "unknown":
-      // anything unverifiable stays null and claims no source.
+      // anything unverifiable stays null and claims no source. A block that only
+      // has the license says nothing about the rest: see isLicenseOnly.
       if (a.facts !== undefined) {
         const f = a.facts;
         const fw = `${where}.facts`;
@@ -327,9 +496,21 @@ export function validateApp(app) {
         if (!f || typeof f !== 'object' || Array.isArray(f)) bad(`${fw} must be an object`);
         else {
           if (!strOrNull(f.license)) bad(`${fw}.license must be a string (SPDX id or "proprietary-free") or null`);
-          if (!FACT_RUNS.includes(f.runs)) bad(`${fw}.runs must be ${FACT_RUNS.join(' | ')}`);
-          for (const k of ['install', 'engines', 'dataFormat', 'gapVsPaid', 'setupBlocker']) {
-            if (!strOrNull(f[k])) bad(`${fw}.${k} must be a string or null`);
+          if (a.type === 'open-source' && isStr(f.license) && LIMITED_LICENSE.test(f.license)) {
+            bad(`${fw}.license limits use, so type must be free, not open-source`);
+          }
+          if (a.type === 'free' && isStr(f.license) && OPEN_LICENSE.test(f.license) && !LIMITED_LICENSE.test(f.license)) {
+            bad(`${fw}.license is open, so type must be open-source; a hosted plan is proprietary-free`);
+          }
+          if (isLicenseOnly(f)) {
+            const extra = Object.keys(f).filter((k) => !['license', 'sources', 'checkedOn'].includes(k));
+            if (!isStr(f.license)) bad(`${fw} without runs needs a license`);
+            if (extra.length) bad(`${fw} with ${extra.join(', ')} needs runs too`);
+          } else {
+            if (!FACT_RUNS.includes(f.runs)) bad(`${fw}.runs must be ${FACT_RUNS.join(' | ')}`);
+            for (const k of ['install', 'engines', 'dataFormat', 'gapVsPaid', 'setupBlocker']) {
+              if (!strOrNull(f[k])) bad(`${fw}.${k} must be a string or null`);
+            }
           }
           // The vendor's own hosting: what it costs, and the limits of the
           // free plan. `ownFreePlan` marks the free plan of a paid product.
@@ -342,10 +523,21 @@ export function validateApp(app) {
             bad(`${fw}.sources must be a non-empty array of URLs`);
           }
           if (!/^\d{4}-\d{2}-\d{2}$/.test(f.checkedOn ?? '')) bad(`${fw}.checkedOn must be "YYYY-MM-DD"`);
+          if (f.licenseCheckedOn !== undefined && !(/^\d{4}-\d{2}-\d{2}$/.test(f.licenseCheckedOn) && f.licenseCheckedOn > (f.checkedOn ?? ''))) {
+            bad(`${fw}.licenseCheckedOn must be "YYYY-MM-DD" and later than checkedOn; leave it out otherwise`);
+          }
         }
       }
       if (a.url && urls.has(a.url)) bad(`${where}.url duplicates another entry`);
       urls.add(a.url);
+    });
+  }
+
+  // One product, one name: the vendor's current one (src/lib/renamed-picks.js).
+  for (const field of ['alternatives', 'rejectedAlternatives', 'priorArt']) {
+    (Array.isArray(app[field]) ? app[field] : []).forEach((x, i) => {
+      const now = newNameFor(x?.name);
+      if (now) bad(`${field}[${i}] is called "${now}" now, not "${x.name}"`);
     });
   }
 

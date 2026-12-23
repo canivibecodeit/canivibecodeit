@@ -2,8 +2,9 @@
 /* One curated free/OSS alternative. compact = the verdict-page row;
    full = the dedicated-page card with platform icons, repo link and, when the
    entry carries a verified `facts` block, the fact rows. */
-import { existsSync } from 'node:fs';
-import { formatStars, formatMonth, formatLicense, productPageLink, runsText, SELF_HOST_LABELS } from '../lib/apps.js';
+import PickNote from './PickNote.astro';
+import { formatStars, formatMonth, formatLicense, isLicenseOnly, isOpenSource, pickText, productPageLink, runsText, SELF_HOST_LABELS, verifiedText } from '../lib/apps.js';
+import { altIconPath } from '../lib/alt-icon.js';
 
 const { alt, compact = false, i = 0, appName = null } = Astro.props;
 
@@ -15,7 +16,9 @@ const prod = compact ? null : productPageLink(alt.name, alt.url);
 // it means the install was verified clean). Short facts render as ledger rows;
 // prose facts (the catch, a real setup blocker) render as left-bar callouts.
 const f = alt.facts;
-const setupClean = f ? f.setupBlocker == null : false;
+const open = isOpenSource(alt);
+const licenseOnly = isLicenseOnly(f);
+const setupClean = f && !licenseOnly ? f.setupBlocker == null : false;
 const ledgerRows = f
   ? [
       ['license', formatLicense(f.license)],
@@ -40,8 +43,8 @@ const host = (() => {
     return null;
   }
 })();
-const iconFile = host ? `/icons/alt/${host}.png` : null;
-const hasIcon = iconFile && existsSync(`public${iconFile}`);
+const iconFile = altIconPath(alt.url);
+const hasIcon = iconFile != null;
 
 // Deterministic tint for the letter tile when we don't have a favicon yet.
 const TINTS = ['#A78BFA', '#7DD3FC', '#F87171', '#FBBF24', '#34D399', '#F472B6'];
@@ -91,7 +94,8 @@ const ICONS = {
       )}
       <span class="alt-main">
         <span class="alt-name">{alt.name}</span>
-        <span class="alt-desc">{alt.desc}</span>
+        <PickNote pick={alt} plain />
+        <span class="alt-desc">{pickText(alt)}</span>
       </span>
       <span class="alt-meta">
         {stars ? (
@@ -105,8 +109,8 @@ const ICONS = {
           <b class="alt-zero">$0</b>
         )}
       </span>
-      <span class:list={['alt-badge', alt.type === 'open-source' ? 'oss' : 'free']}>
-        {alt.type === 'open-source' ? 'open source' : 'free'}
+      <span class:list={['alt-badge', open ? 'oss' : 'free']}>
+        {open ? 'open source' : 'free'}
       </span>
       <span class="arrow">↗</span>
     </a>
@@ -120,8 +124,8 @@ const ICONS = {
       <div class="alt-body">
         <div class="alt-title">
           <a class="alt-name" href={alt.url} target="_blank" rel="noopener">{alt.name}</a>
-          <span class:list={['alt-badge', alt.type === 'open-source' ? 'oss' : 'free']}>
-            {alt.type === 'open-source' ? 'open source' : 'free'}
+          <span class:list={['alt-badge', open ? 'oss' : 'free']}>
+            {open ? 'open source' : 'free'}
           </span>
           <span class="alt-platforms">
             {groups.map((g) => (
@@ -138,7 +142,8 @@ const ICONS = {
             )}
           </span>
         </div>
-        <p class="alt-desc">{alt.desc}</p>
+        <PickNote pick={alt} />
+        <p class="alt-desc">{pickText(alt)}</p>
         {(ledgerRows.length > 0 || proseRows.length > 0) && (
           <div class="alt-facts">
             {ledgerRows.length > 0 && (
@@ -157,7 +162,7 @@ const ICONS = {
                 <span class="af-cv">{v}</span>
               </p>
             ))}
-            <p class="af-verified">facts verified {f.checkedOn}</p>
+            <p class="af-verified">{verifiedText(f)}</p>
           </div>
         )}
       </div>
@@ -171,7 +176,7 @@ const ICONS = {
             <span class="alt-active"><i class="alt-dot" />active {active}</span>
           </>
         ) : (
-          <span class="alt-stars"><b class="alt-zero">$0 forever</b></span>
+          <span class="alt-stars"><b class="alt-zero">{alt.closesOn ? '$0' : '$0 forever'}</b></span>
         )}
         <span class="alt-links">
           <a href={alt.url} target="_blank" rel="noopener">{host} ↗</a>

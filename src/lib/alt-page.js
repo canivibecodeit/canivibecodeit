@@ -1,7 +1,8 @@
 /* The /<slug>/alternatives page: names, picks and the head (title, H1,
    description), built from app data only. */
-import { hasLivePrice, isOnSale, priceLabel, priceRemark } from './apps.js';
+import { formatLicense, hasLivePrice, isOnSale, isOpenSource, pickLicense, priceLabel, priceRemark } from './apps.js';
 import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from './legacy-heads.js';
+import { listNames, monthlyText, needsPriceClause, priceClause, priceSubject, priceText } from './plan-facts.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -76,10 +77,9 @@ export function paidAlternatives(app, apps) {
   return out;
 }
 
-/* Price cell of a paid pick: the monthly price as the app page prints it,
-   or "varies" for an app without a fixed monthly price. */
+/* Price cell of a paid pick: the price as the app page prints it. */
 export function paidPrice(a) {
-  return priceLabel(a);
+  return priceText(a);
 }
 
 /* ItemList entry for a paid pick: a plain list item pointing at our page
@@ -115,8 +115,15 @@ export function legacyAltHead(name, seoName, free) {
    in OPEN_SOURCE_HEAD_SLUGS were live with the word before this rule and keep
    it for now. */
 export function headSaysOpenSource(app) {
-  return OPEN_SOURCE_HEAD_SLUGS.has(app.slug) || (app.alternatives ?? []).some((a) => a.type === 'open-source');
+  return OPEN_SOURCE_HEAD_SLUGS.has(app.slug) || (app.alternatives ?? []).some(isOpenSource);
 }
+
+// "Figma itself", or the product the price belongs to when it is another one
+// than the page is about ("Xnapper" on the page of Shots.so).
+const itself = (app, name) => {
+  const subject = priceSubject(app, name);
+  return subject === name ? `${name} itself` : subject;
+};
 
 // "1 paid tool", "8 paid tools".
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -135,7 +142,9 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
       ? ''
       : app.paidExtra
         ? ` ${name} itself is free; ${app.paidExtra} costs ${priceLabel(app)}.`
-        : ` ${name} itself ${hasLivePrice(app) ? 'costs ' : ''}${priceLabel(app)}${priceRemark(app)}.`;
+        : needsPriceClause(app)
+          ? ` ${itself(app, name)}${priceClause(app)}.`
+          : ` ${itself(app, name)} ${hasLivePrice(app) ? `costs ${monthlyText(app)}` : priceLabel(app)}${priceRemark(app)}.`;
   if (!headSaysOpenSource(app)) {
     const picks = count(free, 'free pick', 'free picks');
     return {
@@ -157,4 +166,48 @@ export function altHead(app, { name, seoName, free, paid, checked, now = new Dat
         ? `${total} ${name} alternatives: ${freePicks} and ${count(paid, 'paid tool', 'paid tools')} from the directory, each with its pricing and our verdict.${price}`
         : `${total} ${name} alternatives: ${freePicks}, with licence, stars and last activity checked.${price}`,
   };
+}
+
+/* ---------- the page's own answers ---------- */
+
+const ANSWER_PICKS = 3;
+// The first picks as the page orders them, each product named once.
+const namedPicks = (picks) => picks.filter((p, i) => picks.findIndex((x) => x.name === p.name) === i).slice(0, ANSWER_PICKS);
+
+// The app's own free edition among its picks: "self-hosted Grist".
+const pickName = (pick, name) => (pick.name.toLowerCase() === name.toLowerCase() ? `self-hosted ${pick.name}` : pick.name);
+
+/* First sentence of the page, true and complete by itself: the first free
+   picks as the page orders them, what the app costs, how many paid tools
+   follow. `picks` are the free picks shown, `paid` the number of paid ones. */
+export function altIntro(app, { name, picks, paid }) {
+  const clause = priceClause(app);
+  const more = paid > 0 ? `this page also lists ${count(paid, 'paid alternative', 'paid alternatives')}` : '';
+  const rest = [clause && `${itself(app, name)}${clause}`, more].filter(Boolean).join(', and ');
+  return `Free alternatives to ${name} include ${listNames(namedPicks(picks).map((p) => pickName(p, name)))}${rest && `; ${rest}`}.`;
+}
+
+const PLATFORM_NAMES = {
+  macos: 'macOS', windows: 'Windows', linux: 'Linux', ios: 'iOS', android: 'Android',
+  'browser-extension': 'browser extension', cli: 'command line',
+};
+
+// "Penpot (MPL-2.0; web, self-hosted)"
+function pickWithFacts(pick, name) {
+  const label = pickName(pick, name);
+  const license = pickLicense(pick);
+  const terms =
+    license === 'proprietary-free' ? 'free, closed source'
+      : license && !license.includes('(') ? formatLicense(license)
+        : isOpenSource(pick) ? 'open source' : 'free';
+  const platforms = (pick.platforms ?? []).map((p) => PLATFORM_NAMES[p] ?? p).join(', ');
+  return `${label} (${[terms, platforms].filter(Boolean).join('; ')})`;
+}
+
+/* "What is a free alternative to X?" */
+export function freeAlternativeAnswer({ name, picks, checked }) {
+  const rest = new Set(picks.map((p) => p.name)).size - ANSWER_PICKS;
+  return `Free alternatives to ${name} include ${listNames(namedPicks(picks).map((p) => pickWithFacts(p, name)))}.${
+    rest > 0 ? ` This page lists ${rest} more.` : ''
+  }${checked ? ` Last checked ${checked}.` : ''}`;
 }

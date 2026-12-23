@@ -10,9 +10,11 @@ import RecModule from '../components/RecModule.astro';
 import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
 import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
-import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, isOnSale, isRepurposed, listRemark, priceLabel, priceRemark, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
+import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, isOnSale, isRepurposed, listRemark, priceLabel, priceRemark, partIsOpen, projectText, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
+import { comparisonLinks } from '../lib/compare.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
-import { noVerdictAnswer } from '../lib/app-faq.js';
+import { noVerdictAnswer, openSourceAnswer, verdictSentence } from '../lib/app-faq.js';
+import { costAnswer, freeAnswer, isConverted, monthlyText, needsPriceClause, noFixedPriceClause, olderFreeAnswer, ownFreePlanLine, planPriceWord, priceClause, priceSentence, priceSubject, priceText, soldOnce, yearlySteps, yearlyText } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -23,9 +25,17 @@ const inStack = user ? (await stackSlugs(user.id)).includes(app.slug) : false;
 
 const votes = await voteCount(app.slug);
 const related = relatedApps(app, await voteCounts());
+const comparisons = comparisonLinks(app.slug);
 const cat = CATEGORIES[app.category];
 const v = VERDICTS[app.verdict];
 const saving = yearlySaving(app);
+// Projects with public code: the product's own first.
+const projects = [
+  ...(app.openCode
+    ? [{ name: app.name.split(' / ')[0], url: app.openCode.url, desc: app.openCode.part ? `The product's own code. ${partIsOpen(app.openCode).replace(/^./, (c) => c.toUpperCase())}.` : `The product's own code, under ${app.openCode.license}.` }]
+    : []),
+  ...app.priorArt,
+];
 // dateModified = the newest real check in the app's data (never build time).
 const lastChecked = appLastChecked(app);
 
@@ -34,7 +44,8 @@ const moats = (app.moatTags ?? [])
   .map((t) => ({ tag: t, label: MOAT_TAGS[t], emoji: MOAT_TAG_EMOJI[t] }));
 
 const alternatives = sortedAlternatives(app);
-const hasAltPage = alternatives.length >= ALTERNATIVES_PAGE_MIN;
+// Whether the page exists is counted on the whole list, own free plan included.
+const hasAltPage = app.alternatives.length >= ALTERNATIVES_PAGE_MIN;
 
 const verdictWord = { yes: 'YES', kinda: 'KINDA', no: 'NOT REALLY' }[app.verdict];
 const baseName = app.name.split(' / ')[0];
@@ -48,16 +59,17 @@ const closedToNew = isClosedToNew(app);
 // The vendor now sells something else under the name: the page stays a review
 // of the product as it was, so no plan table and no saving.
 const repurposed = isRepurposed(app);
-// Sold in other currencies only (pricing.currency): no figure, and no claim
-// that the price depends on usage.
-const noDollarPrice = app.priceMonthly == null && (app.pricing?.currency ?? 'USD') !== 'USD';
 const lastSeenPrice = repurposed && app.priceMonthly != null ? `$${formatUsd(app.priceMonthly)}` : null;
 // A free app with an optional paid extra (paidExtra): the price is the extra's.
 const priceLine = app.paidExtra && app.priceMonthly != null
   ? `is free; ${app.paidExtra} costs ${priceLabel(app)} ($${formatYearly(app)}/yr)`
   : repurposed
   ? lastSeenPrice ? `was ${lastSeenPrice}/mo when last seen on ${app.pricing.checkedOn}` : 'now sells a different product than the one reviewed here'
-  : app.priceMonthly != null ? `costs ${closedToNew ? 'existing customers ' : ''}${app.pricing?.convertedFrom ? 'about ' : ''}$${formatUsd(app.priceMonthly)}/mo ($${formatYearly(app)}/yr)` : noDollarPrice ? 'has no US dollar price' : 'has usage-based pricing';
+  : app.priceMonthly == null ? noFixedPriceClause(app)
+  : needsPriceClause(app) ? priceClause(app).trim()
+  : `costs ${closedToNew ? 'existing customers ' : ''}${monthlyText(app, { year: true })}`;
+// Whose price that is: the app, or the product of a pair or suite it belongs to.
+const pricedApp = repurposed ? app.name : priceSubject(app, app.name);
 const legacyBrandTitle = `Can I vibecode ${app.name}? ${verdictWord} · replace it with one AI prompt`;
 // NOT REALLY pages get their own pattern (lib/app-titles.js): "replace it
 // with one AI prompt" contradicts the verdict.
@@ -66,55 +78,55 @@ const brandTitle =
 const brandDescription = discontinued
   ? `${app.name} ${discontinued}. ${verdictWord} on vibecoding a replacement: what an AI agent can rebuild today, and the exact prompt.`
   : app.verdict === 'no'
-    ? noVerdictDescription(app, { priceLine, altCount: alternatives.length, shortName: baseName })
-    : `${verdictWord}: ${app.name} ${priceLine}. Here's the exact prompt to build your own and what you lose.`;
+    ? noVerdictDescription(app, { subject: pricedApp, priceLine, altCount: alternatives.length, shortName: baseName })
+    : `${verdictWord}: ${pricedApp} ${priceLine}. Here's the exact prompt to build your own and what you lose.`;
 
 // Pages with structured free-tier data lead with pricing in the <title>/meta;
 // share cards keep the brand title via socialTitle. The H1 never changes.
 const freeTier = typeof app.pricing?.freeTier === 'string' ? app.pricing.freeTier : null;
-const pricingLed = !discontinued && !repurposed && freeTier != null && app.priceMonthly != null;
+const pricingLed = !discontinued && !repurposed && freeTier != null && (app.priceMonthly != null || app.pricing?.once > 0 || (app.pricing?.unit === 'one-time' && app.pricing.tiers?.some((t) => t.once > 0)));
 
 // Researched tier block (all tiers + caps + billing facts, live-verified).
 // Its presence upgrades the pricing section to a full table; the pricing-led
 // <title> stays gated on freeTier (that rollout has its own read date).
 const tiers = !discontinued && !repurposed && Array.isArray(app.pricing?.tiers) ? app.pricing.tiers : null;
 // The vendor charges in another currency: every dollar figure is a conversion.
-const about = app.pricing?.convertedFrom ? 'about ' : '';
+const about = isConverted(app) ? 'about ' : '';
 const tierPrice = (usd, per) => {
   if (usd == null) return null;
   return `${usd ? about : ''}$${formatUsd(usd)}${per === 'user' ? '/user' : per === 'workspace' ? '/workspace' : ''}`;
 };
-// A row without a monthly or yearly price: bought once, priced in the text next
-// to it ("$1 per credit; ..."), or a quote.
-const otherPrice = (t) =>
-  t.once ? `$${formatUsd(t.once)} once` : /^(?:from )?[$€£]\d/i.test(t.limits ?? '') ? '—' : 'custom';
+// A plan without a base fee is billed by use; "$0" would read as free.
+const byUse = (t) => t.kind === 'usage' && t.monthly === 0 && !t.annualPerMonth;
+const monthlyCell = (t) => (byUse(t) ? 'billed by use' : (tierPrice(t.monthly, t.per) ?? (t.annualPerMonth == null ? planPriceWord(t) : '—')));
+const yearlyCell = (t) => (byUse(t) ? '—' : (yearlySteps(t) ?? tierPrice(t.annualPerMonth, t.per) ?? '—'));
 const title = pricingLed
   ? `${baseName} pricing ${new Date().getFullYear()}: plans, free tier, and our verdict`
   : brandTitle;
 const description = pricingLed
-  ? `${baseName} costs ${about}$${formatUsd(app.priceMonthly)}/mo. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
+  ? `${priceSubject(app, baseName)} ${needsPriceClause(app) || app.priceMonthly == null ? priceClause(app).trim() : `costs ${monthlyText(app)}`}. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
   : brandDescription;
 
 const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text}`.trim() : answer);
 
+// "Is X free?" from the plan table once it has been checked recently and its
+// fields agree (lib/plan-facts.js); pages that already carried the answer keep
+// the older wording until then. Null leaves the question out.
+const isItFree =
+  freeAnswer(app) ??
+  (pricingLed ? olderFreeAnswer(app, baseName) : null);
+const topPrice = priceSentence(app);
+const topFree = isItFree ?? ownFreePlanLine(app);
+
 const faq = [
-  ...(pricingLed
-    ? [
-        {
-          q: `Is ${baseName} free?`,
-          a: `${freeTier} Paid is ${app.pricing?.plan || 'the paid plan'} at ${about}$${formatUsd(app.priceMonthly)}/mo${
-            app.pricing?.checkedOn ? ` (checked ${app.pricing.checkedOn})` : ''
-          }.`,
-        },
-      ]
-    : []),
+  { q: `Is ${baseName} free?`, a: isItFree },
   {
     q: `Can I vibecode ${app.name}?`,
     a:
       app.verdict === 'yes'
-        ? `Yes. A competent AI coding agent (Claude Code, Codex, Cursor) can build a usable personal ${app.name} replacement in one session with the prompt on this page. It runs on your own machine or server with no subscription.`
+        ? `${verdictSentence(app)} It runs on your own machine or server with no subscription.`
         : app.verdict === 'kinda'
-          ? `Kinda. The core of ${app.name} is buildable in a weekend with the prompt on this page, but there are real gaps: ${app.whatYouLose.slice(0, 2).join(', ')}. Read the honest list above before committing.`
+          ? `${verdictSentence(app)} The biggest gaps: ${app.whatYouLose.slice(0, 2).join('; ')}. Read the honest list above before committing.`
           : noVerdictAnswer(app),
   },
   {
@@ -126,14 +138,13 @@ const faq = [
           }`
         : repurposed
           ? lastSeenPrice ? `The ${baseName} reviewed here was last seen at ${lastSeenPrice}/month (${app.pricing.plan || 'paid plan'}, checked ${app.pricing.checkedOn}).` : ''
-        : app.priceMonthly != null
-          ? `${app.paidExtra ? `${app.name} is free. ${app.paidExtra}` : app.name} costs about $${formatUsd(app.priceMonthly)}/month (${app.paidExtra ? 'optional' : app.pricing?.plan || 'paid plan'}${
-              app.pricing?.checkedOn ? `, checked ${app.pricing.checkedOn}` : ''
-            }), which is $${formatYearly(app)} per year. ${
-              app.verdict === 'yes' && saving != null ? `That's what you save by replacing it with one prompt.` : ''
-            }`
-          : // The pricing notes field is an editor's aside and is never shown.
-            noDollarPrice ? `${app.name} has no US dollar price today.` : `${app.name}'s pricing is usage-based or varies by plan.`
+        : // Plan, per user, yearly billing, lowest and top plan: from the plan
+          // table (lib/plan-facts.js). The notes field is never shown.
+          `${costAnswer(app)}${
+            app.verdict === 'yes' && saving != null && !soldOnce(app)
+              ? ` Replacing it with one prompt saves ${about}$${yearlyText(app)} a year.`
+              : ''
+          }`
     ),
   },
   {
@@ -148,14 +159,7 @@ const faq = [
   },
   {
     q: `Is there an open-source alternative to ${app.name}?`,
-    a:
-      alternatives.length > 0
-        ? `Yes: ${alternatives.slice(0, 3).map((p) => `${p.name} (${p.desc})`).join(' ')} ${
-            hasAltPage ? `All ${alternatives.length} curated free alternatives are at canivibecodeit.com/${app.slug}/alternatives.` : ''
-          } The prompt is for when you want it exactly your way.`
-        : app.priorArt.length > 0
-          ? `Yes: ${app.priorArt.map((p) => `${p.name} (${p.desc})`).join(', ')}. Using prior art is also vibecoding; the prompt is for when you want it exactly your way.`
-          : `No mature open-source alternative worth pointing at, which is exactly why the one-shot prompt on this page exists.`,
+    a: openSourceAnswer(app, { picks: alternatives, hasAltPage }),
   },
   // An answer with nothing real to say is left out of the page and the
   // FAQPage data alike.
@@ -224,17 +228,44 @@ const tweet = encodeURIComponent(
     {statusNote && <AppNotice note={statusNote}>{statusNote.text}</AppNotice>}
 
     <div class="stats">
-      <span>{app.paidExtra ?? 'price'} <b>{about}{priceLabel(app)}</b>{priceRemark(app)}</span>
-      {saving != null && <span>you'd save <span class="save">${formatYearly(app, { grouped: true })}/yr</span></span>}
+      <span>{app.paidExtra ?? 'price'} <b>{priceText(app)}</b>{priceRemark(app)}</span>
+      {saving != null && <span>you'd save <span class="save">{about}${yearlyText(app)}/yr</span></span>}
       {app.diyTimeEstimate && <span>build time <b>{app.diyTimeEstimate}</b></span>}
       <span>category <a class="cat-pill" href={`/category/${app.category}`}>{cat.emoji} {cat.label.toLowerCase()}</a></span>
       <span>replaced by <b data-votes={app.slug}>{votes}</b> people</span>
     </div>
 
+    {/* The price and "is it free" in full sentences, before the prompt; the
+        same sentences open the answers in the questions section. */}
+    {(topPrice || topFree) && (
+      <div class="p-rows">
+        {topPrice && (
+          <p class="p-row">
+            <span class="p-k">price</span>
+            <span class="p-v">{topPrice}</span>
+          </p>
+        )}
+        {topFree && (
+          <p class="p-row">
+            <span class="p-k">free plan</span>
+            <span class="p-v">{topFree}</span>
+          </p>
+        )}
+      </div>
+    )}
+
     {
       VIBE_CODING_TOOL_SLUGS.has(app.slug) && (
         <p class="bvct-backlink">
           ⌨️ featured in <a href="/best-vibe-coding-tools">the best vibe coding tools</a>
+        </p>
+      )
+    }
+
+    {
+      comparisons.length > 0 && (
+        <p class="bvct-backlink">
+          ⚖️ compare: {comparisons.map((c, i) => <>{i > 0 && ' · '}<a href={c.href}>{c.label}</a></>)}
         </p>
       )
     }
@@ -343,18 +374,18 @@ const tweet = encodeURIComponent(
       <section>
         <span class="microlabel">prior art · use these instead of building, if you'd rather</span>
         {
-          app.priorArt.length > 0 ? (
-            app.priorArt.map((p) => (
+          projects.length > 0 ? (
+            projects.map((p) => (
               <a class="prior-card" href={p.url}>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="var(--muted)" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
                 <span class="pname">{p.name}</span>
-                <span class="pdesc">{p.desc}</span>
+                <span class="pdesc">{projectText(p)}</span>
                 <span class="arrow">↗</span>
               </a>
             ))
           ) : (
             <p class="lose-item" style="color: var(--muted);">
-              Nothing worth pointing at. That's why the prompt exists.
+              None among the tools we have checked for this page.
             </p>
           )
         }
@@ -446,8 +477,8 @@ const tweet = encodeURIComponent(
                     {tiers.map((t) => (
                       <tr>
                         <td class="t-name">{t.name.toLowerCase()}</td>
-                        <td>{tierPrice(t.monthly, t.per) ?? (t.annualPerMonth == null ? otherPrice(t) : '—')}</td>
-                        <td>{tierPrice(t.annualPerMonth, t.per) ?? '—'}</td>
+                        <td>{monthlyCell(t)}</td>
+                        <td>{yearlyCell(t)}</td>
                         <td class="t-limits">{t.limits ?? '—'}</td>
                       </tr>
                     ))}
@@ -494,7 +525,9 @@ const tweet = encodeURIComponent(
                 <p class="p-row">
                   <span class="p-k">{app.pricing?.plan ? app.pricing.plan.toLowerCase() : 'paid'}</span>
                   <span class="p-v">
-                    ${formatUsd(app.priceMonthly)}/mo{app.pricing?.basis ? ` · ${app.pricing.basis}` : ''} · ${formatYearly(app, { grouped: true })}/yr
+                    {app.priceMonthly != null
+                      ? `${about}$${formatUsd(app.priceMonthly)}/mo${app.pricing?.basis ? ` · ${app.pricing.basis}` : ''} · $${yearlyText(app)}/yr`
+                      : priceText(app)}
                   </span>
                 </p>
                 <p class="p-row">

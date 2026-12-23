@@ -3,11 +3,12 @@
    listing every paid app on the death list it replaces. Exists only when a
    product replaces 2+ apps (a one-app product is already fully told on that
    app's own alternatives page). */
-import { existsSync } from 'node:fs';
 import Base from '../../layouts/Base.astro';
 import DigestCard from '../../components/DigestCard.astro';
 import VerdictBadge from '../../components/VerdictBadge.astro';
 import RecModule from '../../components/RecModule.astro';
+import PickNote from '../../components/PickNote.astro';
+import { altIconPath } from '../../lib/alt-icon.js';
 import {
   priceLabel,
   listRemark,
@@ -17,15 +18,16 @@ import {
   formatStars,
   formatMonth,
   formatLicense,
+  isLicenseOnly,
+  verifiedText,
   runsText,
   SELF_HOST_LABELS,
-  ALT_PRODUCT_PAGE_MIN,
   CATEGORIES,
 } from '../../lib/apps.js';
 
 const { slug } = Astro.params;
 const p = getProduct(slug);
-if (!p || p.pairings.length < ALT_PRODUCT_PAGE_MIN) return new Response(null, { status: 404 });
+if (!p || !productsWithPage().includes(p)) return new Response(null, { status: 404 });
 
 const n = p.pairings.length;
 const host = (() => {
@@ -35,8 +37,8 @@ const host = (() => {
     return null;
   }
 })();
-const iconFile = host ? `/icons/alt/${host}.png` : null;
-const hasIcon = iconFile && existsSync(`public${iconFile}`);
+const iconFile = altIconPath(p.url);
+const hasIcon = iconFile != null;
 const TINTS = ['#A78BFA', '#7DD3FC', '#F87171', '#FBBF24', '#34D399', '#F472B6'];
 const tint = TINTS[[...p.name].reduce((s, c) => s + c.charCodeAt(0), 0) % TINTS.length];
 
@@ -48,7 +50,8 @@ const spendYearly = p.spendMonthly * 12;
 // Verified product-level facts (the pairing-specific gap renders per app
 // below). Short facts are ledger rows; a real setup blocker is a callout.
 const f = p.facts;
-const setupClean = f ? f.setupBlocker == null : false;
+const licenseOnly = isLicenseOnly(f);
+const setupClean = f && !licenseOnly ? f.setupBlocker == null : false;
 const ledgerRows = f
   ? [
       ['license', formatLicense(f.license)],
@@ -136,6 +139,8 @@ const jsonld = [
       )}
     </div>
 
+    <PickNote pick={p} />
+
     <p class="prod-links">
       <a href={p.url} target="_blank" rel="noopener">{host} ↗</a>
       {p.repo && <a href={p.repo} target="_blank" rel="noopener">repo ↗</a>}
@@ -144,7 +149,7 @@ const jsonld = [
     {
       ledgerRows.length > 0 && (
         <section class="seg">
-          <span class="microlabel">the facts, verified</span>
+          <span class="microlabel">{licenseOnly ? 'the license, verified' : 'the facts, verified'}</span>
           <div class="alt-facts">
             <div class="af-grid">
               {ledgerRows.map(([k, v, cls]) => (
@@ -160,7 +165,7 @@ const jsonld = [
                 <span class="af-cv">{setupBlocker}</span>
               </p>
             )}
-            <p class="af-verified">facts verified {f.checkedOn}</p>
+            <p class="af-verified">{verifiedText(f)}</p>
           </div>
         </section>
       )
@@ -177,7 +182,7 @@ const jsonld = [
                 <a href={`/${app.slug}`}>{app.name.split(' / ')[0]}</a>
                 <VerdictBadge verdict={app.verdict} />
                 <b class="kill-price">
-                  {`${priceLabel(app, { grouped: true, none: 'usage-based' })}${listRemark(app) && ` ${listRemark(app)}`}`}
+                  {`${priceLabel(app, { grouped: true, none: 'price varies' })}${listRemark(app) && ` ${listRemark(app)}`}`}
                 </b>
               </span>
               <p class="kill-desc">{desc}</p>
@@ -218,14 +223,7 @@ const jsonld = [
           <span class="microlabel">more one-tool escape hatches{cat ? ` in ${cat.label.toLowerCase()}` : ''}</span>
           <div class="related-grid">
             {siblings.map((s) => {
-              const sHost = (() => {
-                try {
-                  return new URL(s.url).hostname.replace(/^www\./, '');
-                } catch {
-                  return null;
-                }
-              })();
-              const sIcon = sHost && existsSync(`public/icons/alt/${sHost}.png`) ? `/icons/alt/${sHost}.png` : null;
+              const sIcon = altIconPath(s.url);
               return (
                 <a class="mini-card" href={`/alternative/${s.slug}`}>
                   {sIcon ? (
