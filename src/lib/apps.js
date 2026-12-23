@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { keptSlug } from './renamed-picks.js';
 
 // Resolved from the working directory (the project root in dev and under
 // systemd), because import.meta.url points inside dist/ after the build.
@@ -8,14 +9,8 @@ const DATA_DIR = process.env.APPS_DIR || path.resolve('data/apps');
 export const CATEGORIES = {
   'meeting-notes': { label: 'Meeting notes', emoji: '🎙️' },
   'voice-dictation': { label: 'Dictation', emoji: '🗣️' },
-  'link-in-bio': { label: 'Link in bio', emoji: '🔗' },
   'testimonials': { label: 'Testimonials', emoji: '💬' },
-  'waitlists': { label: 'Waitlists', emoji: '📋' },
-  'screenshots': { label: 'Screenshots', emoji: '🖼️' },
   'og-images': { label: 'OG images', emoji: '🏞️' },
-  'uptime': { label: 'Uptime', emoji: '⏱️' },
-  'qr-codes': { label: 'QR codes', emoji: '🐯' },
-  'cron': { label: 'Cron monitoring', emoji: '⏰' },
   'website-builder': { label: 'Website builders', emoji: '🧱' },
   'analytics': { label: 'Analytics', emoji: '📊' },
   'scheduling': { label: 'Scheduling', emoji: '📅' },
@@ -53,8 +48,6 @@ export const CATEGORIES = {
   'ai-audio': { label: 'AI audio', emoji: '🎧' },
   'ai-search': { label: 'AI search', emoji: '🔍' },
   'databases': { label: 'Databases', emoji: '🗄️' },
-  'docs-databases': { label: 'Docs & databases', emoji: '📚' },
-  'publishing': { label: 'Publishing', emoji: '📰' },
   'commerce': { label: 'Commerce', emoji: '🛒' },
   'audio': { label: 'Music & audio', emoji: '🎵' },
   'career': { label: 'Career', emoji: '💼' },
@@ -143,8 +136,6 @@ const CATEGORY_PHRASES = {
   'travel': 'travel apps',
   'video-conferencing': 'video conferencing software',
   'wellness': 'wellness apps',
-  'qr-codes': 'QR code generators',
-  'screenshots': 'screenshot tools',
   'social-media': 'social media apps',
   'automation': 'automation software',
   'design': 'design software',
@@ -214,11 +205,50 @@ export const VERDICTS = {
   no: { label: 'NOT REALLY', sub: "don't bother", color: 'no' },
 };
 
+// One repository, one set of numbers. The same free product stands in many app
+// files and each entry is re-read on its own day, so the stored stars and commit
+// months drift apart. Every entry shows the pair of the entry checked last,
+// both numbers from that one entry, never the higher one for its own sake. A
+// date can be renewed without a new reading, so entries of the same day are
+// told apart by the later commit month (it can only come from a later
+// reading), then by file name. The files keep what they say.
+const repoKey = (url) => url.toLowerCase().replace(/\/+$/, '').replace(/\.git$/, '');
+
+export function shareRepoNumbers(apps) {
+  const newest = new Map();
+  const entries = apps.flatMap((app) => (app.alternatives ?? []).filter((a) => a.repo).map((alt) => ({ slug: app.slug, alt })));
+  const later = (a, b) =>
+    (a.alt.checkedOn ?? '').localeCompare(b.alt.checkedOn ?? '') ||
+    (a.alt.lastCommit ?? '').localeCompare(b.alt.lastCommit ?? '') ||
+    b.slug.localeCompare(a.slug);
+  for (const e of entries) {
+    const key = repoKey(e.alt.repo);
+    if (!newest.has(key) || later(e, newest.get(key)) > 0) newest.set(key, e);
+  }
+  const numbers = new Map([...newest].map(([key, { alt }]) => [key, { stars: alt.stars ?? null, lastCommit: alt.lastCommit ?? null }]));
+  for (const { alt } of entries) Object.assign(alt, numbers.get(repoKey(alt.repo)));
+  return apps;
+}
+
+/* A free pick whose vendor has set a closing day (closesOn) is listed, last
+   and with the date, until the end of that day (UTC), then never again. */
+const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+export const isOpenPick = (alt, now) => typeof alt.closesOn !== 'string' || today(now) <= alt.closesOn;
+
+export function dropClosedPicks(apps, now) {
+  for (const app of apps) if (app.alternatives) app.alternatives = app.alternatives.filter((a) => isOpenPick(a, now));
+  return apps;
+}
+
 let cache;
+// The first closing day among the listed picks: once it is over, a running
+// server reads the entries again without the pick.
+let nextClosing = null;
 
 export function allApps() {
+  if (cache && nextClosing && today() > nextClosing) cache = productCache = productLinkCache = productLicenses = undefined;
   if (!cache) {
-    cache = readdirSync(DATA_DIR)
+    cache = dropClosedPicks(shareRepoNumbers(readdirSync(DATA_DIR)
       .filter((f) => f.endsWith('.json'))
       .map((f) => {
         const app = JSON.parse(readFileSync(path.join(DATA_DIR, f), 'utf8'));
@@ -226,7 +256,8 @@ export function allApps() {
           throw new Error(`slug "${app.slug}" does not match filename ${f}`);
         }
         return app;
-      });
+      })));
+    nextClosing = cache.flatMap((a) => a.alternatives ?? []).map((a) => a.closesOn).filter(Boolean).sort()[0] ?? null;
   }
   return cache;
 }
@@ -353,8 +384,9 @@ export const monthlySpend = (app) => (hasLivePrice(app) ? app.priceMonthly : 0);
 const yearlyPrice = (app) => (app.priceMonthly != null ? Math.round(app.priceMonthly * 1200) / 100 : null);
 
 // What a reader saves a year by not buying the app. Null when a new customer
-// cannot buy it: every "you'd save" on the site depends on this.
-export const yearlySaving = (app) => (isOnSale(app) ? yearlyPrice(app) : null);
+// cannot buy it, or when the app itself is free and only an extra costs money
+// (paidExtra): every "you'd save" on the site depends on this.
+export const yearlySaving = (app) => (isOnSale(app) && !app.paidExtra ? yearlyPrice(app) : null);
 
 // The yearly figure as text: whole dollars, or cents when the monthly price
 // has cents ("588", "179.40"). `grouped` adds thousands separators.
@@ -370,11 +402,16 @@ export function formatYearly(app, { grouped = false } = {}) {
 export const ownFreePlanPick = (app) => (app.alternatives ?? []).find((a) => a.ownFreePlan) ?? null;
 
 // Curated free/OSS alternatives, best first: stars decide where they exist,
-// seeded order breaks ties and places the star-less free tools. The app's own
-// free plan is left out, here and in every count of free picks.
+// seeded order breaks ties and places the star-less free tools. A pick that does
+// only a part of what the page reviews (partialFit) comes after the full fits,
+// however many stars it has; one that is about to close (closesOn) comes last.
+// The app's own free plan is left out, here and in every count of free picks.
 export function sortedAlternatives(app) {
   return (app.alternatives ?? []).filter((a) => !a.ownFreePlan).sort(
-    (a, b) => (b.stars ?? -1) - (a.stars ?? -1)
+    (a, b) =>
+      (typeof a.closesOn === 'string') - (typeof b.closesOn === 'string') ||
+      (a.partialFit === true) - (b.partialFit === true) ||
+      (b.stars ?? -1) - (a.stars ?? -1)
   );
 }
 
@@ -390,11 +427,10 @@ export const ALTERNATIVES_PAGE_MIN = 3;
 export const COMMON_NOUN_SLUGS = new Set(['granola', 'timing', 'tower', 'factory']);
 
 // Dataset apps featured on /best-vibe-coding-tools; their pages link back to
-// the roundup (two-way). Keep in sync with that page's groups.
+// the page (two-way). Same slugs as src/data/vibe-tools.json (tested).
 export const VIBE_CODING_TOOL_SLUGS = new Set([
   'cursor', 'windsurf', 'lovable', 'bolt-new', 'v0', 'replit',
-  'github-copilot', 'sourcegraph-cody', 'blackbox-ai',
-  'devin', 'factory',
+  'github-copilot', 'devin', 'factory', 'softr',
 ]);
 
 export function appsWithAlternativesPage() {
@@ -422,7 +458,11 @@ const PRODUCT_SLUG_BY_HOST = new Map([['www.onyx.app', 'onyx-app'], ['onyx.app',
 // own alternatives page already tells the whole story.
 export const ALT_PRODUCT_PAGE_MIN = 2;
 
+// Same product, one name, but no page of its own yet.
+const NO_PAGE_YET = new Set(['rss-com-free']);
+
 export function productSlug(name, url) {
+  if (keptSlug(name)) return keptSlug(name);
   try {
     const host = new URL(url).hostname;
     if (PRODUCT_SLUG_BY_HOST.has(host)) return PRODUCT_SLUG_BY_HOST.get(host);
@@ -430,9 +470,19 @@ export function productSlug(name, url) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
+/* A facts block that holds nothing but the licence: the rest was not looked
+   at, so nothing may be read into the missing fields. */
+export const isLicenseOnly = (facts) => facts != null && facts.runs === undefined;
+
+/* When the block was checked. A licence can be read again on its own day
+   (licenseCheckedOn); the other facts keep the day they were checked. */
+export const verifiedText = (f) =>
+  `${isLicenseOnly(f) ? 'license' : 'facts'} verified ${f.checkedOn}${f.licenseCheckedOn ? ` · license verified ${f.licenseCheckedOn}` : ''}`;
+
 let productCache;
 
 export function alternativeProducts() {
+  allApps(); // empties the caches below when a pick has closed
   if (productCache) return productCache;
   const groups = new Map();
   for (const app of allApps()) {
@@ -450,6 +500,9 @@ export function alternativeProducts() {
   productCache = [...groups.entries()]
     .map(([slug, entries]) => {
       const alts = entries.map((e) => e.alt);
+      const repo = mode(alts.map((a) => a.repo));
+      // the numbers belong to the repository the page links to
+      const numbers = alts.find((a) => a.repo === repo && repo) ?? null;
       // one pairing per app (URL variants can put the same app in twice)
       const seen = new Set();
       const pairings = entries
@@ -464,20 +517,22 @@ export function alternativeProducts() {
       const facts = alts
         .filter((a) => a.facts)
         .map((a) => a.facts)
-        .sort((a, b) => (b.checkedOn ?? '').localeCompare(a.checkedOn ?? ''))[0] ?? null;
+        .sort((a, b) => isLicenseOnly(a) - isLicenseOnly(b) || (b.checkedOn ?? '').localeCompare(a.checkedOn ?? ''))[0] ?? null;
       return {
         slug,
         name: mode(alts.map((a) => a.name)),
         url: mode(alts.map((a) => a.url)),
         type: alts.some(isOpenSource) ? 'open-source' : 'free',
-        repo: mode(alts.map((a) => a.repo)),
-        stars: alts.some((a) => a.stars != null) ? Math.max(...alts.map((a) => a.stars ?? 0)) : null,
-        lastCommit: alts.map((a) => a.lastCommit).filter(Boolean).sort().at(-1) ?? null,
+        repo,
+        stars: numbers?.stars ?? null,
+        lastCommit: numbers?.lastCommit ?? null,
         platforms: [...new Set(alts.flatMap((a) => a.platforms ?? []))],
         selfHost: mode(alts.map((a) => a.selfHost)),
-        checkedOn: alts.flatMap((a) => [a.checkedOn, a.facts?.checkedOn]).filter(Boolean).sort().at(-1),
+        checkedOn: alts.flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn]).filter(Boolean).sort().at(-1),
         category: mode(pairings.map((p) => p.app.category)),
         facts,
+        closesOn: alts.map((a) => a.closesOn).filter(Boolean).sort()[0] ?? null,
+        closesSource: alts.find((a) => a.closesSource)?.closesSource ?? null,
         pairings,
         spendMonthly,
       };
@@ -487,7 +542,7 @@ export function alternativeProducts() {
 }
 
 export function productsWithPage() {
-  return alternativeProducts().filter((p) => p.pairings.length >= ALT_PRODUCT_PAGE_MIN);
+  return alternativeProducts().filter((p) => p.pairings.length >= ALT_PRODUCT_PAGE_MIN && !NO_PAGE_YET.has(p.slug));
 }
 
 export function getProduct(slug) {
@@ -497,6 +552,7 @@ export function getProduct(slug) {
 // For the alt cards: link an entry to its product page when one exists.
 let productLinkCache;
 export function productPageLink(name, url) {
+  allApps();
   if (!productLinkCache) {
     productLinkCache = new Map(productsWithPage().map((p) => [p.slug, p.pairings.length]));
   }
@@ -527,6 +583,14 @@ export const FACT_RUNS_LABELS = {
   both: 'your machine or their cloud',
   'self-hosted': 'your server',
 };
+// The same, with what the vendor's own hosting costs (facts.hosted): "their
+// cloud" alone means the hosted plan is free.
+const HOSTED_NOTES = { paid: ' (paid)', trial: ' (trial only)' };
+export function runsText({ runs, hosted }) {
+  if (runs === undefined) return null;
+  if (runs === 'both' && hosted === 'none') return 'your machine or your server';
+  return FACT_RUNS_LABELS[runs] + (HOSTED_NOTES[hosted] ?? '');
+}
 
 // SPDX ids stay as-is; the LicenseRef- and -only/-or-later plumbing is noise
 // to a reader deciding whether the thing is actually open.
@@ -535,15 +599,15 @@ export function formatLicense(license) {
   if (license === 'proprietary-free') return 'proprietary, free';
   return license
     .replace(/^LicenseRef-/, '')
-    .replace(/-only$/, '')
-    .replace(/-or-later$/, '+')
+    .replace(/-only\b/g, '')
+    .replace(/-or-later\b/g, '+')
     .replace(/(?<=[a-zA-Z])-(?=[A-Za-z][a-z])/g, ' ');
 }
 
-/* Open source or not: the licence on record decides, not the entry's `type`.
-   A free plan of an MIT product counts, a public repository under a licence
-   that limits use (Commons Clause, BUSL, "sustainable use") does not. */
-const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL-[23]|LGPL|MPL-|BSD-|EPL-|EUPL-|ISC|Unlicense|CC0)|\bpublic domain\b/;
+/* What a licence on record allows. A public repository under a licence that
+   limits use (Commons Clause, BUSL, "sustainable use") is not open. Whether a
+   pick counts as open source is isOpenSource() below. */
+const OPEN_LICENSE = /\b(?:MIT|Apache-2\.0|[AL]?GPL(?:v[23])?\b|MPL-|BSD-|EPL-|EUPL-|OSL-|ISC|Unlicense|WTFPL|CC0)|\bpublic domain\b/;
 const LIMITED_LICENSE = /LicenseRef|Commons Clause|^(?:FSL|BUSL|SSPL|Elastic|PolyForm)|\b(?:Community|Open WebUI) License\b/i;
 export function licenseKind(license) {
   if (license == null) return null;
@@ -572,10 +636,14 @@ export function pickLicense(pick) {
   return new Set(known.map(licenseKind)).size === 1 ? known[0] : null;
 }
 
-// Without any licence on record the hand-set type is all there is.
+/* Both have to say so: the pick is typed "open-source", and the licence on
+   record is an open one. A pick typed "free" never counts, whatever its licence
+   line says (an audiobook in the public domain is no open-source software).
+   Without any licence on record the hand-set type is all there is. */
 export function isOpenSource(pick) {
+  if (pick.type !== 'open-source') return false;
   const kind = licenseKind(pickLicense(pick));
-  return kind ? kind === 'open' : pick.type === 'open-source';
+  return kind == null || kind === 'open';
 }
 
 // Sitemap stage 2 (2026-08-15): the launch staging (top 30 by editorial
@@ -588,6 +656,10 @@ export function formatStars(n) {
   if (n == null) return null;
   return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n);
 }
+
+// "2027-06-30" → "June 30, 2027", the way the notes on closing apps write it.
+export const formatDay = (day) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 // "2026-07" → "jul 2026", for the activity signal on alternative cards.
 export function formatMonth(ym) {

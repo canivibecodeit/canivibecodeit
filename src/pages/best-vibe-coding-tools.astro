@@ -1,131 +1,65 @@
 ---
-/* Editorial roundup: the vibe coding tools themselves, grouped by shape, with
-   each entry linking back into the dataset (its verdict page + its free
-   alternatives). Built from existing verdict data on purpose; this page gets
-   richer when the attempts ledger ships, not before. */
+/* The vibe coding tools side by side, from src/data/vibe-tools.json and the app
+   entries (lib/vibe-tools.js). No ranking: tools are in alphabetical order, and
+   the page says that nothing was tested. */
 import Base from '../layouts/Base.astro';
 import DigestCard from '../components/DigestCard.astro';
 import VerdictBadge from '../components/VerdictBadge.astro';
-import { getApp, priceLabel, ALTERNATIVES_PAGE_MIN } from '../lib/apps.js';
-import { freePlan, listNames } from '../lib/plan-facts.js';
+import { checkedRange } from '../lib/category-hub.js';
+import { webPageLd } from '../lib/freshness.js';
+import {
+  PAGE_H1,
+  chatgptText,
+  codeText,
+  conditions,
+  creditsText,
+  firstPaid,
+  freeText,
+  includesText,
+  lastChecked,
+  leftOut,
+  modelsText,
+  openSourcePicks,
+  pageDescription,
+  pageTitle,
+  paidPlans,
+  planPrice,
+  questions,
+  runsText,
+  toolApps,
+  toolGroups,
+  toolId,
+  unusedText,
+} from '../lib/vibe-tools.js';
 
-// The notes say nothing about prices or free plans: both are printed from the
-// app data, so they cannot go out of date here.
-const GROUPS = [
-  {
-    label: 'agent IDEs',
-    blurb: 'a whole editor built around the agent',
-    tools: [
-      { slug: 'cursor', note: 'The default answer in 2026. A VS Code fork with agents that plan, edit, and run; most one-shot receipts you see on X trace back to it.' },
-      { slug: 'windsurf', note: "Cursor's closest rival: cleaner agent flow, smaller ecosystem." },
-    ],
-  },
-  {
-    label: 'prompt-to-app builders',
-    blurb: 'describe the app, get a URL',
-    tools: [
-      { slug: 'lovable', note: 'Prompt to deployed web app with hosting and auth included. The fastest zero-to-URL if you don\'t call yourself a developer.' },
-      { slug: 'bolt-new', note: 'Prompt to running web project in a browser sandbox. Good for throwaway builds and demos you want in minutes.' },
-      { slug: 'v0', note: "Vercel's prompt-to-React tool. Best at UI components you paste into a codebase you already have." },
-      { slug: 'replit', note: 'Browser IDE with an agent, instant hosting, and a real mobile app. The whole loop in one tab.' },
-    ],
-  },
-  {
-    label: 'copilots in your editor',
-    blurb: 'the AI stays in the passenger seat',
-    tools: [
-      { slug: 'github-copilot', note: 'The incumbent. Lives everywhere GitHub does, agent mode catching up fast.' },
-      { slug: 'sourcegraph-cody', note: 'Codebase-aware chat and completions; the answer that gets picked when the repo is enormous.' },
-      { slug: 'blackbox-ai', note: 'Code chat and agents in the browser.' },
-    ],
-  },
-  {
-    label: 'autonomous agents',
-    blurb: 'give it the ticket, review the PR',
-    tools: [
-      { slug: 'devin', note: 'Plans, codes, tests, and opens the pull request on its own. Works best on well-scoped chores, not vision.' },
-      { slug: 'factory', note: 'Droids for migrations, tests, and grunt work at team scale.' },
-    ],
-  },
-];
-
-// Terminal agents have no verdict pages (they're the tools this site's copy
-// buttons assume you're holding), so they carry external links only.
-const TERMINAL = {
-  label: 'terminal agents',
-  blurb: 'the ones this site\'s "open in" buttons assume',
-  tools: [
-    { name: 'Claude Code', url: 'https://claude.com/claude-code', note: 'Terminal agent that reads your repo, edits files, runs tests, and ships. What most prompts on this site are written for.' },
-    { name: 'Codex', url: 'https://openai.com/codex/', note: "OpenAI's take on the same idea: point it at a repo and talk. CLI is open source." },
-    { name: 'aider', url: 'https://aider.chat', note: 'The open source original of the genre; git-native, works with whatever model you bring.' },
-  ],
-};
-
-const groups = GROUPS.map((g) => ({
-  ...g,
-  tools: g.tools.map((t) => {
-    const app = getApp(t.slug);
-    return {
-      ...t,
-      app,
-      freePlan: freePlan(app),
-      hasAltPage: (app.alternatives ?? []).length >= ALTERNATIVES_PAGE_MIN,
-    };
-  }),
-}));
-
-const n = groups.reduce((s, g) => s + g.tools.length, 0) + TERMINAL.tools.length;
-const year = new Date().getFullYear();
-
-const title = `${n} best vibe coding tools in ${year}: the honest list`;
-const description = `The ${n} vibe coding tools actually worth knowing in ${year}: agent IDEs, prompt-to-app builders, terminal agents, what they cost, and free alternatives to each.`;
-
-const withFree = (status) => groups.flatMap((g) => g.tools).filter((t) => t.freePlan === status).map((t) => t.app.name.split(' / ')[0]);
-const hasFree = withFree('yes');
-const noFree = withFree('no');
-
-const faq = [
-  {
-    q: 'What is vibe coding?',
-    a: 'Describing what you want in plain language and letting an AI agent write, run, and fix the code. The term stuck in early 2025; the tools on this page are where it actually works in practice.',
-  },
-  {
-    q: 'Which vibe coding tools are free?',
-    a: [
-      hasFree.length > 0 && `${listNames(hasFree)} ${hasFree.length === 1 ? 'has a free plan' : 'have free plans'}.`,
-      noFree.length > 0 && `${listNames(noFree)} ${noFree.length === 1 ? 'does' : 'do'} not.`,
-      'In the terminal, aider and the Codex CLI are open source.',
-    ].filter(Boolean).join(' '),
-  },
-  {
-    q: 'Can AI rebuild these tools too?',
-    a: `Fair question on this site. We hold verdicts on every tool above that sells a subscription: Cursor and Replit rate KINDA, most of the rest survive on more than their code. Each card links to the full verdict.`,
-  },
-];
+const groups = toolGroups();
+const tools = groups.flatMap((g) => g.tools);
+const fits = conditions(tools);
+const open = openSourcePicks(tools);
+const faq = questions(tools);
+const title = pageTitle(tools.length);
+const description = pageDescription(tools);
+const checked = checkedRange(tools.map((t) => t.checkedOn));
+const url = 'https://canivibecodeit.com/best-vibe-coding-tools';
+const host = (u) => new URL(u).hostname.replace(/^www\./, '');
+const icon = (t) => t.icon ?? t.slugs[0];
 
 const jsonld = [
   {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
-    name: title,
-    numberOfItems: n,
-    itemListElement: [
-      ...groups.flatMap((g) => g.tools.map((t) => t.app.name)),
-      ...TERMINAL.tools.map((t) => t.name),
-    ].map((name, i) => ({ '@type': 'ListItem', position: i + 1, name })),
+    name: PAGE_H1,
+    itemListOrder: 'https://schema.org/ItemListUnordered',
+    numberOfItems: tools.length,
+    itemListElement: tools.map((t, i) => ({ '@type': 'ListItem', position: i + 1, name: t.name, url: `${url}#${toolId(t)}` })),
   },
   {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    mainEntity: faq.map((f) => ({
-      '@type': 'Question',
-      name: f.q,
-      acceptedAnswer: { '@type': 'Answer', text: f.a },
-    })),
+    mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
   },
+  ...webPageLd(url, lastChecked()),
 ];
-
-let rank = 0;
 ---
 
 <Base {title} {description} {jsonld}>
@@ -134,69 +68,189 @@ let rank = 0;
       <a href="/">the death list</a> / <span class="here">best vibe coding tools</span>
     </nav>
 
-    <div class="list-head" style="padding-top: 20px;">
-      <h1 class="bvct-h1">The best vibe coding tools</h1>
-      <span class="note">{n} tools · {year} · no votes, no pay-to-list</span>
+    <div class="list-head vt-head" style="padding-top: 20px;">
+      <h1>{PAGE_H1}</h1>
+      <span class="note">{`${tools.length} tools · checked ${checked}`}</span>
     </div>
 
-    <p class="bvct-intro">
-      We keep verdicts on what AI can replace for a living, so here's the honest
-      list of the tools doing the replacing. Grouped by shape, priced as listed,
-      and each card links to our verdict on whether you could vibecode the tool
-      itself, plus its free alternatives. Sponsors never touch this list.
+    <p class="alt-intro">
+      We compared published limits and prices. We have not tested the tools side by side. The order is alphabetical inside each group, and nobody pays to be listed.
     </p>
 
     {
-      groups.map((g) => (
-        <section class="bvct-group">
-          <span class="microlabel">{g.label} · {g.blurb}</span>
-          {g.tools.map((t) => {
-            rank += 1;
-            return (
-              <div class="bvct-row">
-                <span class="bvct-n">{String(rank).padStart(2, '0')}</span>
-                <img src={`/icons/${t.slug}.png`} alt="" width="34" height="34" loading="lazy" />
-                <div class="bvct-body">
-                  <p class="bvct-name">
-                    {t.app.name}
-                    <span class="bvct-price">
-                      {`${priceLabel(t.app, { none: 'price varies' })}${{ yes: ' · free plan', no: ' · no free plan' }[t.freePlan] ?? ''}`}
-                    </span>
-                    <VerdictBadge verdict={t.app.verdict} />
-                  </p>
-                  <p class="bvct-note">{t.note}</p>
-                  <p class="bvct-links">
-                    <a href={`/${t.slug}`}>can you vibecode it? →</a>
-                    {t.hasAltPage && <a href={`/${t.slug}/alternatives`}>free alternatives →</a>}
-                  </p>
-                </div>
+      fits.length > 0 && (
+        <section class="vt-sec seg">
+          <div class="list-head">
+            <h2>Which one fits you</h2>
+          </div>
+          <div class="vt-fits">
+            {fits.map((c) => (
+              <div class="vt-fit">
+                <h3>{c.who}</h3>
+                <p>{c.what}</p>
+                {!c.warning && <p class="vt-names">{c.tools.map((t) => <a href={`#${toolId(t)}`}>{t.name}</a>)}</p>}
               </div>
-            );
-          })}
+            ))}
+          </div>
         </section>
-      ))
+      )
     }
 
-    <section class="bvct-group">
-      <span class="microlabel">{TERMINAL.label} · {TERMINAL.blurb}</span>
+    <section class="vt-sec seg">
+      <div class="list-head">
+        <h2>Side by side</h2>
+      </div>
+      <p class="vt-units">
+        Credits and tokens measure what you use: tokens count the text the AI reads and writes, and each vendor sets its own credits, so the numbers cannot be compared between tools.
+      </p>
+      <table class="alt-table vt-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">tool</th>
+            <th scope="col" role="columnheader">where it runs</th>
+            <th scope="col" role="columnheader">free</th>
+            <th scope="col" role="columnheader">first paid plan</th>
+            <th scope="col" role="columnheader">when credits run out</th>
+            <th scope="col" role="columnheader">keep the code</th>
+            <th scope="col" role="columnheader">checked</th>
+          </tr>
+        </thead>
+        {
+          groups.map((g) => (
+            <tbody role="rowgroup">
+              <tr class="vt-group" role="row">
+                <th scope="rowgroup" role="rowheader" colspan="7">{g.title}</th>
+              </tr>
+              {g.tools.map((t) => {
+                const paid = firstPaid(t);
+                return (
+                  <tr role="row">
+                    <th scope="row" role="rowheader">
+                      <a href={`#${toolId(t)}`}>{t.name}</a>
+                      {t.was && <span class="vt-was">{t.was.short}</span>}
+                    </th>
+                    <td role="cell" data-label="runs">{runsText(t)}</td>
+                    <td role="cell" data-label="free">{freeText(t)}</td>
+                    <td role="cell" data-label="first paid">{paid ? `${paid.name}: ${planPrice(paid)}` : 'No paid plan'}</td>
+                    <td role="cell" data-label="credits out">{creditsText(t)}</td>
+                    <td role="cell" data-label="your code">{codeText(t)}</td>
+                    <td role="cell" data-label="checked">{checkedRange([t.checkedOn])}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))
+        }
+      </table>
+    </section>
+
+    <section class="vt-sec seg">
+      <div class="list-head">
+        <h2>Each tool in detail</h2>
+      </div>
       {
-        TERMINAL.tools.map((t) => {
-          rank += 1;
+        tools.map((t) => {
+          const apps = toolApps(t);
+          const rows = [
+            ['paid plans', paidPlans(t).map((p) => `${p.name}: ${planPrice(p)}`)],
+            ['free plan', [t.free.has && t.free.card === false ? 'No card needed' : null, t.free.more]],
+            ['unused credits', unusedText(t)],
+            ['included', includesText(t)],
+            ['models', modelsText(t)],
+            ['own keys', t.ownKeys],
+            ['ChatGPT plan', chatgptText(t)],
+            ['limit', t.limit],
+          ]
+            .map(([k, v]) => [k, [v].flat().filter(Boolean)])
+            .filter(([, v]) => v.length);
           return (
-            <div class="bvct-row">
-              <span class="bvct-n">{String(rank).padStart(2, '0')}</span>
-              <div class="bvct-body">
-                <p class="bvct-name">
-                  {t.name}
-                  <a class="bvct-ext" href={t.url} rel="noopener" target="_blank">↗</a>
-                </p>
-                <p class="bvct-note">{t.note}</p>
+            <article class="vt-tool" id={toolId(t)}>
+              <div class="vt-name">
+                {icon(t) ? (
+                  <img src={`/icons/${icon(t)}.png`} alt="" width="30" height="30" loading="lazy" />
+                ) : (
+                  <span class="alt-tile">{t.name[0]}</span>
+                )}
+                <h3>{t.name}</h3>
               </div>
-            </div>
+              <p class="vt-what">{`${t.what}${t.was ? ` · ${t.was.text}` : ''}`}</p>
+              <div class="af-grid">
+                {rows.map(([k, v]) => (
+                  <p class="af-lrow">
+                    <span class="af-k">{k}</span>
+                    <span class="af-v">{v.map((line) => <span class="vt-line">{line}</span>)}</span>
+                  </p>
+                ))}
+                <p class="af-lrow">
+                  <span class="af-k">checked</span>
+                  <span class="af-v vt-src">
+                    <span>{checkedRange([t.checkedOn])}</span>
+                    {t.sources.map((s) => <a href={s.url} target="_blank" rel="noopener">{`${s.label} ↗`}</a>)}
+                  </span>
+                </p>
+              </div>
+              <p class="vt-links">
+                {apps.map((a) => (
+                  <span class="vt-verdict">
+                    <a href={`/${a.slug}`}>{`can you vibecode ${a.name ?? 'it'}? →`}</a>
+                    <VerdictBadge verdict={a.verdict} />
+                  </span>
+                ))}
+                {apps.filter((a) => a.alternatives).map((a) => (
+                  <a href={`/${a.slug}/alternatives`}>{`free alternatives${a.name ? ` to ${a.name}` : ''} →`}</a>
+                ))}
+                <a href={t.url} target="_blank" rel="noopener">{`${host(t.url)} ↗`}</a>
+              </p>
+            </article>
           );
         })
       }
     </section>
+
+    {
+      open.length > 0 && (
+        <section class="vt-sec seg">
+          <div class="list-head">
+            <h2>Open source instead</h2>
+          </div>
+          <table class="alt-table">
+            <thead>
+              <tr>
+                <th scope="col">tool</th>
+                <th scope="col">listed as an alternative to</th>
+              </tr>
+            </thead>
+            <tbody>
+              {open.map((p) => (
+                <tr>
+                  <td><a href={p.href}>{p.name}</a></td>
+                  <td>{p.for.join(', ')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )
+    }
+
+    {
+      leftOut.length > 0 && (
+        <section class="vt-sec seg">
+          <div class="list-head">
+            <h2>Looked at, left out</h2>
+            <span class="note">{`checked ${checkedRange(leftOut.map((x) => x.checkedOn))}`}</span>
+          </div>
+          <div class="vt-out">
+            {leftOut.map((x) => (
+              <p class="suspect">
+                <b><a href={x.slug ? `/${x.slug}` : `/alternative/${x.product}`}>{x.name}</a></b>
+                <span>{x.reason} <a href={x.url} target="_blank" rel="noopener">source ↗</a></span>
+              </p>
+            ))}
+          </div>
+        </section>
+      )
+    }
 
     <section class="faq">
       <span class="microlabel">questions</span>
@@ -215,95 +269,257 @@ let rank = 0;
 </Base>
 
 <style>
-  .bvct-h1 {
-    font-family: var(--font-display);
-    font-size: clamp(28px, 4vw, 40px);
-    font-weight: 600;
-    letter-spacing: -0.02em;
+  .vt-head h1 {
+    text-wrap: balance;
   }
 
-  .bvct-intro {
-    padding-top: 18px;
-    font-size: 14.5px;
-    line-height: 1.7;
-    color: var(--muted);
-    max-width: 76ch;
-  }
-
-  .bvct-group {
-    padding-top: 36px;
-  }
-
-  .bvct-row {
-    display: flex;
-    gap: 16px;
-    align-items: flex-start;
-    padding: 18px 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .bvct-row img {
-    border-radius: 7px;
+  .vt-head .note {
     flex-shrink: 0;
-    margin-top: 2px;
   }
 
-  .bvct-n {
-    font-family: var(--font-mono);
+  .vt-units {
+    max-width: 68ch;
+    padding-top: 14px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  .vt-table {
+    margin-top: 20px;
+    table-layout: fixed;
+  }
+
+  .vt-table th:nth-child(1) {
+    width: 12%;
+  }
+
+  .vt-table th:nth-child(2) {
+    width: 12%;
+  }
+
+  .vt-table th:nth-child(4) {
+    width: 15%;
+  }
+
+  .vt-table th:nth-child(6) {
+    width: 15%;
+  }
+
+  .vt-table th:nth-child(7) {
+    width: 10%;
+  }
+
+  .vt-table td {
+    vertical-align: top;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: break-word;
+  }
+
+  .vt-table tbody th {
+    vertical-align: top;
+    padding: 9px 14px 9px 0;
+    font-size: 13px;
+    line-height: 1.6;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--fg);
+  }
+
+  .vt-table tbody th a {
+    color: var(--primary);
+    font-weight: 600;
+  }
+
+  .vt-was {
+    display: block;
+    font-weight: 400;
     font-size: 12px;
     color: var(--muted);
-    flex: 0 0 24px;
-    padding-top: 8px;
   }
 
-  .bvct-body {
-    min-width: 0;
+  .vt-out {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 18px;
   }
 
-  .bvct-name {
+  .vt-out a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .vt-table .vt-group th {
+    padding-top: 30px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .vt-sec .list-head {
+    padding-top: 0;
+  }
+
+  .vt-sec .list-head h2 {
+    font-size: 22px;
+  }
+
+  .vt-fits {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 32px;
+    padding-top: 20px;
+  }
+
+  .vt-fit h3 {
+    font-size: 14.5px;
+    font-weight: 600;
+  }
+
+  .vt-fit p {
+    padding-top: 4px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  .vt-fit .vt-names,
+  .vt-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+  }
+
+  .vt-names a,
+  .vt-links a,
+  .vt-src a {
+    color: var(--primary);
+    font-weight: 500;
+  }
+
+  .vt-tool {
+    padding: 24px 0;
+    border-bottom: 1px solid var(--border);
+    scroll-margin-top: 70px;
+  }
+
+  .vt-name {
     display: flex;
     align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    font-family: var(--font-display);
+    gap: 12px;
+  }
+
+  .vt-name img {
+    border-radius: 7px;
+  }
+
+  .vt-name h3 {
     font-size: 17px;
     font-weight: 600;
   }
 
-  .bvct-price {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 400;
+  .vt-what {
+    padding: 6px 0 14px;
+    font-size: 13.5px;
+    line-height: 1.6;
     color: var(--muted);
   }
 
-  .bvct-ext {
-    text-decoration: none;
-    color: var(--primary);
+  .vt-tool .af-v {
+    max-width: 76ch;
+    font-variant-numeric: tabular-nums;
   }
 
-  .bvct-note {
-    padding-top: 6px;
-    font-size: 14px;
-    line-height: 1.65;
-    color: var(--muted);
-    max-width: 70ch;
+  .vt-line {
+    display: block;
   }
 
-  .bvct-links {
+  .vt-src {
     display: flex;
-    gap: 18px;
-    padding-top: 8px;
-    font-family: var(--font-mono);
-    font-size: 12px;
+    flex-wrap: wrap;
+    gap: 2px 14px;
   }
 
-  .bvct-links a {
-    color: var(--primary);
-    text-decoration: none;
+  .vt-verdict {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
   }
 
-  .bvct-links a:hover {
-    text-decoration: underline;
+  .vt-links {
+    padding-top: 14px;
+    font-size: 12.5px;
+  }
+
+  /* Seven columns do not fit: each tool becomes a labelled block, so nothing
+     scrolls sideways. */
+  @media (max-width: 900px) {
+    .vt-table,
+    .vt-table tbody,
+    .vt-table tr,
+    .vt-table td,
+    .vt-table tbody th {
+      display: block;
+      width: auto;
+    }
+
+    .vt-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .vt-table tbody tr:not(.vt-group) {
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .vt-table tbody tr:not(.vt-group) th {
+      padding: 0 0 6px;
+      border: 0;
+      font-size: 15px;
+    }
+
+    .vt-table td {
+      display: grid;
+      grid-template-columns: 92px minmax(0, 1fr);
+      gap: 12px;
+      padding: 3px 0;
+      border: 0;
+    }
+
+    .vt-table td::before {
+      content: attr(data-label);
+      color: var(--muted);
+    }
+  }
+
+  @media (max-width: 760px) {
+    .vt-head {
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .vt-head h1 {
+      font-size: 26px;
+    }
+
+    .vt-fits {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .vt-tool .af-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+
+    .vt-tool .af-v {
+      padding-bottom: 8px;
+    }
   }
 </style>

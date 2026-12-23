@@ -2,7 +2,7 @@
    pricing fields only (tiers, freeTierCaps, plan, unit, priceMonthly), never
    from prose or notes. Every sentence is a fixed pattern; when the fields do
    not carry it, the function returns null and the page leaves it out. */
-import { formatUsd as plainUsd, hasLivePrice, isClosedToNew, isGone, isRepurposed, ownFreePlanPick } from './apps.js';
+import { formatUsd as plainUsd, formatYearly, hasLivePrice, isClosedToNew, isGone, isRepurposed, ownFreePlanPick, priceLabel } from './apps.js';
 
 // "no free tier; 14-day trial", "no permanent free tier; ...". The leading
 // "no" is how the field says it; "no numeric cap" further on does not count.
@@ -30,9 +30,17 @@ const formatUsd = (n) => plainUsd(n, { grouped: true });
    customer can take by itself, billed by the month or the year. Names say most
    of it; the rest is recorded on the row as `kind` (TIER_KINDS in
    validate-app.js): an add-on or credit pack, billing by use, a term paid up
-   front, a volume band, or a row only some buyers get. */
+   front, a volume band, or a row only some buyers get (students, a seat with
+   part of the tool, a product sold next to it).
+
+   Three more fields say what a price depends on, so that no sentence gives a
+   "from" price a reader cannot have:
+   - `minSeats`: the plan starts at that many seats. It sets "from" only when
+     every plan has a minimum, and the minimum is printed with it.
+   - `promo`: the price is an offer ("first-year price"). Printed with it.
+   - `yearlyPromo`: only the yearly-billing price is one. It is left out. */
 const RESTRICTED_PLAN =
-  /\b(?:(?<!hobby & )student|teacher|education|edu|educational|academic|nonprofit|promotional|new customers|existing customers|legacy|add-?ons?|extra credits?|upgrade)\b/i;
+  /\b(?:(?<!hobby & )students?|teachers?|educators?|professors?|education|edu|educational|academic|nonprofits?|promotional|new customers|existing customers|legacy|add-?ons?|extra credits?|upgrade)\b/i;
 const BY_USE = /\bpay[- ]?as[- ]?you[- ]?go\b/i;
 
 const same = (a, b) => a != null && b != null && Math.abs(a - b) < 0.011;
@@ -53,8 +61,12 @@ function plansOf(app) {
       isPlan(t) && t.once === undefined && t.name !== sharedName(t)
         ? out.find((x) => isPlan(x) && x.per === t.per && x.shared === sharedName(t) && ((x.monthly > 0 && x.annualPerMonth == null && t.monthly == null && t.annualPerMonth > 0) || (x.monthly == null && x.annualPerMonth > 0 && t.monthly > 0 && t.annualPerMonth == null)))
         : null;
-    if (twin) Object.assign(twin, { name: twin.shared || null, monthly: twin.monthly ?? t.monthly, annualPerMonth: twin.annualPerMonth ?? t.annualPerMonth });
-    else out.push({ ...t, shared: sharedName(t) });
+    if (twin) {
+      const [m, y] = t.monthly > 0 ? [t, twin] : [twin, t];
+      // A yearly price that is an offer next to a regular monthly one is left out.
+      Object.assign(twin, { name: twin.shared || null, monthly: m.monthly, annualPerMonth: y.promo && !m.promo ? null : y.annualPerMonth, minSeats: m.minSeats ?? y.minSeats, promo: m.promo });
+    }
+    else out.push({ ...t, shared: sharedName(t), ...(t.yearlyPromo && t.monthly > 0 ? { annualPerMonth: null } : {}) });
   }
   planCache.set(table, out);
   return out;
@@ -67,15 +79,68 @@ const lowest = (list, by) => list.reduce((low, t) => (low == null || by(t) < by(
 
 /* The cheapest plan, compared on one kind of billing at a time: a plan sold
    only by the year wins only when it is cheaper than every other plan on any
-   billing, so "$29, or $14.50 billed yearly" never beats "$15". */
+   billing, so "$29, or $14.50 billed yearly" never beats "$15". Plans for one
+   buyer come before plans with a minimum number of seats. */
 export function cheapestPlan(app) {
-  const plans = pricedPlans(app);
+  const all = pricedPlans(app);
+  const open = all.filter((t) => !(t.minSeats > 1));
+  const plans = open.length ? open : all;
   const monthly = lowest(plans.filter((t) => t.monthly > 0), (t) => t.monthly);
   const yearly = lowest(plans.filter((t) => t.annualPerMonth > 0), (t) => t.annualPerMonth);
   if (!monthly || !yearly) return monthly ?? yearly;
   return yearly.monthly == null && yearly.annualPerMonth < monthly.monthly ? yearly : monthly;
 }
 const topPlan = (app) => pricedPlans(app).reduce((top, t) => (top == null || amount(t) > amount(top) ? t : top), null);
+
+/* ---------- the cell of a plan that has no monthly or yearly price ---------- */
+
+const ONE_TIME = /\b(?:(?<!or )one[- ]time|pay once|(?:one|single) (?:non-recurring )?payment|(?<=\d )once)\b/i;
+const MONEY = String.raw`(?:(?:US|CA|AU|S)?[$€£¥₹]\s?\d|\b(?:USD|EUR|GBP|CHF|IDR|INR|RON|SGD|JPY|AUD|CAD|BRL|Rp) ?\d|\b\d[\d.,]* ?(?:USD|EUR|GBP|CHF|IDR|INR|RON|SGD|JPY|AUD|CAD|BRL|cents?)\b|\b\d[\d.]*% (?:of|on|to|fee|commission|\w+ fee)\b)`;
+const AMOUNT = new RegExp(MONEY, 'i');
+// The text opens with the price: "$4.99 a week", "From about $2,500 a year",
+// "IDR 25.000 once", "15% of the tax credit".
+const OPENS_WITH_AMOUNT = new RegExp(String.raw`^\s*(?:(?:from|about|around|approximately|starts?|starting|at|up to|between|usually|typically) )*${MONEY}`, 'i');
+// The vendor shows a price that we do not repeat: "sold at a promotional price".
+const SHOWS_OFFER = /\b(?:promotional price|limited offer|sale price)\b/i;
+const INCLUDED = /^included (?:with|in)\b/i;
+// A price the vendor makes for the customer. "Custom" also describes features
+// ("up to 100 custom domains"), so that word counts only as the plan's name, at
+// the start of a clause, or before what is agreed.
+const QUOTED_ROW =
+  /\b(?:custom (?:\w+ )?(?:quote|pric\w+|contract|terms|plan|annual|business|cost|billing)|quot(?:e|es|ed|ation)|(?:contact|talk to|by|through)[- ](?:sales|vendor)|sales contact|contact \w+ for|price on request|contracted|(?:annual|multi-year) contracts?)\b|(?:^|[;.] )custom\b/i;
+const QUOTED_NAME = /\b(?:enterprise|custom)\b/i;
+
+// "Prime renews at $33/year after year 1" is no price of the plan itself.
+const withoutRenewal = (text) => text.split(/(?<=[.;])\s+/).filter((part) => !/\brenew(?:s|al)\b (?:at |for |is |costs )?[$€£]\d/i.test(part)).join(' ');
+
+/* What a table prints for a plan without a monthly and a yearly price. The
+   notes are read here and never printed: they say which of these it is.
+   - "$49 once": bought once, and the amount is on file
+   - "—": the row has a price that fits neither column. It stands in the row's
+     text ("$0.08/hour", "IDR 25.000 once"), or so far only in a note
+   - "one-time": bought once, and only a note has the amount
+   - "billed by use", "included" (part of another plan), "custom" (a quote)
+   - "not confirmed": none of these, whether the vendor hides the price or we
+     could not read it. Never next to a price, in limits or notes */
+export function planPriceWord(t) {
+  const limits = t.limits ?? '';
+  const notes = withoutRenewal(t.notes ?? '');
+  if (t.once > 0) return `$${formatUsd(t.once)} once`;
+  if (OPENS_WITH_AMOUNT.test(limits)) return '—';
+  if (t.kind === 'usage') return 'billed by use';
+  if (INCLUDED.test(t.name) || INCLUDED.test(limits)) return 'included';
+  const once = ONE_TIME.test(`${limits}\n${notes}`);
+  if (once && AMOUNT.test(notes) && !AMOUNT.test(limits)) return 'one-time';
+  if (!(once && AMOUNT.test(limits)) && (QUOTED_NAME.test(t.name) || QUOTED_ROW.test(limits) || QUOTED_ROW.test(notes))) return 'custom';
+  return AMOUNT.test(limits) || AMOUNT.test(notes) || SHOWS_OFFER.test(`${limits} ${notes}`) ? '—' : 'not confirmed';
+}
+
+/* The price such a row opens with, up to the first semicolon: "$179,000 a year
+   for 801 to 1,000 users". For tables that do not print the row's text. */
+export function priceInWords(t) {
+  if (t.once > 0 || t.monthly != null || t.annualPerMonth != null || !OPENS_WITH_AMOUNT.test(t.limits ?? '')) return null;
+  return t.limits.split(';')[0].trim().replace(/\.$/, '');
+}
 
 /* ---------- the unit and the currency of a price ---------- */
 
@@ -130,6 +195,16 @@ const inBrackets = (...parts) => {
   return kept.length ? ` (${kept.join(', ')})` : '';
 };
 
+/* What has to be said with a plan's price: "at least 3 seats", "at least 3
+   hosts", "first-year price". */
+export function conditions(app, t) {
+  const unit = unitOf(app, t).replace(/^ per /, '');
+  const seats = unit === '' || unit === 'user' ? 'seats' : `${unit}s`;
+  return [t.minSeats > 1 ? `at least ${t.minSeats.toLocaleString('en-US')} ${seats}` : null, t.promo];
+}
+// The plan's name with them, for the brackets after its price.
+const planAndConditions = (app, t) => [t.name, ...conditions(app, t)];
+
 // The vendor bills in another currency: our dollar figure is a conversion.
 const CURRENCIES = {
   EUR: 'euros', GBP: 'British pounds', AUD: 'Australian dollars', SGD: 'Singapore dollars', IDR: 'Indonesian rupiah', RON: 'Romanian lei',
@@ -139,10 +214,38 @@ const convertedFrom = (app, t) => t?.convertedFrom ?? app.pricing?.convertedFrom
 const usd = (app, t, n) => `${convertedFrom(app, t) ? 'about ' : ''}$${formatUsd(n)}`;
 const billedIn = (app, t) => (convertedFrom(app, t) ? `billed in ${CURRENCIES[convertedFrom(app, t)]}` : null);
 
+/* What a year costs when `perMonth` is a yearly price divided by twelve. A
+   dollar figure in the pricing text that comes to it wins ("$35.99" for 3.00);
+   one that nearly does means the fields disagree. Else only what can be told to
+   the cent: 16.58 comes from $199, but 4.13 may be $49.50 or $49.60. Null when
+   nothing is sure, and for a converted price. */
+const DOLLARS = /(?:\$|\bUSD ?)([\d,]+(?:\.\d+)?)|\b([\d,]+(?:\.\d+)?) ?USD\b/g;
+function yearTotal(app, t, perMonth) {
+  if (convertedFrom(app, t)) return null;
+  const p = app.pricing ?? {};
+  const fits = (year) => Math.abs(year / 12 - perMonth) < 0.0051;
+  const text = [t?.notes, t?.limits, p.native, p.basis, p.notes, p.billingTerms].filter(Boolean).join(' ');
+  const near = [...text.matchAll(DOLLARS)]
+    .map((m) => Number((m[1] ?? m[2]).replace(/,/g, '')))
+    .filter((year) => Math.abs(year / 12 - perMonth) < perMonth * 0.02);
+  if (near.length) return near.find(fits) ?? null;
+  const whole = Math.round(perMonth * 12);
+  if (fits(whole)) return whole;
+  // $7.49 and $7.50 are prices a vendor quotes by the month.
+  const cents = Math.round(perMonth * 100);
+  return cents % 5 === 0 || cents % 10 === 9 ? Math.round(cents * 12) / 100 : null;
+}
+
+// "$8.25 a month, billed yearly at $99": a price that exists only that way.
+function onlyYearly(app, t, perMonth) {
+  const total = yearTotal(app, t, perMonth);
+  return `${usd(app, t, perMonth)}${unitOf(app, t)} a month, billed yearly${total ? ` at $${formatUsd(total)}` : ''}`;
+}
+
 // "$15 per user a month, or $12 a month billed yearly"
 function bothPrices(app, t) {
   const unit = unitOf(app, t);
-  if (!(t.monthly > 0)) return `${usd(app, t, t.annualPerMonth)}${unit} a month billed yearly`;
+  if (!(t.monthly > 0)) return onlyYearly(app, t, t.annualPerMonth);
   const yearly = t.annualPerMonth > 0 && t.annualPerMonth < t.monthly ? `, or ${usd(app, t, t.annualPerMonth)} a month billed yearly` : '';
   return `${usd(app, t, t.monthly)}${unit} a month${yearly}`;
 }
@@ -168,6 +271,18 @@ export function pricedName(app) {
   const names = app.name.split(' / ');
   const plan = `${app.pricing?.plan ?? ''} ${headlineRow(app)?.name ?? ''}`.toLowerCase();
   return names.find((n) => plan.includes(n.toLowerCase())) ?? names[0];
+}
+
+/* Who a price clause is about, on a page that calls the app `name`: that name,
+   or the product the price belongs to when it is another one ("Xnapper" on the
+   page of Shots.so, "Superhuman Mail"). A pair is two products when the plan
+   table has rows of the first one too; else it is one product that was renamed. */
+export function priceSubject(app, name) {
+  if (app.pricing?.product) return app.pricing.product;
+  const first = (app.name ?? name).split(' / ')[0];
+  const priced = app.name ? pricedName(app) : first;
+  const two = priced !== first && planTable(app).some((t) => t.name.toLowerCase().includes(first.toLowerCase()));
+  return two ? priced : name;
 }
 
 // The row of the plan table that carries priceMonthly.
@@ -196,11 +311,12 @@ function headline(app) {
   if (row) {
     const monthly = same(row.monthly, price);
     const short = `${usd(app, row, price)}${unitOf(app, row)} a month${monthly ? '' : ' billed yearly'}`;
-    const text = monthly ? bothPrices(app, row) : row.monthly > 0 ? `${short}, or ${usd(app, row, row.monthly)} billed monthly` : short;
-    return { text, short, row, plan: row.name, checked: p.tiersCheckedOn ?? p.checkedOn };
+    const text = monthly ? bothPrices(app, row) : row.monthly > 0 ? `${short}, or ${usd(app, row, row.monthly)} billed monthly` : onlyYearly(app, row, price);
+    return { text, short, yearly: !monthly, row, plan: row.name, conditions: conditions(app, row), checked: p.tiersCheckedOn ?? p.checkedOn };
   }
-  const text = `${usd(app, null, price)}${unitOf(app, null)} a month${BILLED_YEARLY.test(p.basis ?? '') ? ' billed yearly' : ''}`;
-  return { text, short: text, row: null, plan: p.plan && !UNNAMED_PLAN.test(p.plan) ? p.plan : null, checked: p.checkedOn };
+  const yearly = BILLED_YEARLY.test(p.basis ?? '');
+  const short = `${usd(app, null, price)}${unitOf(app, null)} a month${yearly ? ' billed yearly' : ''}`;
+  return { text: yearly ? onlyYearly(app, null, price) : short, short, yearly, row: null, plan: p.plan && !UNNAMED_PLAN.test(p.plan) ? p.plan : null, conditions: [], checked: p.checkedOn };
 }
 
 // A plan that costs less than the headline one: the headline is then a middle
@@ -225,12 +341,62 @@ function oncePrice(app) {
   const list = licences(app);
   if (!list.length) {
     const once = p.once ?? app.priceMonthly;
-    return once > 0 ? { text: `costs ${usd(app, null, once)} once`, plan: p.plan } : { text: 'is sold as a one-time purchase', plan: p.plan };
+    const what = p.passDays ? `for a ${p.passDays}-day pass` : 'once';
+    return once > 0 ? { text: `costs ${usd(app, null, once)} ${what}`, plan: p.passDays ? null : p.plan } : { text: 'is sold as a one-time purchase', plan: p.plan };
   }
   const [low, top] = [list[0], list.at(-1)];
   return same(low.once, top.once)
-    ? { text: `costs ${usd(app, low, low.once)} once`, plan: list.length === 1 ? low.name : null }
-    : { text: `is bought once, from ${usd(app, low, low.once)}${inBrackets(low.name)} to ${usd(app, top, top.once)} (${top.name})`, plan: null };
+    ? { text: `costs ${usd(app, low, low.once)} once`, plan: list.length === 1 ? planAndConditions(app, low).filter(Boolean).join(', ') : null }
+    : { text: `is bought once, from ${usd(app, low, low.once)}${inBrackets(...planAndConditions(app, low))} to ${usd(app, top, top.once)}${inBrackets(...planAndConditions(app, top))}`, plan: null };
+}
+
+/* What `pricing.native` says when the product is bought once and no field has
+   the figure: "$9 once", "IDR 25.000". */
+const NATIVE_ONCE = /^\$([\d,]+(?:\.\d+)?) once$/i;
+const NATIVE_OTHER = /^(?:[A-Z]{3} |[£€])\d[\d.,]*$/;
+const isCreditPack = (app) => /\bone-time credit packs?\b/i.test(app.pricing?.basis ?? '');
+// "one-time pass for 30 days"
+const daysOfPass = (app) => app.pricing?.passDays ?? (Number(app.pricing?.basis?.match(/\bpass for (\d+) days\b/i)?.[1]) || null);
+
+// The same for the page's own text, where there is room for what is stored.
+function onceSentence(app) {
+  const p = app.pricing ?? {};
+  const known = oncePrice(app);
+  if (licences(app).length || known.text.includes('$')) return known;
+  const native = (p.native ?? '').trim();
+  const days = daysOfPass(app);
+  if (NATIVE_ONCE.test(native)) return { text: `costs ${native.replace(/ once$/i, '')} once${days ? ` for ${days} days` : ''}`, plan: p.plan };
+  if (isCreditPack(app)) return { text: `sells one-time credit packs${NATIVE_OTHER.test(native) && p.plan ? `: ${p.plan} costs ${native}` : ''}`, plan: null };
+  return known;
+}
+
+// And in a few words: "$9 once", "$5 once for 30 days", "from $20 once".
+function onceLabel(app) {
+  const p = app.pricing ?? {};
+  const list = licences(app);
+  const days = daysOfPass(app);
+  const term = days ? ` for ${days} days` : '';
+  if (list.length) {
+    const main = days ? list.find((t) => t.name === p.plan) : null;
+    if (main) return `${usd(app, main, main.once)} once${term}`;
+    return `${same(list[0].once, list.at(-1).once) ? '' : 'from '}${usd(app, list[0], list[0].once)} once`;
+  }
+  const once = p.once ?? app.priceMonthly;
+  if (once > 0) return `${usd(app, null, once)} once${term}`;
+  const native = (p.native ?? '').trim();
+  if (NATIVE_ONCE.test(native)) return `${native}${term}`;
+  if (NATIVE_OTHER.test(native)) return `${native} once`;
+  return isCreditPack(app) ? 'one-time credit packs' : 'one-time purchase';
+}
+
+/* A vendor that takes a cut instead of a subscription, in the words of
+   `pricing.basis`: "transaction-based", "commission per ticket sold",
+   "percentage of recovered flight compensation". Null for everybody else. */
+function saleFee(app) {
+  const basis = app.pricing?.basis ?? '';
+  if (/^percentage of /i.test(basis)) return `charges a ${basis.toLowerCase()}`;
+  if (!/\b(?:transaction|revenue share|commission|percentage)\b/i.test(basis)) return null;
+  return `charges a fee on each ${basis.match(/\bper (booking|ticket)\b/i)?.[1].toLowerCase() ?? 'sale'}`;
 }
 
 /* Billed by use: the row for it comes before any plan with a price, and the
@@ -243,6 +409,16 @@ function byUse(app) {
   if (app.priceMonthly != null) return false;
   const first = plansOf(app).find((t) => isUsageRow(app, t) || (isPlan(t) && amount(t) > 0));
   return first != null && isUsageRow(app, first);
+}
+
+/* The rate a vendor charges by use, as `pricing.native` has it: "0.07 USD per
+   conversion" -> "$0.07 per conversion", "$0.10/GB of documents", "6.5% + 0.25
+   EUR per ticket". Null when it holds anything else. */
+function useRate(app) {
+  const native = (app.pricing?.native ?? '').trim();
+  const m = native.match(/^(?:\$([\d.]+)|([\d.]+) USD)( per |\/| for )([\w ]{2,40})$/);
+  if (m && !/^(?:mo|month|yr|year|user|seat)\b/i.test(m[4])) return `$${m[1] ?? m[2]}${m[3]}${m[4]}`;
+  return /^[\d.]+% [\w .+]{2,40}$/.test(native) ? native : null;
 }
 
 const checkedOn = (date) => (date ? `checked ${date}` : null);
@@ -258,24 +434,74 @@ export function priceSentence(app) {
   if (extra) return `${name} itself is free; ${app.paidExtra} costs ${extra.text}${inBrackets(checkedOn(extra.checked))}.`;
   const tableDate = checkedOn(p.tiersCheckedOn ?? p.checkedOn);
   if (soldOnce(app)) {
-    const once = oncePrice(app);
+    const once = onceSentence(app);
     return `${name} ${once.text}${inBrackets(once.plan, billedIn(app, licences(app)[0]), tableDate)}.`;
   }
   const head = headline(app);
   if (head) {
-    if (isClosedToNew(app)) return `${name} costs existing customers ${head.text}${inBrackets(head.plan, billedIn(app, head.row), checkedOn(head.checked))}.`;
+    const facts = inBrackets(head.plan, ...head.conditions, billedIn(app, head.row), checkedOn(head.checked));
+    if (isClosedToNew(app)) return `${name} costs existing customers ${head.text}${facts}.`;
     const low = cheaperPlan(app, head);
-    if (!low) return `${name} costs ${head.text}${inBrackets(head.plan, billedIn(app, head.row), checkedOn(head.checked))}.`;
+    if (!low) return `${name} costs ${head.text}${facts}.`;
     const own = head.plan ? `; ${head.plan} costs ${head.text}` : '';
-    return `${name} has paid plans from ${bothPrices(app, low)}${inBrackets(low.name)}${own}${inBrackets(billedIn(app, low), tableDate)}.`;
+    return `${name} has paid plans from ${bothPrices(app, low)}${inBrackets(...planAndConditions(app, low))}${own}${inBrackets(...(own ? head.conditions : []), billedIn(app, low), tableDate)}.`;
   }
-  if (byUse(app)) return `${name} bills by usage${inBrackets(tableDate)}.`;
+  // Closed to new customers and no price they still pay: nothing to start from.
+  if (isClosedToNew(app)) return null;
+  if (byUse(app)) {
+    const rate = useRate(app);
+    return `${name} ${saleFee(app) ?? 'bills by usage'}${rate ? `: ${rate}` : ''}${inBrackets(rate ? checkedOn(p.checkedOn) : tableDate)}.`;
+  }
   const low = cheapestPlan(app);
   if (!low) return null;
-  const from = inBrackets(low.name, billedIn(app, low), checkedOn(p.tiersCheckedOn));
+  const from = inBrackets(...planAndConditions(app, low), billedIn(app, low), checkedOn(p.tiersCheckedOn));
   return pricedPlans(app).length === 1
     ? `${name} has one paid plan with a listed price, at ${bothPrices(app, low)}${from}.`
     : `${name} has paid plans from ${bothPrices(app, low)}${from}.`;
+}
+
+// "4,800 USD a year", on an app without a monthly figure.
+const yearlyFee = (app) => app.pricing?.native?.match(/^([\d,]+) USD (?:a|per) year$/)?.[1] ?? null;
+const QUOTED = /\b(?:custom|quote|quoted|contract)\b/i;
+
+/* The price in a few words, for the top of the app page and its alternatives
+   page: "$24/mo", "$8.25/mo, billed yearly ($99)", "$9 once", "from $29/mo",
+   "price on request", "charged by use". Lists and descriptions keep the
+   shorter priceLabel. */
+export function priceText(app) {
+  if (isGone(app) || isRepurposed(app)) return priceLabel(app);
+  if (soldOnce(app)) return onceLabel(app);
+  const p = app.pricing ?? {};
+  const billedYearly = (t, perMonth) => {
+    const total = yearTotal(app, t, perMonth);
+    return `, billed yearly${total ? ` ($${formatUsd(total)})` : ''}`;
+  };
+  const head = headline(app);
+  const about = convertedFrom(app, head?.row) ? 'about ' : '';
+  if (head) return `${about}${priceLabel(app, { grouped: true })}${head.yearly ? billedYearly(head.row, app.priceMonthly) : ''}`;
+  if (app.priceMonthly != null) return `${about}${priceLabel(app)}`;
+  if (isClosedToNew(app)) return 'closed to new customers';
+  const fee = saleFee(app)?.replace(/^charges /, '');
+  if (byUse(app)) return useRate(app) ?? fee ?? 'charged by use';
+  const low = cheapestPlan(app);
+  if (low) return `${pricedPlans(app).length > 1 ? 'from ' : ''}${usd(app, low, amount(low))}/mo${low.monthly > 0 ? '' : billedYearly(low, low.annualPerMonth)}`;
+  if (useRate(app)) return useRate(app);
+  if (yearlyFee(app)) return `$${yearlyFee(app)} a year`;
+  if (/^included with /i.test(p.basis ?? '')) return /^included with /i.test(p.native ?? '') ? p.native.replace(/^I/, 'i') : p.basis.replace(/^I/, 'i');
+  if ((p.currency ?? 'USD') !== 'USD') return 'no US dollar price';
+  if (fee) return fee;
+  if (p.unit === 'usage') return 'charged by use';
+  if (p.unit === 'custom' && QUOTED.test(p.basis ?? '')) return 'price on request';
+  return 'not confirmed';
+}
+
+/* A year of the app's price as text, for the page's "you'd save": the amount
+   the vendor bills when it sells by the year ($199, where twelve times $16.58
+   is $198.96). */
+export function yearlyText(app) {
+  const head = headline(app);
+  const total = head?.yearly ? yearTotal(app, head.row, app.priceMonthly) : null;
+  return total ? formatUsd(total) : formatYearly(app, { grouped: true });
 }
 
 // No figure to give: say why, from the way the vendor charges.
@@ -283,11 +509,19 @@ function noPrice(app) {
   const p = app.pricing ?? {};
   const name = pricedName(app);
   const basis = p.basis ?? '';
+  const rate = useRate(app);
+  const checked = inBrackets(checkedOn(p.checkedOn));
+  if (rate && isCreditPack(app)) return `${name} sells one-time credit packs: ${rate}${checked}.`;
+  if (rate) return `${name} ${saleFee(app) ?? 'bills by usage'}: ${rate}${checked}. It lists no fixed monthly price.`;
+  const yearly = yearlyFee(app);
+  if (yearly) return `${name} costs $${yearly} a year${/\bplus usage\b/i.test(basis) ? ' plus usage' : ''}${checked}.`;
+  if (/^included with /i.test(basis)) return `${name} is ${basis.charAt(0).toLowerCase()}${basis.slice(1)}${checked}.`;
   // Sold in other currencies only: no figure, and no claim that it depends on usage.
   if ((p.currency ?? 'USD') !== 'USD') return `${name} has no US dollar price today.`;
-  if (/\b(?:transaction|revenue share|commission|percentage)\b/i.test(basis)) return `${name} charges a fee on each sale and lists no fixed monthly price.`;
+  if (saleFee(app)) return `${name} ${saleFee(app)} and lists no fixed monthly price.`;
+  if (isClosedToNew(app)) return `${name} has no paid plans for new customers.`;
   if (p.unit === 'usage') return `${name} bills by usage and lists no fixed monthly price.`;
-  if (p.unit === 'custom' && /\b(?:custom|quote|quoted|contract)\b/i.test(basis)) return `${name} does not publish its prices; the vendor quotes them on request.`;
+  if (p.unit === 'custom' && QUOTED.test(basis)) return `${name} does not publish its prices; the vendor quotes them on request.`;
   return `This page has no confirmed price for ${name} today.`;
 }
 
@@ -302,12 +536,12 @@ export function costAnswer(app) {
   const top = topPlan(app);
   const head = headline(app);
   if (soldOnce(app)) {
-    if (low) out.push(`Its listed subscriptions start at ${bothPrices(app, low)}${inBrackets(low.name)}.`);
+    if (low) out.push(`Its listed subscriptions start at ${bothPrices(app, low)}${inBrackets(...planAndConditions(app, low))}.`);
   } else if (byUse(app)) {
-    if (low) out.push(`Plans with a fixed price start at ${bothPrices(app, low)}${inBrackets(low.name)}.`);
+    if (low) out.push(`Plans with a fixed price start at ${bothPrices(app, low)}${inBrackets(...planAndConditions(app, low))}.`);
   } else {
     if (top?.name && app.pricing?.unit !== 'usage' && !same(amount(top), amount(low)) && top !== head?.row && amount(top) > (app.priceMonthly ?? 0)) {
-      out.push(`The top listed price is ${top.name} at ${onePrice(app, top)}.`);
+      out.push(`The top listed price is ${top.name} at ${onePrice(app, top)}${inBrackets(...conditions(app, top))}.`);
     }
     if (app.pricing?.unit === 'usage') out.push('What you pay also depends on usage.');
   }
@@ -327,10 +561,26 @@ export function priceClause(app) {
   const head = headline(app);
   if (head && app.paidExtra) return ` is free; ${app.paidExtra} costs ${head.short}`;
   if (head && isClosedToNew(app)) return ` costs existing customers ${head.short}`;
+  if (!head && isClosedToNew(app)) return ' is closed to new customers';
   const low = head ? cheaperPlan(app, head) : byUse(app) ? null : cheapestPlan(app);
-  if (low) return ` has paid plans from ${onePrice(app, low)}`;
-  if (head) return ` costs ${head.short}`;
-  return byUse(app) ? ' bills by usage' : '';
+  const until = app.closesOn ? ` until it closes in ${monthName(app.closesOn)}` : '';
+  if (low) return ` has paid plans from ${onePrice(app, low)}${inBrackets(...conditions(app, low))}${until}`;
+  if (head) return ` costs ${head.short}${inBrackets(...head.conditions)}${until}`;
+  const fee = saleFee(app);
+  return fee ? ` ${fee}` : byUse(app) ? ' bills by usage' : '';
+}
+
+// "2027-03-01" -> "March 2027"
+const monthName = (day) => new Date(`${day}T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/* Does "X costs $12.50/mo", all a meta description has room for, need more
+   words? Yes when the headline is a middle plan, depends on something, or
+   will not be sold for long: the description then uses priceClause. */
+export function needsPriceClause(app) {
+  if (!hasLivePrice(app) || app.paidExtra || isClosedToNew(app)) return false;
+  const head = headline(app);
+  if (!head) return priceClause(app) !== '';
+  return cheaperPlan(app, head) != null || head.conditions.some(Boolean) || typeof app.closesOn === 'string';
 }
 
 /* The same for an app without a headline price, in its meta description:
@@ -346,7 +596,7 @@ export function paidPlanSentence(app) {
   const head = headline(app);
   if (!head) return '';
   const name = head.plan ?? 'The paid plan';
-  return `${name} costs ${head.text}${inBrackets(billedIn(app, head.row), checkedOn(head.checked))}.`;
+  return `${name} costs ${head.text}${inBrackets(...head.conditions, billedIn(app, head.row), checkedOn(head.checked))}.`;
 }
 
 /* ---------- "Is X free?" ---------- */
@@ -417,18 +667,18 @@ export function freeAnswer(app, { since = FREE_ANSWER_SINCE } = {}) {
   const low = cheapestPlan(app);
   const once = soldOnce(app);
   const usage = byUse(app);
-  const from = low && `${bothPrices(app, low)}${inBrackets(low.name, billedIn(app, low))}`;
+  const from = low && `${bothPrices(app, low)}${inBrackets(...planAndConditions(app, low), billedIn(app, low))}`;
   const checked = `Checked ${p.tiersCheckedOn}.`;
   if (free === 'yes') {
     const zero = planTable(app).find((t) => t.monthly === 0);
     const plan = /free|\(/i.test(zero.name) ? '' : ` (${zero.name})`;
-    const paid = once ? ` The paid version ${oncePrice(app).text}.` : usage ? ' Beyond that it bills by usage.' : low ? ` Paid plans start at ${from}.` : '';
+    const paid = once ? ` The paid version ${oncePrice(app).text}.` : usage ? ` Beyond that it ${saleFee(app) ?? 'bills by usage'}.` : low ? ` Paid plans start at ${from}.` : '';
     const limits = freeLimits(app);
     const lead = isPaidEdition(app, name) ? `No, ${name} is a paid plan, but there is also a free one` : `Yes, ${name} has a free plan`;
     return `${lead}${plan}${limits && `: ${limits}`}.${paid} ${checked}`;
   }
   const trial = trialText(p.freeTierCaps);
-  const paid = once ? ` It ${oncePrice(app).text}.` : usage ? ' It bills by usage.' : low ? ` The cheapest paid plan ${low.name ? `is ${low.name} at` : 'costs'} ${bothPrices(app, low)}${inBrackets(billedIn(app, low))}.` : '';
+  const paid = once ? ` It ${oncePrice(app).text}.` : usage ? ` It ${saleFee(app) ?? 'bills by usage'}.` : low ? ` The cheapest paid plan ${low.name ? `is ${low.name} at` : 'costs'} ${bothPrices(app, low)}${inBrackets(...conditions(app, low), billedIn(app, low))}.` : '';
   return `No, ${name} has no free plan${trial ? `, only ${trial}` : ''}.${p.freePlanNote ? ` ${p.freePlanNote}` : ''}${paid} ${checked}`;
 }
 

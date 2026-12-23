@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { allApps, getApp } from '../src/lib/apps.js';
 import {
   allPairs, changedTables, comparisonLinks, conditions, confirmed, differences, findPair, freePicks, freePicksTitle, isAnswer, isLive, livePairs,
-  movingLines, oldTableDay, pairHead, pairLabel, pairLastChecked, pairNames, pairPath, pairSlug, pickSentence, planPrice, rebuildLines, tablePrint, wasRemoved,
+  movingLines, oldTableDay, pairHead, pairLabel, pairLastChecked, pairNames, pairPath, pairSlug, pickSentence, planConditions, planPrice, priceCells, rebuildLines, tablePrint, wasRemoved,
 } from '../src/lib/compare.js';
 import { validateApp } from '../src/lib/validate-app.js';
 import { checkAgainstTables, pairWarnings, reviewState, validatePair } from '../src/lib/validate-compare.js';
@@ -139,6 +139,8 @@ test('fingerprint of a plan table: names, prices and units, in any order', () =>
     ['its own unit', [{ ...rows[0], unit: 'builder' }, rows[1]]],
     ['the vendor\'s own price', [{ ...rows[0], vendorPrice: { monthly: 11 } }, rows[1]]],
     ['another currency', rows, { convertedFrom: 'EUR' }],
+    ['a minimum of seats', [{ ...rows[0], minSeats: 3 }, rows[1]]],
+    ['an offer', [{ ...rows[0], promo: 'first-year price' }, rows[1]]],
   ]) assert.notEqual(print(tiers, over), base, name);
 });
 
@@ -228,7 +230,9 @@ test('plan table: words a visitor understands, and the vendor\'s own currency', 
   assert.deepEqual(both(row({ monthly: 12, annualPerMonth: 9.5 })), ['$12 per user', '$9.50 per user']);
   assert.deepEqual(both(row({ monthly: 20, per: 'workspace' })), ['$20', 'no yearly price']);
   assert.deepEqual(both(row({ annualPerMonth: 4 })), ['yearly only', '$4 per user']);
-  assert.deepEqual(both(row({})), ['price on request', 'price on request']);
+  // No price in either column: the same words as in the app page's plan table.
+  assert.deepEqual(both(row({})), ['not confirmed', 'not confirmed']);
+  assert.deepEqual(both(row({ name: 'Enterprise' })), ['custom', 'custom']);
   assert.deepEqual(both(row({ monthly: 0 })), ['free', 'free']);
   assert.deepEqual(both(row({ monthly: 0, kind: 'usage' })), ['billed by use', 'billed by use']);
   assert.deepEqual(both(row({ once: 249.99 })), ['$249.99 once', 'one payment']);
@@ -240,6 +244,25 @@ test('plan table: words a visitor understands, and the vendor\'s own currency', 
   assert.equal(planPrice(...tier('superwhisper', 'Pro Lifetime'), 'monthly'), '$249.99 once');
   assert.equal(planPrice(...tier('n8n-cloud', 'Starter (Cloud)'), 'monthly'), '€24');
   assert.equal(planPrice(...tier('waalaxy', 'Pro'), 'annualPerMonth'), '€19 per user');
+});
+
+test('plan table: a price that fits neither column stands in one wide cell, a condition next to the plan', () => {
+  const app = { pricing: {}, category: 'pm' };
+  const row = (over) => ({ name: 'Pro', monthly: null, annualPerMonth: null, per: 'user', ...over });
+  assert.deepEqual(priceCells(app, row({ name: 'Enterprise', limits: '$179,000 a year for 801 to 1,000 users; yearly billing only.' })), ['$179,000 a year for 801 to 1,000 users']);
+  assert.deepEqual(priceCells(app, row({ limits: 'From $7 a month, you choose the price.' })), ['From $7 a month, you choose the price']);
+  assert.deepEqual(priceCells(app, row({ name: 'Enterprise', limits: 'Unlimited users.' })), ['custom', 'custom']);
+  assert.deepEqual(priceCells(app, row({ monthly: 5, annualPerMonth: 4, limits: '$5 a month.' })), ['$5 per user', '$4 per user']);
+  assert.equal(planConditions(app, row({ monthly: 5, minSeats: 3 })), 'at least 3 seats');
+  assert.equal(planConditions(app, row({ monthly: 5, promo: 'first-year price' })), 'first-year price');
+  assert.equal(planConditions(app, row({ monthly: 5 })), '');
+  // Asana sells no single seat; Jira sells Enterprise by the year.
+  const tier = (slug, name) => [getApp(slug), getApp(slug).pricing.tiers.find((t) => t.name === name)];
+  assert.equal(planConditions(...tier('asana', 'Starter')), 'at least 2 seats');
+  assert.equal(priceCells(...tier('jira', 'Enterprise')).length, 1);
+  const page = readFileSync('src/pages/compare/[pair].astro', 'utf8');
+  assert.match(page, /planConditions\(s\.app, t\)/);
+  assert.match(page, /priceCells\(s\.app, t\)/);
 });
 
 test('vendorPrice needs the currency it is in', () => {

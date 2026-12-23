@@ -8,6 +8,7 @@ import Base from '../../layouts/Base.astro';
 import DigestCard from '../../components/DigestCard.astro';
 import VerdictBadge from '../../components/VerdictBadge.astro';
 import RecModule from '../../components/RecModule.astro';
+import PickNote from '../../components/PickNote.astro';
 import {
   priceLabel,
   listRemark,
@@ -17,15 +18,16 @@ import {
   formatStars,
   formatMonth,
   formatLicense,
-  FACT_RUNS_LABELS,
+  isLicenseOnly,
+  verifiedText,
+  runsText,
   SELF_HOST_LABELS,
-  ALT_PRODUCT_PAGE_MIN,
   CATEGORIES,
 } from '../../lib/apps.js';
 
 const { slug } = Astro.params;
 const p = getProduct(slug);
-if (!p || p.pairings.length < ALT_PRODUCT_PAGE_MIN) return new Response(null, { status: 404 });
+if (!p || !productsWithPage().includes(p)) return new Response(null, { status: 404 });
 
 const n = p.pairings.length;
 const host = (() => {
@@ -48,11 +50,12 @@ const spendYearly = p.spendMonthly * 12;
 // Verified product-level facts (the pairing-specific gap renders per app
 // below). Short facts are ledger rows; a real setup blocker is a callout.
 const f = p.facts;
-const setupClean = f ? f.setupBlocker == null : false;
+const licenseOnly = isLicenseOnly(f);
+const setupClean = f && !licenseOnly ? f.setupBlocker == null : false;
 const ledgerRows = f
   ? [
       ['license', formatLicense(f.license)],
-      ['runs', FACT_RUNS_LABELS[f.runs]],
+      ['runs', runsText(f)],
       ['install', f.install],
       ['engines', f.engines],
       ['data', f.dataFormat],
@@ -136,6 +139,8 @@ const jsonld = [
       )}
     </div>
 
+    <PickNote pick={p} />
+
     <p class="prod-links">
       <a href={p.url} target="_blank" rel="noopener">{host} ↗</a>
       {p.repo && <a href={p.repo} target="_blank" rel="noopener">repo ↗</a>}
@@ -144,7 +149,7 @@ const jsonld = [
     {
       ledgerRows.length > 0 && (
         <section class="seg">
-          <span class="microlabel">the facts, verified</span>
+          <span class="microlabel">{licenseOnly ? 'the license, verified' : 'the facts, verified'}</span>
           <div class="alt-facts">
             <div class="af-grid">
               {ledgerRows.map(([k, v, cls]) => (
@@ -160,7 +165,7 @@ const jsonld = [
                 <span class="af-cv">{setupBlocker}</span>
               </p>
             )}
-            <p class="af-verified">facts verified {f.checkedOn}</p>
+            <p class="af-verified">{verifiedText(f)}</p>
           </div>
         </section>
       )

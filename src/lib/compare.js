@@ -10,6 +10,7 @@ import { altSearchName } from './alt-page.js';
 import { verdictSentence } from './app-faq.js';
 import { formatUsd, getApp, isClosedToNew, isGone, isRepurposed, productSlug, sortedAlternatives } from './apps.js';
 import { newestDay } from './freshness.js';
+import { conditions as priceConditions, planPriceWord, priceInWords } from './plan-facts.js';
 
 const DATA_DIR = process.env.COMPARE_DIR || path.resolve('data/compare');
 
@@ -42,13 +43,14 @@ const onSale = (app) => app && !isGone(app) && !isClosedToNew(app) && !isRepurpo
 const freshPlans = (app, since) => app.pricing?.tiers?.length > 0 && app.pricing.tiersCheckedOn >= since;
 
 /* A short fingerprint of what a reader sees of a plan table: the plans' names,
-   prices and units, in any order. Limits and notes do not count. */
+   prices, units and price conditions, in any order. Other limits and notes do
+   not count. */
 const prints = new WeakMap();
 export function tablePrint(pricing) {
   if (!pricing) return null;
   if (!prints.has(pricing)) {
     const price = (v) => [v?.monthly ?? null, v?.annualPerMonth ?? null];
-    const rows = (pricing.tiers ?? []).map((t) => JSON.stringify([t.name, ...price(t), t.once ?? null, ...price(t.vendorPrice), t.per ?? null, t.unit ?? null])).sort();
+    const rows = (pricing.tiers ?? []).map((t) => JSON.stringify([t.name, ...price(t), t.once ?? null, ...price(t.vendorPrice), t.per ?? null, t.unit ?? null, t.minSeats ?? null, t.promo ?? null, priceInWords(t)])).sort();
     prints.set(pricing, createHash('sha256').update(JSON.stringify([pricing.convertedFrom ?? 'USD', rows])).digest('hex').slice(0, 12));
   }
   return prints.get(pricing);
@@ -190,13 +192,23 @@ export function planPrice(app, t, field) {
   if (t.once > 0) return field === 'monthly' ? `$${formatUsd(t.once, { grouped: true })} once` : 'one payment';
   if (t.kind === 'usage') return 'billed by use';
   if (t[field] === 0 || (t.monthly === 0 && t[field] == null)) return 'free';
-  if (t.monthly == null && t.annualPerMonth == null) return 'price on request';
+  if (t.monthly == null && t.annualPerMonth == null) return planPriceWord(t);
   if (t[field] == null) return field === 'monthly' ? 'yearly only' : 'no yearly price';
   const own = ownCurrency(app);
   const n = own ? t.vendorPrice?.[field] : t[field];
   if (n == null) return `in ${own.name}`;
   return `${own?.sign ?? '$'}${formatUsd(n, { grouped: true })}${t.per === 'user' ? ' per user' : ''}`;
 }
+
+/* The price cells of a row: one wide cell when the vendor's price fits neither
+   column ("$179,000 a year for 801 to 1,000 users"), else monthly and yearly. */
+export const priceCells = (app, t) => {
+  const words = priceInWords(t);
+  return words ? [words] : [planPrice(app, t, 'monthly'), planPrice(app, t, 'annualPerMonth')];
+};
+
+// What has to stand with a plan's price: "at least 3 seats", "first-year price".
+export const planConditions = (app, t) => priceConditions(app, t).filter(Boolean).join(', ');
 
 /* ---------- free picks ---------- */
 
