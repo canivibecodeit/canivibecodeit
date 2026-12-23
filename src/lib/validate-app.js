@@ -210,7 +210,7 @@ export function validateApp(app) {
         });
         const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
         if (rows.length && !rows.some((t) => same(t.monthly) || same(t.annualPerMonth))) {
-          bad(`priceMonthly ${app.priceMonthly} is named "${p.plan}", but no row of that plan in pricing.tiers has that price`);
+          bad(`priceMonthly is named "${p.plan}", but no row of that plan in pricing.tiers has that price`);
         }
       }
       if (!isStr(p.freeTierCaps)) bad('pricing.freeTierCaps is required alongside pricing.tiers');
