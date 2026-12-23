@@ -200,6 +200,19 @@ export function validateApp(app) {
           bad(`priceMonthly is the yearly-billed rate of "${row.name}"; use its monthly price, ${row.monthly}`);
         }
       }
+      // The headline names a plan. When that plan is in the table, one of its rows
+      // carries the headline price: "Starter" also finds "Starter, 50,000 hits".
+      if (typeof app.priceMonthly === 'number' && Array.isArray(p.tiers) && isStr(p.plan)) {
+        const plan = p.plan.trim().toLowerCase();
+        const rows = p.tiers.filter((t) => {
+          const name = String(t?.name ?? '').trim().toLowerCase();
+          return name === plan || (name.startsWith(plan) && /^\s*[,(:/–-]/.test(name.slice(plan.length)));
+        });
+        const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
+        if (rows.length && !rows.some((t) => same(t.monthly) || same(t.annualPerMonth))) {
+          bad(`priceMonthly ${app.priceMonthly} is named "${p.plan}", but no row of that plan in pricing.tiers has that price`);
+        }
+      }
       if (!isStr(p.freeTierCaps)) bad('pricing.freeTierCaps is required alongside pricing.tiers');
       if (!isStr(p.billingTerms)) bad('pricing.billingTerms is required alongside pricing.tiers');
       if (!Array.isArray(p.priceChanges)) bad('pricing.priceChanges must be an array (empty when unsourceable)');
