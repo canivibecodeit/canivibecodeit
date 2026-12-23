@@ -132,5 +132,9 @@ test('page copy claims "free" only for the free picks', () => {
   assert.match(src, /The free picks are curated, verified, and actually free\./);
   assert.doesNotMatch(src, /^\s*Curated, verified, and actually free\./m);
   assert.match(src, /any free pick saves \$/);
+  // Plans with limits are listed: the page promises that their card names them.
+  assert.doesNotMatch(src, /crippled/);
+  assert.equal(src.match(/No trials\. Where a free plan has limits, the card says so\./g).length, 2);
+  assert.match(readFileSync('src/components/AltCard.astro', 'utf8'), /\['free plan', f\.freePlan\]/);
   assert.doesNotMatch(src, /any pick above saves/);
 });

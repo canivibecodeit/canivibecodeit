@@ -295,8 +295,9 @@ best first. Every entry must clear all four bars:
    library, framework, or API. A polished self-hosted app (one container, real
    docs, real website) counts; a bare build-from-source repo does not.
 2. **Actually free, indefinitely** — a real OSS license, or a free tier that
-   genuinely covers replacing the paid app long-term. No trials, no crippled
-   tiers.
+   genuinely covers replacing the paid app long-term. No trials. Where a free
+   plan has limits, the entry names them (`desc`, `gapVsPaid` or `freePlan`):
+   the page says so.
 3. **Real and maintained** — not archived, active within ~12 months, real
    adoption (rough bar: 500+ stars or active releases plus a real docs site).
 4. **An alternative to this app's core job**, not an adjacent tool.
