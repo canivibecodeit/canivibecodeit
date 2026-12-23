@@ -194,7 +194,7 @@
     const priceOf = (r) => (r.dataset.price === '' ? null : Number(r.dataset.price));
 
     // What N people actually pay per month. Usage and custom pricing can't be
-    // multiplied honestly, and neither can "varies" — those sort last.
+    // multiplied honestly, and neither can a price paid once — those sort last.
     const spendOf = (r, n) => {
       const p = priceOf(r);
       if (p == null || Number.isNaN(p)) return -1;

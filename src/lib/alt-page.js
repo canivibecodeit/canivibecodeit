@@ -56,7 +56,7 @@ export function sameProduct(paidApp, freePick, apps) {
    competitorSlugs in their order when it has them, otherwise its
    relatedSlugs in the same category. Nothing else fills the list; fewer
    picks (or none) is fine. Apps without a fixed monthly price are shown
-   (the page prints "varies"); discontinued apps, the app itself,
+   (the page says how they are sold); discontinued apps, the app itself,
    duplicates and products already among the free picks are skipped. */
 export function paidAlternatives(app, apps) {
   const bySlug = new Map(apps.map((a) => [a.slug, a]));

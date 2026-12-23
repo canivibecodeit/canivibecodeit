@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { altHead, altIntro, altSearchName } from '../src/lib/alt-page.js';
 import { allApps, getApp, isOnSale } from '../src/lib/apps.js';
-import { cheapestPlan, costAnswer, freeAnswer, needsPriceClause, noFixedPriceClause, priceClause, priceText, soldOnce, yearlyText } from '../src/lib/plan-facts.js';
+import { cheapestPlan, costAnswer, freeAnswer, listPrice, needsPriceClause, noFixedPriceClause, priceClause, priceText, soldOnce, yearlyText } from '../src/lib/plan-facts.js';
 import { saidMinimum, validateApp } from '../src/lib/validate-app.js';
 
 const cost = (slug) => costAnswer(getApp(slug));
@@ -269,4 +269,27 @@ test('a price that exists only with yearly billing says so, with the yearly amou
   assert.equal(priceText(app(24, { monthly: 24, annualPerMonth: 20 })), '$24/mo');
   // The meta description keeps its words.
   assert.equal(priceClause(app(8.25)), ' costs $8.25 a month billed yearly');
+});
+
+test('lists print the price text of the app page, never "varies"', () => {
+  for (const a of allApps()) {
+    const text = priceText(a);
+    assert.equal(listPrice(a), text === 'not confirmed' ? 'price not confirmed' : text, a.slug);
+    for (const t of [listPrice(a), listPrice(a, { short: true })]) assert.doesNotMatch(t, /varies|undefined|null|NaN|no fixed price/, a.slug);
+    if (a.priceMonthly == null) assert.equal(listPrice(a, { short: true }), listPrice(a), a.slug);
+  }
+  assert.equal(listPrice(getApp('bettertouchtool')), 'from $15 once');
+  assert.equal(listPrice(getApp('greenhouse')), 'price on request');
+  assert.equal(listPrice(getApp('customer-io')), 'charged by use');
+  for (const file of ['src/pages/[slug].astro', 'src/pages/alternative/[slug].astro', 'src/pages/account.astro', 'src/pages/post-a-build.astro', 'src/pages/builds/[user]/[slug].astro']) {
+    assert.match(readFileSync(file, 'utf8'), /listPrice\((?:app|r|a)\b/, file);
+  }
+});
+
+test('what a buyer has to know stands next to the price', () => {
+  assert.match(freeAnswer(getApp('litmaps')), /With an academic email it costs \$12\.50 a month/);
+  assert.match(freeAnswer(getApp('connecteam')), /for the first 30 users, then \$1 a user/);
+  assert.match(freeAnswer(getApp('genially')), /Paid plans start at about \$6\.41 .*price in Europe/);
+  assert.match(freeAnswer(getApp('formstack-forms')), /Paid plans start at \$99 a month.*\(Forms\)/);
+  assert.match(freeAnswer(getApp('tweet-hunter')), /the Entry plan at \$49 a month \(without AI writing\)/);
 });

@@ -534,8 +534,7 @@ const QUOTED = /\b(?:custom|quote|quoted|contract)\b/i;
 
 /* The price in a few words, for the top of the app page and its alternatives
    page: "$24/mo", "$8.25/mo, billed yearly ($99)", "$9 once", "from $29/mo",
-   "price on request", "charged by use". Lists and descriptions keep the
-   shorter priceLabel. */
+   "price on request", "charged by use". Lists print it through listPrice. */
 export function priceText(app) {
   if (isGone(app) || isRepurposed(app)) return priceLabel(app);
   if (soldOnce(app)) return onceLabel(app);
@@ -562,6 +561,14 @@ export function priceText(app) {
   if (p.unit === 'usage') return 'charged by use';
   if (p.unit === 'custom' && QUOTED.test(p.basis ?? '')) return 'price on request';
   return 'not confirmed';
+}
+
+/* The same in a list of apps, where the word "price" does not stand next to
+   it. `short` is for narrow columns: a monthly price stays "$8.25/mo" there. */
+export function listPrice(app, { short = false } = {}) {
+  if (short && app.priceMonthly != null) return priceLabel(app);
+  const text = priceText(app);
+  return text === 'not confirmed' ? 'price not confirmed' : text;
 }
 
 // Is the headline price a conversion from the vendor's own currency?
@@ -762,8 +769,10 @@ const isPaidEdition = (app, name) =>
 function cheapest(app, low, name, without) {
   const price = `${bothPrices(app, low)}${inBrackets(...conditions(app, low), billedIn(app, low))}`;
   if (without) return `${without} Subscriptions start at ${bothPrices(app, low)}${inBrackets(...planAndConditions(app, low), billedIn(app, low))}.`;
+  // "Forms" at Formstack Forms: the first of several plans, no price of the whole.
+  if (/^starting price\b/i.test(low.limits ?? '') && pricedPlans(app).length > 1) return ` Paid plans start at ${bothPrices(app, low)}${inBrackets(...planAndConditions(app, low), billedIn(app, low))}.`;
   if (!low.name || [name, app.name].some((n) => ` ${n}`.toLowerCase().endsWith(` ${low.name}`.toLowerCase()))) return ` It costs ${price}.`;
-  return ` The cheapest paid plan is ${low.name} at ${price}.`;
+  return ` The cheapest paid plan is ${/ plan$/.test(low.name) ? 'the ' : ''}${low.name} at ${price}.`;
 }
 
 /* The answer to "Is X free?" on a page whose plan table is missing or too old
