@@ -193,14 +193,12 @@
     };
     const priceOf = (r) => (r.dataset.price === '' ? null : Number(r.dataset.price));
 
-    // What N people actually pay per month. Usage and custom pricing can't be
-    // multiplied honestly, and neither can a price paid once — those sort last.
+    // What N people actually pay per month, from the price the row shows ("from
+    // $13/mo" counts as 13). A row without a monthly price sorts last.
     const spendOf = (r, n) => {
       const p = priceOf(r);
       if (p == null || Number.isNaN(p)) return -1;
-      if (r.dataset.unit === 'per-seat') return p * n;
-      if (r.dataset.unit === 'usage' || r.dataset.unit === 'custom') return -1;
-      return p;
+      return r.dataset.unit === 'per-seat' ? p * n : p;
     };
 
     const applyTeamSize = () => {
@@ -212,7 +210,12 @@
         if (!cell || p == null || Number.isNaN(p)) return;
         if (cell.dataset.base === undefined) cell.dataset.base = cell.textContent;
         if (n > 1) {
-          cell.textContent = `${money(p * n)}/mo`;
+          // "from about $27/mo, billed yearly ($324)" keeps its words; a
+          // converted price has no cents from $10 up (usdText in lib/plan-facts.js)
+          const base = cell.dataset.base;
+          const words = base.match(/^(?:from )?(?:about )?/)[0];
+          const total = words.includes('about') && p * n >= 10 ? Math.round(p * n) : p * n;
+          cell.textContent = `${words}${money(total)}/mo${base.includes(', billed yearly') ? ', billed yearly' : ''}`;
           cell.title = `${n} × ${money(p)}/user/mo`;
         } else {
           cell.textContent = cell.dataset.base;

@@ -9,11 +9,11 @@ import AppNotice from '../components/AppNotice.astro';
 import RecModule from '../components/RecModule.astro';
 import HouseAd from '../components/HouseAd.astro';
 import BuildsSection from '../components/BuildsSection.astro';
-import { noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
+import { fitting, noVerdictDescription, noVerdictTitle } from '../lib/app-titles.js';
 import { getApp, relatedApps, yearlySaving, formatUnitUsd, formatUsd, formatYearly, isClosedToNew, isGone, isOnSale, isRepurposed, listRemark, priceLabel, priceRemark, partIsOpen, projectText, sortedAlternatives, ALTERNATIVES_PAGE_MIN, CATEGORIES, VERDICTS, MOAT_TAGS, MOAT_TAG_EMOJI, VIBE_CODING_TOOL_SLUGS } from '../lib/apps.js';
 import { stackSlugs, voteCount, voteCounts } from '../lib/db.js';
 import { noVerdictAnswer, openSourceAnswer, verdictSentence } from '../lib/app-faq.js';
-import { costAnswer, freeAnswer, isConverted, listPrice, monthlyText, needsPriceClause, noFixedPriceClause, olderFreeAnswer, ownFreePlanLine, planPriceWord, priceClause, priceSentence, priceSubject, priceText, soldOnce, yearlyText } from '../lib/plan-facts.js';
+import { costAnswer, freeAnswer, isConverted, listPrice, monthlyText, needsPriceClause, noFixedPriceClause, olderFreeAnswer, ownFreePlanLine, planPriceWord, priceClause, priceSentence, priceSubject, priceText, rowConverted, soldOnce, usdText, yearlyText } from '../lib/plan-facts.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
@@ -60,7 +60,7 @@ const repurposed = isRepurposed(app);
 const lastSeenPrice = repurposed && app.priceMonthly != null ? `$${formatUsd(app.priceMonthly)}` : null;
 // A free app with an optional paid extra (paidExtra): the price is the extra's.
 const priceLine = app.paidExtra && app.priceMonthly != null
-  ? `is free; ${app.paidExtra} costs ${priceLabel(app)}`
+  ? `is free; ${app.paidExtra} costs ${priceLabel(app, { grouped: true })}`
   : repurposed
   ? lastSeenPrice ? `was ${lastSeenPrice}/mo when last seen on ${app.pricing.checkedOn}` : 'now sells a different product than the one reviewed here'
   : app.priceMonthly == null ? noFixedPriceClause(app)
@@ -77,7 +77,7 @@ const brandDescription = discontinued
   ? `${app.name} ${discontinued}. ${verdictWord} on vibecoding a replacement: what an AI agent can rebuild today, and the exact prompt.`
   : app.verdict === 'no'
     ? noVerdictDescription(app, { subject: pricedApp, priceLine, altCount: alternatives.length, shortName: baseName })
-    : `${verdictWord}: ${pricedApp} ${priceLine}. Here's the exact prompt to build your own and what you lose.`;
+    : fitting(["Here's the exact prompt to build your own and what you lose.", 'The exact prompt to build your own.'].map((end) => `${verdictWord}: ${pricedApp} ${priceLine}. ${end}`));
 
 // Pages with structured free-tier data lead with pricing in the <title>/meta;
 // share cards keep the brand title via socialTitle. The H1 never changes.
@@ -88,17 +88,19 @@ const pricingLed = !discontinued && !repurposed && freeTier != null && (app.pric
 // Its presence upgrades the pricing section to a full table; the pricing-led
 // <title> stays gated on freeTier (that rollout has its own read date).
 const tiers = !discontinued && !repurposed && Array.isArray(app.pricing?.tiers) ? app.pricing.tiers : null;
-// The vendor charges in another currency: every dollar figure is a conversion.
+// The main price is a conversion from the vendor's own currency.
 const about = isConverted(app) ? 'about ' : '';
-const tierPrice = (usd, per) => {
+// A price cell of the plan table; each row says itself whether it is one.
+const tierPrice = (t, usd) => {
   if (usd == null) return null;
-  return `${usd ? about : ''}$${formatUsd(usd)}${per === 'user' ? '/user' : per === 'workspace' ? '/workspace' : ''}`;
+  return `${usdText(usd, usd > 0 && rowConverted(app, t))}${t.per === 'user' ? '/user' : t.per === 'workspace' ? '/workspace' : ''}`;
 };
 const title = pricingLed
   ? `${baseName} pricing ${new Date().getFullYear()}: plans, free tier, and our verdict`
   : brandTitle;
+// A price that needs more words (needsPriceClause) takes the room of the end.
 const description = pricingLed
-  ? `${priceSubject(app, baseName)} ${needsPriceClause(app) || app.priceMonthly == null ? priceClause(app).trim() : `costs ${monthlyText(app)}`}. ${freeTier} Our verdict: ${verdictWord}: what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free.`
+  ? `${priceSubject(app, baseName)} ${needsPriceClause(app) || app.priceMonthly == null ? priceClause(app).trim() : `costs ${monthlyText(app)}`}. ${freeTier} Our verdict: ${verdictWord}${needsPriceClause(app) ? '.' : ": what an AI agent can rebuild today, the exact prompt, and what's one prompt away from free."}`
   : brandDescription;
 
 const withStatus = (answer) => (statusNote ? `${answer.trim()} ${statusNote.text}`.trim() : answer);
@@ -181,7 +183,7 @@ const jsonld = [
   ...webPageLd(`https://canivibecodeit.com/${app.slug}`, lastChecked),
 ];
 
-const priceTag = app.priceMonthly != null && !app.paidExtra ? ` (${priceLabel(app)})` : '';
+const priceTag = app.priceMonthly != null && !app.paidExtra ? ` (${listPrice(app, { short: true })})` : '';
 const tweet = encodeURIComponent(
   `I just replaced ${app.name}${priceTag} with one prompt → canivibecodeit.com/${app.slug}`
 );
@@ -464,8 +466,8 @@ const tweet = encodeURIComponent(
                     {tiers.map((t) => (
                       <tr>
                         <td class="t-name">{t.name.toLowerCase()}</td>
-                        <td>{tierPrice(t.monthly, t.per) ?? (t.annualPerMonth == null ? planPriceWord(t) : '—')}</td>
-                        <td>{tierPrice(t.annualPerMonth, t.per) ?? '—'}</td>
+                        <td>{tierPrice(t, t.monthly) ?? (t.annualPerMonth == null ? planPriceWord(t, rowConverted(app, t)) : '—')}</td>
+                        <td>{tierPrice(t, t.annualPerMonth) ?? '—'}</td>
                         <td class="t-limits">{t.limits ?? '—'}</td>
                       </tr>
                     ))}
@@ -513,7 +515,7 @@ const tweet = encodeURIComponent(
                   <span class="p-k">{app.pricing?.plan ? app.pricing.plan.toLowerCase() : 'paid'}</span>
                   <span class="p-v">
                     {app.priceMonthly != null
-                      ? `${about}$${formatUsd(app.priceMonthly)}/mo${app.pricing?.basis ? ` · ${app.pricing.basis}` : ''} · $${yearlyText(app)}/yr`
+                      ? `${usdText(app.priceMonthly, about !== '')}/mo${app.pricing?.basis ? ` · ${app.pricing.basis}` : ''} · $${yearlyText(app)}/yr`
                       : priceText(app)}
                   </span>
                 </p>

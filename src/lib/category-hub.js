@@ -10,7 +10,6 @@ import {
   allApps,
   ALTERNATIVES_PAGE_MIN,
   CATEGORIES,
-  formatUsd,
   formatLicense,
   isOnSale,
   productPageLink,
@@ -21,7 +20,7 @@ import {
 import { HUB_GROUPS } from './category-hub-groups.js';
 import { FREE_TABLES, freeTable, staleFreeLimits } from './free-limits.js';
 import { newestDay } from './freshness.js';
-import { listPrice } from './plan-facts.js';
+import { listPrice, usdText } from './plan-facts.js';
 
 export const GATE = {
   minPaidApps: 8,
@@ -152,7 +151,6 @@ export function freePlanText(app, now = Date.now()) {
    the first paid plan: in the table, in the YES section and in the list of
    paid apps. A price we converted to dollars is rounded and says "about". */
 export const mainPrice = (paid) => (paid.monthly > 0 ? paid.monthly : paid.yearly);
-export const usdText = (amount, converted) => (converted ? `about $${Math.round(amount)}` : `$${formatUsd(amount)}`);
 const guidePrices = (table) =>
   new Map(
     [...table.rows, ...table.short, ...table.none, ...table.unread]
