@@ -45,6 +45,12 @@ const formatUsd = (n) => plainUsd(n, { grouped: true });
 const RESTRICTED_PLAN =
   /\b(?:(?<!hobby & )students?|teachers?|educators?|professors?|education|edu|educational|academic|nonprofits?|promotional|new customers|existing customers|legacy|add-?ons?|extra credits?|upgrade)\b/i;
 const BY_USE = /\bpay[- ]?as[- ]?you[- ]?go\b/i;
+const ADD_ON = /\badd-?ons?\b|\bextra credits?\b/i;
+
+/* What a row is, for a table without our sentences around it (the open data):
+   the recorded `kind`, else what the name says. */
+export const rowKind = (t) =>
+  t.kind ?? (ADD_ON.test(t.name ?? '') ? 'add-on' : BY_USE.test(t.name ?? '') ? 'usage' : RESTRICTED_PLAN.test(t.name ?? '') ? 'restricted' : 'plan');
 
 const same = (a, b) => a != null && b != null && Math.abs(a - b) < 0.011;
 const planTable = (app) => (Array.isArray(app.pricing?.tiers) ? app.pricing.tiers : []);
@@ -402,7 +408,7 @@ function cheaperPlan(app, head) {
 
 /* Bought once: the licences with a price. A product counts as sold that way
    when the data says so or when no plan is billed by the month or the year. */
-const licences = (app) => plansOf(app).filter((t) => t.once > 0 && isPlan(t)).sort((a, b) => a.once - b.once);
+export const licences = (app) => plansOf(app).filter((t) => t.once > 0 && isPlan(t)).sort((a, b) => a.once - b.once);
 export const soldOnce = (app) =>
   app.pricing?.unit === 'one-time' || (licences(app).length > 0 && headline(app) == null && pricedPlans(app).length === 0);
 
@@ -413,9 +419,12 @@ const lifetime = (app) => licences(app).find((t) => FOR_GOOD.test(`${t.name} ${t
 // A cheaper licence whose price we don't have (`once: null`): no "from" then.
 const cheaperUnknown = (app) => planTable(app).some((t) => t.once === null);
 
-// The day of the prices a once sentence gives: the cheapest and the dearest licence.
+/* The day of the prices that are paid once: the older one of the cheapest and
+   the dearest license. With one license that is the one `pricing.plan` names,
+   the price has its own day. */
 const onceDay = (app) => {
   const list = licences(app);
+  if (list.length === 1 && list[0].name === app.pricing?.plan) return headDay(app, list[0], 'once');
   return list.length ? oldestDay([list[0], list.at(-1)].map((t) => priceDay(app, t, 'once'))) : tableDay(app);
 };
 
@@ -447,7 +456,7 @@ const NATIVE_ONCE = /^\$([\d,]+(?:\.\d+)?) once$/i;
 const NATIVE_OTHER = /^(?:[A-Z]{3} |[£€])\d[\d.,]*$/;
 const isCreditPack = (app) => /\bone-time credit packs?\b/i.test(app.pricing?.basis ?? '');
 // "one-time pass for 30 days"
-const daysOfPass = (app) => app.pricing?.passDays ?? (Number(app.pricing?.basis?.match(/\bpass for (\d+) days\b/i)?.[1]) || null);
+export const daysOfPass = (app) => app.pricing?.passDays ?? (Number(app.pricing?.basis?.match(/\bpass for (\d+) days\b/i)?.[1]) || null);
 
 // The same for the page's own text, where there is room for what is stored.
 function onceSentence(app) {
@@ -548,6 +557,13 @@ function useRate(app) {
   return /^[\d.]+% [\w .+]{2,40}$/.test(native) ? native : null;
 }
 
+/* The day the page gives next to the main price (the open data gives the same). */
+export function mainPriceDay(app) {
+  const own = app.pricing?.checkedOn ?? null;
+  if (isGone(app) || isRepurposed(app)) return own;
+  return (soldOnce(app) ? onceDay(app) : headline(app)?.checked) ?? own;
+}
+
 /* One sentence with the price, for the top of the app page and as the start of
    the cost answer. Null when there is no figure to give, and for a product
    that is gone or was replaced (the page has its own wording for those). */
@@ -560,9 +576,7 @@ export function priceSentence(app) {
   const tableDate = checkedOn(tableDay(app));
   if (soldOnce(app)) {
     const once = onceSentence(app);
-    // One license, and it is the one `pricing.plan` names: that price has its own day.
-    const only = licences(app).length === 1 && licences(app)[0].name === p.plan ? licences(app)[0] : null;
-    return `${name} ${once.text}${inBrackets(once.plan, billedIn(app, licences(app)[0]), checkedOn(only ? headDay(app, only, 'once') : onceDay(app)))}.`;
+    return `${name} ${once.text}${inBrackets(once.plan, billedIn(app, licences(app)[0]), checkedOn(onceDay(app)))}.`;
   }
   const head = headline(app);
   if (head) {
@@ -945,6 +959,27 @@ export function freeAnswer(app, { since = FREE_ANSWER_SINCE } = {}) {
   const trial = trialText(p.freeTierCaps);
   const paid = once ? ` It ${oncePrice(app).text}.` : usage ? ` It ${saleFee(app) ?? 'bills by usage'}.` : low ? `${cheapest(app, low, name, without, laterDay)}${note}` : '';
   return `No, ${name} has no free plan${trial ? `, only ${trial}` : ''}.${p.freePlanNote ? ` ${p.freePlanNote}` : ''}${paid} ${checked}`;
+}
+
+/* An entry with a stored sentence on the free tier and a price: its page leads
+   with the price and answers "Is X free?" in the older wording until the plan
+   table is checked again. */
+export const pricingLed = (app) => {
+  const p = app.pricing ?? {};
+  return !isGone(app) && !isRepurposed(app) && typeof p.freeTier === 'string' && (app.priceMonthly != null || p.once > 0 || (p.unit === 'one-time' && Boolean(p.tiers?.some((t) => t.once > 0))));
+};
+
+/* What the page answers to "Is X free?", from the plan table once it has been
+   checked recently and its fields agree. Null leaves the question out. */
+export const isItFree = (app, name) => freeAnswer(app) ?? (pricingLed(app) ? olderFreeAnswer(app, name) : null);
+
+/* The same answer as a word: 'yes', 'no', or null when the page gives none or
+   says "In part". "No, Spotify Premium is a paid plan, but there is also a free
+   one" is a yes: the vendor has a free plan. */
+export function freePlanOnPage(app) {
+  const said = isItFree(app) ?? '';
+  if (/^No, .+ is a paid plan, but there is also a free one\b/.test(said)) return 'yes';
+  return said.match(/^(?:Yes|No)\b/)?.[0].toLowerCase() ?? null;
 }
 
 /* For an app whose own free plan is on the curated list: the fact with the
