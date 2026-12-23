@@ -662,6 +662,8 @@ export function yearlyText(app) {
   return total ? formatUsd(total) : formatYearly(app, { grouped: true });
 }
 
+const notConfirmed = (app) => `This page has no confirmed price for ${pricedName(app)} today.`;
+
 // No figure to give: say why, from the way the vendor charges.
 function noPrice(app) {
   const p = app.pricing ?? {};
@@ -680,7 +682,7 @@ function noPrice(app) {
   if (isClosedToNew(app)) return `${name} has no paid plans for new customers.`;
   if (p.unit === 'usage') return `${name} bills by usage and lists no fixed monthly price.`;
   if (p.unit === 'custom' && QUOTED.test(basis)) return `${name} does not publish its prices; the vendor quotes them on request.`;
-  return `This page has no confirmed price for ${name} today.`;
+  return notConfirmed(app);
 }
 
 /* "How much does X cost?" for an app that is still sold: the price sentence,
@@ -763,7 +765,7 @@ export function needsPriceClause(app) {
    "costs $59.99 once", "has paid plans from $29 a month". */
 export function noFixedPriceClause(app) {
   if ((app.pricing?.currency ?? 'USD') !== 'USD') return 'has no US dollar price';
-  return priceClause(app).trim() || (app.pricing?.unit === 'usage' ? 'has usage-based pricing' : 'has no fixed price on this page');
+  return priceClause(app).trim() || (app.pricing?.unit === 'usage' ? 'has usage-based pricing' : `has no ${noPrice(app) === notConfirmed(app) ? 'confirmed' : 'fixed'} price on this page`);
 }
 
 /* The paid side of an older free-tier sentence: "Plus costs $12 a month

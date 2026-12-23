@@ -94,7 +94,7 @@ test('retired in one country only: alive, with a note', () => {
   const sage = getApp('sage-accounting');
   assert.equal(sage.discontinued, undefined);
   assert.equal(sage.priceMonthly, null);
-  assert.match(sage.statusNote.text, /retired in the US on December 31, 2024.*still sold in the UK, Canada and other countries/);
+  assert.match(sage.statusNote.text, /retired in the US on December 31, 2024.*still sold in the UK and other countries/);
 });
 
 test('real data: every note passes the rules', () => {

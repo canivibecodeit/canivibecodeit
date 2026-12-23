@@ -124,6 +124,8 @@ test('a limit the vendor does not state is left out of the free plan', () => {
 test('no page falls back to "usage-based" for a price it does not know', () => {
   assert.doesNotMatch(readFileSync('src/pages/alternative/[slug].astro', 'utf8'), /'usage-based'/);
   assert.equal(noFixedPriceClause({ pricing: { currency: 'GBP' } }), 'has no US dollar price');
+  assert.equal(noFixedPriceClause(getApp('make')), 'has no confirmed price on this page');
+  assert.equal(noFixedPriceClause(getApp('personio')), 'has no fixed price on this page');
   for (const app of live.filter((a) => a.priceMonthly == null)) {
     const says = /usage/.test(noFixedPriceClause(app));
     const billed = app.pricing?.unit === 'usage' || app.pricing?.tiers?.some((t) => t.kind === 'usage' || /pay[- ]?as/i.test(t.name));
