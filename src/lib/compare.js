@@ -1,16 +1,15 @@
 /* The /compare/<a>-vs-<b> pages: two apps side by side, built from
-   data/compare (the deciding questions, limits and moving, each answer with
-   its source and the day it was checked) and data/apps (plans, verdicts, free
-   picks). Every sentence is a fixed pattern; nothing is written per page and
-   no side is ever named the winner. */
+   data/compare (what each app is for, the deciding questions, reasons, limits
+   and moving, each answer with its source and the day it was checked) and
+   data/apps (plans, verdicts, free picks). What a team pays is worked out here
+   from the plan tables. No side is ever named the winner. */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { altSearchName } from './alt-page.js';
-import { verdictSentence } from './app-faq.js';
 import { formatUsd, getApp, isClosedToNew, isGone, isRepurposed, productSlug, sortedAlternatives } from './apps.js';
 import { newestDay } from './freshness.js';
-import { conditions as priceConditions, planPriceWord, priceInWords } from './plan-facts.js';
+import { conditions as priceConditions, planPriceWord, priceInWords, yearlySteps, yearTotal } from './plan-facts.js';
 
 const DATA_DIR = process.env.COMPARE_DIR || path.resolve('data/compare');
 
@@ -43,14 +42,14 @@ const onSale = (app) => app && !isGone(app) && !isClosedToNew(app) && !isRepurpo
 const freshPlans = (app, since) => app.pricing?.tiers?.length > 0 && app.pricing.tiersCheckedOn >= since;
 
 /* A short fingerprint of what a reader sees of a plan table: the plans' names,
-   prices, units and price conditions, in any order. Other limits and notes do
-   not count. */
+   prices, units, seats and price conditions, in any order. Other limits and
+   notes do not count. */
 const prints = new WeakMap();
 export function tablePrint(pricing) {
   if (!pricing) return null;
   if (!prints.has(pricing)) {
     const price = (v) => [v?.monthly ?? null, v?.annualPerMonth ?? null];
-    const rows = (pricing.tiers ?? []).map((t) => JSON.stringify([t.name, ...price(t), t.once ?? null, ...price(t.vendorPrice), t.per ?? null, t.unit ?? null, t.minSeats ?? null, t.promo ?? null, priceInWords(t)])).sort();
+    const rows = (pricing.tiers ?? []).map((t) => JSON.stringify([t.name, ...price(t), t.once ?? null, ...price(t.vendorPrice), t.per ?? null, t.unit ?? null, t.minSeats ?? null, t.promo ?? null, priceInWords(t), t.yearlyTotal ?? null, t.seats ?? null])).sort();
     prints.set(pricing, createHash('sha256').update(JSON.stringify([pricing.convertedFrom ?? 'USD', rows])).digest('hex').slice(0, 12));
   }
   return prints.get(pricing);
@@ -133,7 +132,7 @@ export function pairHead(pair) {
   return {
     title: `${a} vs ${b}: ${n} differences, checked`,
     h1: `${a} vs ${b}`,
-    description: `${a} or ${b}? ${n} differences with a source for every answer, both price lists, the limits to know first, and how to move from one to the other.`,
+    description: pair.description,
   };
 }
 
@@ -143,31 +142,37 @@ export function pairHead(pair) {
    rests on questions confirmed for both apps (validate-compare.js). */
 export const conditions = (pair, side) => (side === 'a' ? pair.chooseA : pair.chooseB).map((c) => c.condition);
 
-// One sentence with the first condition of each side.
-export function pickSentence(pair) {
+/* The answer as the page prints it, in one piece, for the FAQPage data: what
+   each app is for, what a team pays, the example, the reasons. */
+export function pickAnswer(pair) {
   const names = pairNames(pair);
-  return `Pick ${names.a} if ${conditions(pair, 'a')[0]}; pick ${names.b} if ${conditions(pair, 'b')[0]}.`;
+  const reasons = ['a', 'b'].map((s) => `Pick ${names[s]} if: ${conditions(pair, s).join('; ')}.`);
+  return [pair.about, ...teamLines(pair), pair.example?.text, ...reasons].filter(Boolean).join(' ');
 }
 
-/* ---------- moving, rebuilding ---------- */
+/* ---------- sources, moving, rebuilding ---------- */
+
+// The page an answer was read on, and the second one where it took two.
+export const sourceLinks = (x) => [x?.url, x?.alsoAt].filter(Boolean);
 
 const endSentence = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
 /* Both directions as the page prints them; `known` is false when neither is
-   confirmed, and the question then stays out of the FAQPage data. */
+   confirmed, and the page then has no such section. */
 export function movingLines(pair) {
   const { a, b } = pairNames(pair);
-  const line = (from, to, x) => ({ label: `${from} to ${to}:`, text: x ? endSentence(x.value) : 'not confirmed.', url: x?.url ?? null });
+  const line = (from, to, x) => ({ label: `${from} to ${to}:`, text: x ? endSentence(x.value) : 'we could not confirm this.', answer: x });
   const lines = [line(a, b, pair.moving.aToB), line(b, a, pair.moving.bToA)];
   return { lines, known: Boolean(pair.moving.aToB || pair.moving.bToA) };
 }
 
-export function rebuildLines(pair) {
+/* The links under the one sentence on rebuilding (`rebuild` in the pair file). */
+export function rebuildLinks(pair) {
   const names = pairNames(pair);
-  return ['a', 'b'].map((side) => {
-    const app = getApp(pair[side]);
-    return { app, label: `${names[side]}:`, text: verdictSentence(app, { where: 'on its page' }) };
-  });
+  return ['a', 'b'].map((side) => ({
+    href: `/${pair[side]}`,
+    text: getApp(pair[side]).verdict === 'no' ? `Why ${names[side]} is hard to replace` : `${names[side]}: the prompt, and what you lose`,
+  }));
 }
 
 /* ---------- plans ---------- */
@@ -193,7 +198,7 @@ export function planPrice(app, t, field) {
   if (t.kind === 'usage') return 'billed by use';
   if (t[field] === 0 || (t.monthly === 0 && t[field] == null)) return 'free';
   if (t.monthly == null && t.annualPerMonth == null) return planPriceWord(t);
-  if (t[field] == null) return field === 'monthly' ? 'yearly only' : 'no yearly price';
+  if (t[field] == null) return field === 'monthly' ? 'yearly only' : (yearlySteps(t) ?? 'no yearly price');
   const own = ownCurrency(app);
   const n = own ? t.vendorPrice?.[field] : t[field];
   if (n == null) return `in ${own.name}`;
@@ -207,15 +212,74 @@ export const priceCells = (app, t) => {
   return words ? [words] : [planPrice(app, t, 'monthly'), planPrice(app, t, 'annualPerMonth')];
 };
 
+// Without a yearly price on any plan the table has no yearly column.
+export const hasYearly = (app) => app.pricing.tiers.some((t) => t.annualPerMonth > 0 || t.yearlyTotal);
+
 // What has to stand with a plan's price: "at least 3 seats", "first-year price".
 export const planConditions = (app, t) => priceConditions(app, t).filter(Boolean).join(', ');
+
+/* ---------- what a team pays ---------- */
+
+export const TEAM_SIZE = 5;
+const cents = (n) => Math.round(n * 100) / 100;
+
+/* What `people` people pay for a plan: `monthly`, `yearly` (per month, billed
+   yearly) or `year` (one price for the year). A price per user counts the
+   minimum of seats; a price for the account needs `seats` on its row, the
+   people it includes. Null when the table cannot tell. */
+export function teamCost(app, plan, people = TEAM_SIZE) {
+  const t = app.pricing?.tiers?.find((x) => x.name === plan);
+  if (!t) return null;
+  if (t.kind === 'usage') return { byUse: true };
+  const own = ownCurrency(app);
+  const price = (field) => (own ? t.vendorPrice?.[field] : t[field]) ?? null;
+  if (price('monthly') == null) return null;
+  const sign = own?.sign ?? '$';
+  if (t.per === 'user') {
+    const n = Math.max(people, t.minSeats ?? 1);
+    if (t.yearlyTotal) return { sign, monthly: cents(price('monthly') * n), yearly: null, year: n <= t.yearlyTotal.upTo ? t.yearlyTotal.price : null, upTo: t.yearlyTotal.upTo };
+    // $4.17 a month is $49.99 a year: five people pay five times that.
+    const perMonth = price('annualPerMonth');
+    const year = perMonth == null ? null : own ? perMonth * 12 : (yearTotal(app, t, perMonth) ?? perMonth * 12);
+    return { sign, monthly: cents(price('monthly') * n), yearly: year == null ? null : cents((year * n) / 12), year: null };
+  }
+  const { included, extra, max } = t.seats ?? {};
+  const more = included === 'unlimited' ? 0 : people - included;
+  if (included === undefined || (more > 0 && !extra) || people > (max ?? Infinity)) return null;
+  const add = more > 0 ? more * extra : 0;
+  return { sign, monthly: cents(price('monthly') + add), yearly: price('annualPerMonth') == null ? null : cents(price('annualPerMonth') + add), year: null };
+}
+
+export const teamMoney = (cost, n) => `${cost.sign}${formatUsd(n, { grouped: true })}`;
+
+/* The lines under the opening: "For five people, Asana Starter costs $67.45 a
+   month, or $54.95 a month billed yearly. Jira Standard costs $48.50, or $950 a
+   year for 1 to 10 users."
+   One per entry of `team`, always worked out from today's plan tables. */
+export function teamLines(pair) {
+  const names = pairNames(pair);
+  return (pair.team ?? []).map(({ a, b, use }) => {
+    const sides = [['a', a], ['b', b]].map(([side, plan]) => ({ plan: `${names[side]} ${plan.replace(/ \([^()]*\)$/, '')}`, cost: teamCost(getApp(pair[side]), plan) }));
+    if (sides.some((s) => !s.cost)) return null;
+    const priced = sides.filter((s) => !s.cost.byUse);
+    const bothMonthly = priced.length === 2 && priced.every((s) => s.cost.yearly == null && s.cost.year == null);
+    const said = sides.map(({ plan, cost }) => {
+      if (cost.byUse) return `${plan} is billed by use, with no price per person.`;
+      const first = cost === priced[0].cost;
+      const yearly = cost.year != null ? `, or ${teamMoney(cost, cost.year)} a year for 1 to ${cost.upTo} users` : cost.yearly != null ? `, or ${teamMoney(cost, cost.yearly)}${first ? ' a month' : ''} billed yearly` : '';
+      const only = !yearly && !bothMonthly ? ', billed monthly only' : '';
+      return `${plan} costs ${teamMoney(cost, cost.monthly)}${first ? ' a month' : ''}${yearly}${only}.`;
+    });
+    return `For five people${use ? ` ${use}` : ''}, ${said.join(' ')}${bothMonthly ? ' Both bill monthly only.' : ''}`;
+  });
+}
 
 /* ---------- free picks ---------- */
 
 const PICKS_MAX = 6;
 
 /* Free picks for either app: the ones on both lists first, then each app's
-   own first picks in turn. `standsIn` says for which of the two. The free
+   own first picks in turn. `standsIn` says on whose list it is. The free
    edition of one of the two is left out: it replaces neither. */
 export function freePicks(pair) {
   const names = pairNames(pair);

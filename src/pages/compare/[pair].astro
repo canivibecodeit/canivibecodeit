@@ -4,7 +4,7 @@
    address of the pair. */
 import Base from '../../layouts/Base.astro';
 import DigestCard from '../../components/DigestCard.astro';
-import VerdictBadge from '../../components/VerdictBadge.astro';
+import Sources from '../../components/CompareSources.astro';
 import { ALTERNATIVES_PAGE_MIN, FACT_RUNS_LABELS, formatLicense, getApp, isOpenSource, pickLicense, productPageLink, sortedAlternatives } from '../../lib/apps.js';
 import {
   answersLastChecked,
@@ -14,6 +14,7 @@ import {
   findPair,
   freePicks,
   freePicksTitle,
+  hasYearly,
   isAnswer,
   movingLines,
   oldTableDay,
@@ -21,11 +22,12 @@ import {
   pairHead,
   pairNames,
   pairPath,
-  pickSentence,
+  pickAnswer,
   PLAN_ROWS_MAX,
   planConditions,
   priceCells,
-  rebuildLines,
+  rebuildLinks,
+  teamLines,
   wasRemoved,
 } from '../../lib/compare.js';
 
@@ -47,15 +49,16 @@ const sides = ['a', 'b'].map((side) => {
     tiers: app.pricing.tiers.slice(0, PLAN_ROWS_MAX),
     moreTiers: Math.max(0, app.pricing.tiers.length - PLAN_ROWS_MAX),
     currency: ownCurrency(app),
+    yearly: hasYearly(app),
     picks: sortedAlternatives(app).length,
     hasAltPage: app.alternatives.length >= ALTERNATIVES_PAGE_MIN,
   };
 });
 const [A, B] = sides;
 const n = differences(pair).length;
-const pick = pickSentence(pair);
+const team = teamLines(pair);
 const moving = movingLines(pair);
-const rebuild = rebuildLines(pair);
+const rebuild = rebuildLinks(pair);
 const picks = freePicks(pair);
 
 const oldDay = oldTableDay(pair);
@@ -69,9 +72,9 @@ const spoken = (lines) => lines.map((l) => `${l.label} ${l.text}`).join(' ');
 
 // Only questions the page prints, with the answer it prints under them.
 const faq = [
-  { q: pickQ, a: pick },
+  { q: pickQ, a: pickAnswer(pair) },
   ...(moving.known ? [{ q: moveQ, a: spoken(moving.lines) }] : []),
-  { q: buildQ, a: spoken(rebuild) },
+  { q: buildQ, a: pair.rebuild },
 ];
 const base = 'https://canivibecodeit.com';
 const jsonld = [
@@ -110,7 +113,9 @@ const answersChecked = answersLastChecked(pair);
 
     <section class="cmp-sec">
       <h2>{pickQ}</h2>
-      <p class="cmp-lead">{pick}</p>
+      <p class="cmp-lead">{pair.about}</p>
+      {team.map((line) => <p class="cmp-lead">{line}</p>)}
+      {pair.example && <p class="cmp-lead">{pair.example.text}</p>}
       {changed.length > 0 && <p class="cmp-note">Compared on {pair.reviewedOn}. The plans of {changed.join(' and ')} have changed since then, so an answer about them may be out of date.</p>}
       <div class="cmp-two">
         {sides.map((s) => (
@@ -128,7 +133,7 @@ const answersChecked = answersLastChecked(pair);
 
     <section class="cmp-sec">
       <h2>{n} differences between {A.name} and {B.name}</h2>
-      <p class="cmp-note">Every answer links to the page it was read on. Where we could not confirm an answer, or the vendor does not state it, the table says so. Those questions, and questions with the same answer for both, are not counted.</p>
+      <p class="cmp-note">Each answer links to the vendor's page.</p>
       <div class="cmp-scroll">
         <table class="alt-table cmp-table">
           <thead>
@@ -141,11 +146,11 @@ const answersChecked = answersLastChecked(pair);
                 {[[A, q.a], [B, q.b]].map(([s, x]) => (
                   <td data-app={s.name}>
                     {isAnswer(x) ? (
-                      <>{x.value} <a class="cmp-src" href={x.url} rel="nofollow noopener" target="_blank" aria-label={`source for ${s.name}`}>source ↗</a></>
+                      <>{x.value}<Sources x={x} of={s.name} /></>
                     ) : x ? (
-                      <><span class="cmp-open">not stated by the vendor</span> <a class="cmp-src" href={x.url} rel="nofollow noopener" target="_blank" aria-label={`page read for ${s.name}`}>page ↗</a></>
+                      <><span class="cmp-open">the vendor does not say</span><Sources x={x} of={s.name} /></>
                     ) : (
-                      <span class="cmp-open">not confirmed</span>
+                      <span class="cmp-open">we could not confirm this</span>
                     )}
                   </td>
                 ))}
@@ -165,17 +170,18 @@ const answersChecked = answersLastChecked(pair);
             <h3>{s.name} plans</h3>
             <table class="alt-table">
               <thead>
-                <tr><th>plan</th><th>monthly</th><th>yearly, per month</th></tr>
+                <tr><th>plan</th><th>monthly</th>{s.yearly && <th>yearly, per month</th>}</tr>
               </thead>
               <tbody>
                 {s.tiers.map((t) => (
                   <tr>
                     <td class="cmp-plan">{t.name}{planConditions(s.app, t) && <small> ({planConditions(s.app, t)})</small>}</td>
-                    {priceCells(s.app, t).map((text, _, cells) => <td colspan={cells.length === 1 ? 2 : undefined}>{text}</td>)}
+                    {priceCells(s.app, t).slice(0, s.yearly ? 2 : 1).map((text, _, cells) => <td colspan={s.yearly && cells.length === 1 ? 2 : undefined}>{text}</td>)}
                   </tr>
                 ))}
               </tbody>
             </table>
+            {!s.yearly && <p class="cmp-note">Monthly billing only.</p>}
             {s.app.pricing.priceNote && <p class="cmp-note">{s.app.pricing.priceNote}</p>}
             <p class="cmp-note">
               {s.currency && `${s.name} sells in ${s.currency.name}; these are its own prices. `}checked {s.app.pricing.tiersCheckedOn} · {s.app.pricing.tiersSources?.[0] && <><a href={s.app.pricing.tiersSources[0]} rel="nofollow noopener" target="_blank">source ↗</a> · </>}<a href={`/${s.app.slug}`}>{s.moreTiers > 0 ? `${s.moreTiers} more plans and what they include` : 'what each plan includes'} →</a>
@@ -187,14 +193,14 @@ const answersChecked = answersLastChecked(pair);
 
     {(A.limits.length > 0 || B.limits.length > 0) && (
       <section class="cmp-sec">
-        <h2>Limits to know first</h2>
+        <h2>Limits</h2>
         <div class="cmp-two">
           {sides.filter((s) => s.limits.length > 0).map((s) => (
             <div>
               <h3>{s.name}</h3>
               <ul>
                 {s.limits.map((l) => (
-                  <li>{l.value} <a class="cmp-src" href={l.url} rel="nofollow noopener" target="_blank" aria-label={`source for ${s.name}`}>source ↗</a></li>
+                  <li>{l.value}<Sources x={l} of={s.name} /></li>
                 ))}
               </ul>
             </div>
@@ -203,21 +209,21 @@ const answersChecked = answersLastChecked(pair);
       </section>
     )}
 
-    <section class="cmp-sec">
-      <h2>{moveQ}</h2>
-      {moving.lines.map((l) => (
-        <p class="cmp-line"><b>{l.label}</b> {l.text}{l.url && <> <a class="cmp-src" href={l.url} rel="nofollow noopener" target="_blank" aria-label="source">source ↗</a></>}</p>
-      ))}
-    </section>
+    {moving.known && (
+      <section class="cmp-sec">
+        <h2>{moveQ}</h2>
+        {moving.lines.map((l) => (
+          <p class="cmp-line"><b>{l.label}</b> {l.text}<Sources x={l.answer} /></p>
+        ))}
+      </section>
+    )}
 
     <section class="cmp-sec">
       <h2>{buildQ}</h2>
-      {rebuild.map((l) => (
-        <p class="cmp-line"><b>{l.label}</b> {l.text}</p>
-      ))}
+      <p class="cmp-line">{pair.rebuild}</p>
       <p class="cmp-badges">
         {rebuild.map((l) => (
-          <a href={`/${l.app.slug}`}><VerdictBadge verdict={l.app.verdict} /> can I vibecode {l.label.slice(0, -1)}? →</a>
+          <a href={l.href}>{l.text} →</a>
         ))}
       </p>
     </section>
@@ -228,7 +234,7 @@ const answersChecked = answersLastChecked(pair);
         <div class="cmp-scroll">
           <table class="alt-table">
             <thead>
-              <tr><th>tool</th><th>stands in for</th><th>license</th><th>runs</th></tr>
+              <tr><th>tool</th><th>our pick for</th><th>license</th><th>runs</th></tr>
             </thead>
             <tbody>
               {picks.map(({ pick: p, standsIn }) => {
@@ -254,7 +260,7 @@ const answersChecked = answersLastChecked(pair);
     )}
 
     <p class="eh-foot">
-      <span>answers checked {answersChecked} · {A.name} plans checked {A.app.pricing.tiersCheckedOn} · {B.name} plans checked {B.app.pricing.tiersCheckedOn} · nobody pays to be listed</span>
+      <span>Checked on {answersChecked}. Nobody pays to be listed.</span>
     </p>
   </main>
 
@@ -350,13 +356,6 @@ const answersChecked = answersLastChecked(pair);
 
   .cmp-plan small {
     font-weight: 400;
-    color: var(--muted);
-  }
-
-  .compare a.cmp-src {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    white-space: nowrap;
     color: var(--muted);
   }
 

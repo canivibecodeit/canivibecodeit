@@ -1,7 +1,7 @@
 /* Shape rules for data/compare/<a>-vs-<b>.json (CONTRIBUTING.md, "Comparison
    pages"). Unknown keys are refused, so research notes and vendor quotes never
    end up in a public file. */
-import { changedTables, daysSince, isAnswer, isLive, WARN_TABLE_DAYS } from './compare.js';
+import { changedTables, daysSince, isAnswer, isLive, teamCost, teamMoney, WARN_TABLE_DAYS } from './compare.js';
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.trim() === v && v.length > 0;
@@ -13,7 +13,12 @@ const CHECKER_WORDS = /could not be read|not readable|pages? read\b|read today|r
 // A page that does not mention something has not said "no".
 const NOT_LISTED = /\b(?:no|not) [\w -]{0,30}\b(?:listed|stated|shown|printed|given|named)\b/i;
 
-const TOP = ['a', 'b', 'names', 'reviewedOn', 'reviewedTables', 'liveSince', 'removedOn', 'questions', 'chooseA', 'chooseB', 'limits', 'moving'];
+const TOP = ['a', 'b', 'names', 'reviewedOn', 'reviewedTables', 'liveSince', 'removedOn', 'about', 'description', 'team', 'example', 'questions', 'chooseA', 'chooseB', 'limits', 'moving', 'rebuild'];
+
+// The sentences written per pair, with the length each may have.
+const WRITTEN = { about: [80, 340], description: [80, 165], rebuild: [60, 260] };
+// The page compares; it names no winner and speaks of no search result.
+const JUDGES = /\b(?:best|better|worse|winner|wins|superior|leading)\b|\u2014/i;
 
 export function validatePair(pair, { file, slugs }) {
   const problems = [];
@@ -30,14 +35,15 @@ export function validatePair(pair, { file, slugs }) {
       only(x, ['notStated', 'url', 'checkedOn'], where);
       if (x.notStated !== true) bad(`${where}.notStated is true or left out`);
     } else {
-      only(x, ['value', 'url', 'checkedOn', 'outsideTable'], where);
+      only(x, ['value', 'url', 'alsoAt', 'checkedOn', 'outsideTable'], where);
       text(x.value, `${where}.value`);
       if (NOT_LISTED.test(x.value ?? '')) bad(`${where}: "not listed" is no confirmed "no"; use notStated`);
     }
     if (x.outsideTable !== undefined && !(Array.isArray(x.outsideTable) && x.outsideTable.length && x.outsideTable.every((v) => isStr(v) && x.value.includes(v)))) {
       bad(`${where}.outsideTable must list words of the answer ("$0.50", "Parked")`);
     }
-    if (typeof x.url !== 'string' || !/^https:\/\/\S+$/.test(x.url)) bad(`${where}.url must be an https address`);
+    for (const k of ['url', 'alsoAt']) if ((k === 'url' || x[k] !== undefined) && (typeof x[k] !== 'string' || !/^https:\/\/\S+$/.test(x[k]))) bad(`${where}.${k} must be an https address`);
+    if (x.alsoAt !== undefined && x.alsoAt === x.url) bad(`${where}.alsoAt is a second page, not the same one`);
     if (!isDay(x.checkedOn)) bad(`${where}.checkedOn must be "YYYY-MM-DD"`);
   };
 
@@ -57,6 +63,40 @@ export function validatePair(pair, { file, slugs }) {
   const prints = pair.reviewedTables;
   if ((pair.reviewedOn === undefined) !== (prints === undefined)) bad('reviewedOn and reviewedTables go together: node scripts/compare-review.mjs sign <pair>');
   if (prints !== undefined && !(isObj(prints) && Object.keys(prints).join() === 'a,b' && Object.values(prints).every((v) => /^[0-9a-f]{12}$/.test(v)))) bad('reviewedTables holds the two fingerprints a and b, as the script writes them');
+
+  for (const [k, [min, max]] of Object.entries(WRITTEN)) {
+    if (pair[k] === undefined) {
+      if (pair.reviewedOn) bad(`${k} is missing: a reviewed pair needs it`);
+      continue;
+    }
+    text(pair[k], k);
+    if (!isStr(pair[k])) continue;
+    if (!pair[k].endsWith('.')) bad(`${k} must end with a full stop`);
+    if (pair[k].length < min || pair[k].length > max) bad(`${k} must have ${min} to ${max} characters, it has ${pair[k].length}`);
+    if (JUDGES.test(pair[k])) bad(`${k} uses "${JUDGES.exec(pair[k])[0]}": describe, name no winner, no long dash`);
+  }
+  if (pair.team === undefined) {
+    if (pair.reviewedOn) bad('team is missing: the plans a team of five is priced on');
+  } else if (!Array.isArray(pair.team) || !pair.team.length || pair.team.length > 2) bad('team must hold one or two entries');
+  else pair.team.forEach((t, i) => {
+    if (!isObj(t)) return bad(`team[${i}] must be an object`);
+    only(t, ['a', 'b', 'use'], `team[${i}]`);
+    for (const s of ['a', 'b']) if (!isStr(t[s])) bad(`team[${i}].${s} must be the name of a plan`);
+    if (t.use !== undefined && !(isStr(t.use) && t.use.startsWith('who ') && !/[.,;]$/.test(t.use))) bad(`team[${i}].use follows "For five people": "who need a timeline"`);
+  });
+  if (pair.example !== undefined) {
+    const x = pair.example;
+    if (!isObj(x)) bad('example must be an object');
+    else {
+      only(x, ['text', 'questions', 'sums'], 'example');
+      text(x.text, 'example.text');
+      if (isStr(x.text) && (!x.text.endsWith('.') || x.text.length > 260 || JUDGES.test(x.text))) bad('example.text must be at most 260 characters, end with a full stop and name no winner');
+      if (!Array.isArray(x.questions) || !x.questions.length || x.questions.some((n) => !pair.questions?.[n - 1])) bad('example.questions must name the rows its facts come from');
+      if (x.sums !== undefined && !(Array.isArray(x.sums) && x.sums.every((s) => isObj(s) && Object.keys(s).join() === 'text,side,plan,people' && isStr(s.text) && x.text?.includes(s.text) && ['a', 'b'].includes(s.side) && isStr(s.plan) && Number.isInteger(s.people)))) {
+        bad('example.sums must hold { "text": "$134.90", "side", "plan", "people" }, each text a price of the example');
+      }
+    }
+  }
 
   if (!Array.isArray(pair.questions) || !pair.questions.length) return [...problems, 'questions must be a non-empty array'];
   pair.questions.forEach((q, i) => {
@@ -87,6 +127,7 @@ export function validatePair(pair, { file, slugs }) {
       text(c.condition, `${where}.condition`);
       if (isStr(c.condition) && !/^(?:[a-z0-9]|[A-Z]{2})/.test(c.condition)) bad(`${where}.condition follows "if": start it in lower case`);
       if (isStr(c.condition) && /[.;]$/.test(c.condition)) bad(`${where}.condition takes no full stop`);
+      if (JUDGES.test(c.condition ?? '')) bad(`${where}.condition names a winner or has a long dash`);
       if (!Array.isArray(c.questions) || !c.questions.length) return bad(`${where}.questions must name the questions it rests on`);
       for (const n of c.questions) {
         const q = pair.questions[n - 1];
@@ -128,12 +169,14 @@ const PRICE = /([$€£])(\d[\d,]*(?:\.\d+)?)/g;
 
 const near = (x, y) => Math.abs(x - y) < 0.011;
 // A price of the table: monthly, yearly per month, the year as a whole (which
-// was divided by 12 and rounded, so to the nearest few cents), or paid once.
+// was divided by 12 and rounded, so to the nearest few cents; or the first step
+// of a plan sold in steps), or paid once.
 function inTable(n, tiers, field) {
   return tiers.some((t) => {
     const at = field === 'usd' ? t : (t.vendorPrice ?? {});
     if (at.monthly != null && near(at.monthly, n)) return true;
     if (at.annualPerMonth != null && (near(at.annualPerMonth, n) || Math.abs(at.annualPerMonth * 12 - n) <= 0.07)) return true;
+    if (field === 'usd' && t.yearlyTotal && near(t.yearlyTotal.price, n)) return true;
     return field === 'usd' && t.once != null && near(t.once, n);
   });
 }
@@ -175,6 +218,19 @@ export function checkAgainstTables(pair, pricing) {
   for (const key of ['chooseA', 'chooseB']) pair[key].forEach((c, i) => look(c.condition, ['a', 'b'], `${key}[${i}]`));
   for (const s of ['a', 'b']) pair.limits[s].forEach((x, i) => look(x.value, [s], `limits.${s}[${i}]`, x.outsideTable));
   for (const k of ['aToB', 'bToA']) if (isAnswer(pair.moving[k])) look(pair.moving[k].value, ['a', 'b'], `moving.${k}`, pair.moving[k].outsideTable);
+  for (const k of ['about', 'description', 'rebuild']) if (pair[k]) look(pair[k], ['a', 'b'], k);
+  // The line for five people has to come out, and a sum in the example has to be right.
+  const app = { a: { pricing: pricing.a }, b: { pricing: pricing.b } };
+  (pair.team ?? []).forEach((t, i) => {
+    for (const s of ['a', 'b']) if (!teamCost(app[s], t[s])) problems.push(`team[${i}].${s}: the plan table of ${pair[s]} does not say what five people pay on "${t[s]}"`);
+  });
+  if (pair.example) {
+    for (const x of pair.example.sums ?? []) {
+      const cost = teamCost(app[x.side], x.plan, x.people);
+      if (cost?.monthly == null || teamMoney(cost, cost.monthly) !== x.text) problems.push(`example: ${x.people} people on ${pair[x.side]} ${x.plan} pay ${cost?.monthly == null ? 'an unknown sum' : teamMoney(cost, cost.monthly)} a month, not ${x.text}`);
+    }
+    look(pair.example.text, ['a', 'b'], 'example', (pair.example.sums ?? []).map((x) => x.text));
+  }
   return problems;
 }
 

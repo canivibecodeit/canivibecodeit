@@ -260,6 +260,14 @@ export function validateApp(app) {
           if (!y || typeof y !== 'object' || Object.keys(y).join() !== 'price,upTo' || !(y.price > 0) || !(Number.isInteger(y.upTo) && y.upTo > 1)) bad(`${w}.yearlyTotal must be { "price", "upTo" }: a year's price and the users it covers`);
           else if (!(t.monthly > 0) || t.annualPerMonth !== null || t.per !== 'user') bad(`${w}.yearlyTotal is for a plan sold per user by the month, with annualPerMonth null`);
         }
+        // How many people a price for the whole account covers, and what one more costs a month.
+        if (t.seats !== undefined) {
+          const s = t.seats;
+          const count = (v) => Number.isInteger(v) && v > 0;
+          if (!s || typeof s !== 'object' || Object.keys(s).some((k) => !['included', 'extra', 'max'].includes(k)) || !(s.included === 'unlimited' || count(s.included)) || (s.extra !== undefined && !(s.extra > 0)) || (s.max !== undefined && !(count(s.max) && s.max >= s.included))) {
+            bad(`${w}.seats must be { "included": people or "unlimited", "extra": price a month, "max": people }`);
+          } else if (t.per === 'user') bad(`${w}.seats is for a price per account; this one is per user`);
+        }
         if (t.yearlyPromo !== undefined && !(t.yearlyPromo === true && t.monthly > 0)) bad(`${w}.yearlyPromo must be true, on a row with a monthly price`);
         if (t.unit !== undefined && t.unit !== null && !(isStr(t.unit) && t.unit.length <= 30)) bad(`${w}.unit must be a short string ("LinkedIn account") or null for a flat price`);
         // Optional: what a row without a monthly price costs by use, as it reads after "costs".

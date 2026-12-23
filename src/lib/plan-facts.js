@@ -229,7 +229,7 @@ const billedIn = (app, t) => (convertedFrom(app, t) ? `billed in ${CURRENCIES[co
    the cent: 16.58 comes from $199, but 4.13 may be $49.50 or $49.60. Null when
    nothing is sure, and for a converted price. */
 const DOLLARS = /(?:\$|\bUSD ?)([\d,]+(?:\.\d+)?)|\b([\d,]+(?:\.\d+)?) ?USD\b/g;
-function yearTotal(app, t, perMonth) {
+export function yearTotal(app, t, perMonth) {
   if (convertedFrom(app, t)) return null;
   const p = app.pricing ?? {};
   const fits = (year) => Math.abs(year / 12 - perMonth) < 0.0051;
