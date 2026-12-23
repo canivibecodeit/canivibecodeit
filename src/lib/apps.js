@@ -357,12 +357,13 @@ export const hasLivePrice = (app) => !isGone(app) && !isRepurposed(app) && app.p
 // tense when the product is gone or no longer what the vendor sells ("was
 // $24/mo", or "gone" when it is gone and never had a fixed price). A live app
 // without a fixed price gets its words from priceText or listPrice
-// (lib/plan-facts.js), which know how it is sold.
-export function priceLabel(app, { grouped = false } = {}) {
+// (lib/plan-facts.js), which know how it is sold; `none` is other text for it
+// (the preview images).
+export function priceLabel(app, { grouped = false, none = null } = {}) {
   const price = app.priceMonthly != null ? `$${formatUsd(app.priceMonthly, { grouped })}/mo` : null;
   if (isGone(app)) return price ? `was ${price}` : 'gone';
-  if (isRepurposed(app)) return price ? `was ${price}` : 'no longer sold';
-  return price ?? 'no fixed price';
+  if (isRepurposed(app)) return price ? `was ${price}` : (none ?? 'no longer sold');
+  return price ?? none ?? 'no fixed price';
 }
 
 // What a reader has to know about that price, printed right after it: who

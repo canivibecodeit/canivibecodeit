@@ -7,7 +7,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { formatYearly, isGone, isOnSale, monthlySpend, priceLabel, priceRemark, yearlySaving } from '../src/lib/apps.js';
-import { listPrice } from '../src/lib/plan-facts.js';
 import { SHOWCASE_MODELS } from '../src/lib/models.js';
 import { STUDIES, paidLabelShort } from '../src/lib/studies.js';
 import { RESULTS, usd as usdCents } from '../src/lib/buildgames-results.js';
@@ -133,14 +132,14 @@ function appCard(app) {
       el('div', { display: 'flex', alignItems: 'center', gap: 22 }, [
         el('div', {
           ...mono(30, v.fg, 700), backgroundColor: v.bg,
-          padding: '14px 28px', borderRadius: 10, flexShrink: 0,
+          padding: '14px 28px', borderRadius: 10,
         }, v.label),
         el(
           'div',
           mono(28, COLORS.muted),
           yearlySaving(app) != null
             ? `${priceLabel(app)} · save $${formatYearly(app, { grouped: true })}/yr`
-            : `${app.paidExtra ? `${app.paidExtra} ` : ''}${listPrice(app, { short: true })}${priceRemark(app)}`
+            : `${app.paidExtra ? `${app.paidExtra} ` : ''}${priceLabel(app, { none: 'pricing varies' })}${priceRemark(app)}`
         ),
       ]),
     ]),
@@ -229,7 +228,7 @@ function studyCard(study) {
       el('div', { display: 'flex', alignItems: 'center', gap: 22 }, [
         el('div', {
           ...mono(30, v.fg, 700), backgroundColor: v.bg,
-          padding: '14px 28px', borderRadius: 10, flexShrink: 0,
+          padding: '14px 28px', borderRadius: 10,
         }, v.label.split(' · ')[0]),
         el('div', mono(28, COLORS.muted), 'one clone attempt, with receipts'),
       ]),
@@ -348,7 +347,7 @@ function siteCard() {
       el('div', { display: 'flex', alignItems: 'center', gap: 22 }, [
         el('div', {
           ...mono(30, COLORS.onGreen, 700), backgroundColor: COLORS.green,
-          padding: '14px 28px', borderRadius: 10, flexShrink: 0,
+          padding: '14px 28px', borderRadius: 10,
         }, 'YES · obviously'),
         el('div', mono(28, COLORS.muted), '$0/mo · this site is also just a prompt'),
       ]),
