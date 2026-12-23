@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsByCategory, getApp, isOnSale } from '../src/lib/apps.js';
-import { allHubs, buildHub, GATE, hubSummary, hubText, mainPrice, staleParts, usdText } from '../src/lib/category-hub.js';
+import { allHubs, buildHub, GATE, hubSummary, hubText, mainPrice, staleParts } from '../src/lib/category-hub.js';
 import { capsProblems, FREE_QUESTIONS, FREE_TABLES, freeLimitsProblems, freeTable, limitText, morePages, MIN_ANSWERS, MIN_ROWS, NOT_STATED, paidPlan, plural } from '../src/lib/free-limits.js';
-import { freePlan } from '../src/lib/plan-facts.js';
+import { freePlan, usdText } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 const DAY = 86_400_000;

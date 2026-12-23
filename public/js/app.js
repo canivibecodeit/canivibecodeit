@@ -212,7 +212,9 @@
         if (!cell || p == null || Number.isNaN(p)) return;
         if (cell.dataset.base === undefined) cell.dataset.base = cell.textContent;
         if (n > 1) {
-          cell.textContent = `${money(p * n)}/mo`;
+          // "about $27/mo": a converted price stays in whole dollars
+          const about = cell.dataset.base.startsWith('about ');
+          cell.textContent = about ? `about ${money(Math.round(p * n))}/mo` : `${money(p * n)}/mo`;
           cell.title = `${n} × ${money(p)}/user/mo`;
         } else {
           cell.textContent = cell.dataset.base;
