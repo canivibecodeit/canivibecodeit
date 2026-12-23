@@ -30,3 +30,14 @@ test('the headline is the monthly price when the plan is sold by the month', () 
   app.priceMonthly = app.pricing.tiers.find((t) => t.name === 'Plus').annualPerMonth;
   assert.match(validateApp(app).join(' '), /yearly-billed rate of "Plus"; use its monthly price, 12/);
 });
+
+test('plan texts do not describe how the price page was read', () => {
+  for (const text of ['Caps were not exposed.', 'No numeric cap.', 'Shown on the live pricing page.', '5 seats at verification']) {
+    const app = structuredClone(getApp('focusmate'));
+    app.pricing.tiers[0].limits = text;
+    assert.match(validateApp(app).join(' '), /state the fact a reader needs/, text);
+  }
+  const app = structuredClone(getApp('focusmate'));
+  app.pricing.tiers[0].limits = '5 unverified projects; 20,000 crawled pages; 2,000 verified emails; HTML editor.';
+  assert.deepEqual(validateApp(app), []);
+});

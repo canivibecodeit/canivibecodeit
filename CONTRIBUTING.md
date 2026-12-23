@@ -147,6 +147,10 @@ lower yearly-billed rate goes in the plan table (`annualPerMonth`). Only when th
 monthly price, divide the yearly price by twelve and say "billed yearly" in
 `pricing.basis`. A cheap first month or a sale price is not a monthly price.
 
+Plan limits, billing terms and extra costs are printed on the app's page. State the fact
+a reader needs, such as "10 projects" or "the limit is not published", and leave out how
+the price page was read.
+
 Also add the app's favicon as `public/icons/<slug>.png` (64px; a favicon service export
 is fine).
 
