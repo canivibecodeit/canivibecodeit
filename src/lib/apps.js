@@ -355,13 +355,15 @@ export const hasLivePrice = (app) => !isGone(app) && !isRepurposed(app) && app.p
 
 // An app's price as text, the one way pages print it: "$24/mo", in the past
 // tense when the product is gone or no longer what the vendor sells ("was
-// $24/mo", or "gone" when it is gone and never had a fixed price). `none` is
-// the text for a live app without a fixed price.
-export function priceLabel(app, { grouped = false, none = 'varies' } = {}) {
+// $24/mo", or "gone" when it is gone and never had a fixed price). A live app
+// without a fixed price gets its words from priceText or listPrice
+// (lib/plan-facts.js), which know how it is sold; `none` is other text for it
+// (the preview images).
+export function priceLabel(app, { grouped = false, none = null } = {}) {
   const price = app.priceMonthly != null ? `$${formatUsd(app.priceMonthly, { grouped })}/mo` : null;
   if (isGone(app)) return price ? `was ${price}` : 'gone';
-  if (isRepurposed(app) && price) return `was ${price}`;
-  return price ?? none;
+  if (isRepurposed(app)) return price ? `was ${price}` : (none ?? 'no longer sold');
+  return price ?? none ?? 'no fixed price';
 }
 
 // What a reader has to know about that price, printed right after it: who
@@ -406,12 +408,13 @@ export const ownFreePlanPick = (app) => (app.alternatives ?? []).find((a) => a.o
 // only a part of what the page reviews (partialFit) comes after the full fits,
 // however many stars it has; one that is about to close (closesOn) comes last.
 // The app's own free plan is left out, here and in every count of free picks.
+// With `picksInOrder` the list keeps the order of the file instead of the stars.
 export function sortedAlternatives(app) {
   return (app.alternatives ?? []).filter((a) => !a.ownFreePlan).sort(
     (a, b) =>
       (typeof a.closesOn === 'string') - (typeof b.closesOn === 'string') ||
       (a.partialFit === true) - (b.partialFit === true) ||
-      (b.stars ?? -1) - (a.stars ?? -1)
+      (app.picksInOrder ? 0 : (b.stars ?? -1) - (a.stars ?? -1))
   );
 }
 
@@ -460,7 +463,7 @@ const PRODUCT_SLUG_BY_HOST = new Map([['www.onyx.app', 'onyx-app'], ['onyx.app',
 export const ALT_PRODUCT_PAGE_MIN = 2;
 
 // Same product, one name, but no page of its own yet.
-const NO_PAGE_YET = new Set(['rss-com-free']);
+const NO_PAGE_YET = new Set(['rss-com-free', 'linkedgrow', 'outreachgenie-free']);
 
 export function productSlug(name, url) {
   if (keptSlug(name)) return keptSlug(name);
@@ -479,6 +482,15 @@ export const isLicenseOnly = (facts) => facts != null && facts.runs === undefine
    (licenseCheckedOn); the other facts keep the day they were checked. */
 export const verifiedText = (f) =>
   `${isLicenseOnly(f) ? 'license' : 'facts'} verified ${f.checkedOn}${f.licenseCheckedOn ? ` · license verified ${f.licenseCheckedOn}` : ''}`;
+
+/* What "free" means on the page of a product that is not open source: the free
+   plan of a paid product (ownFreePlan), the free edition of one, which its name
+   says, or a tool that is free as a whole. */
+const FREE_EDITION = /\b(?:community edition|self-hosted)$/i;
+export function freeKind(name, alts) {
+  if (FREE_EDITION.test(name)) return 'edition';
+  return alts.some((a) => a.ownFreePlan || a.facts?.ownFreePlan) ? 'plan' : null;
+}
 
 let productCache;
 
@@ -522,11 +534,13 @@ export function alternativeProducts() {
         .filter((a) => a.facts)
         .map((a) => a.facts)
         .sort((a, b) => isLicenseOnly(a) - isLicenseOnly(b) || (b.checkedOn ?? '').localeCompare(a.checkedOn ?? ''))[0] ?? null;
+      const name = mode(alts.map((a) => a.name));
       return {
         slug,
-        name: mode(alts.map((a) => a.name)),
+        name,
         url: mode(alts.map((a) => a.url)),
         type: alts.some(isOpenSource) ? 'open-source' : 'free',
+        freeKind: freeKind(name, alts),
         repo,
         stars: numbers?.stars ?? null,
         lastCommit: numbers?.lastCommit ?? null,
@@ -591,6 +605,12 @@ export const FACT_RUNS_LABELS = {
 // The same, with what the vendor's own hosting costs (facts.hosted): "their
 // cloud" alone means the hosted plan is free.
 const HOSTED_NOTES = { paid: ' (paid)', trial: ' (trial only)' };
+/* The limits in `freePlan` are those of the vendor's hosting. On software that
+   can also run on the reader's own machine the label has to say that, unless the
+   entry is itself the free plan of a paid product, or the text names both. */
+export const freePlanLabel = ({ runs, freePlan, ownFreePlan }) =>
+  runs === 'both' && !ownFreePlan && !/\bin their cloud\b/.test(freePlan ?? '') ? 'free hosted plan' : 'free plan';
+
 export function runsText({ runs, hosted }) {
   if (runs === undefined) return null;
   if (runs === 'both' && hosted === 'none') return 'your machine or your server';
@@ -681,6 +701,7 @@ const LIMITED_REPOS = {
   'github.com/baptistearno/typebot.io': 'the Functional Source License',
   'github.com/tldraw/tldraw': 'the tldraw license',
   'github.com/akaunting/akaunting': 'the Business Source License',
+  'github.com/zeroleaks/zeroleaks': 'the Functional Source License',
   'github.com/remotion-dev/remotion': 'the Remotion License',
   'github.com/elie222/inbox-zero': 'its AGPL-3.0 licence with commercial limits',
 };

@@ -20,7 +20,7 @@ test('app and alternatives dates come from the data, not the clock', () => {
   for (const app of allApps()) {
     const d = appLastChecked(app);
     assert.equal(appLastChecked(app, late), d, `${app.slug}: same date whatever the clock says`);
-    const fields = [app.pricing?.checkedOn, app.pricing?.tiersCheckedOn, app.statusNote?.date, ...(app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn])];
+    const fields = [app.pricing?.checkedOn, app.pricing?.tiersCheckedOn, app.statusNote?.date, app.pageNote?.date, ...(app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn])];
     if (d) {
       dated++;
       assert.ok(fields.includes(d), `${app.slug}: ${d} is one of its check dates`);

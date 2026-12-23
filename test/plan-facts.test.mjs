@@ -1,8 +1,8 @@
 /* Sentences built from an app's plan table (lib/plan-facts.js). Run: npm test */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allApps, formatUsd, getApp } from '../src/lib/apps.js';
-import { agreedFreePlan, costAnswer, freeAnswer, FREE_ANSWER_SINCE, planPriceWord, priceSentence } from '../src/lib/plan-facts.js';
+import { allApps, getApp } from '../src/lib/apps.js';
+import { agreedFreePlan, costAnswer, freeAnswer, FREE_ANSWER_SINCE, isConverted, planPriceWord, priceSentence, usdText } from '../src/lib/plan-facts.js';
 
 const plan = (name, monthly, annualPerMonth = null, per = 'workspace') => ({ name, monthly, annualPerMonth, per });
 const make = (caps, tiers, more = {}, pricing = {}) => ({
@@ -147,7 +147,7 @@ test('cost, all apps: whole sentences, the headline price named, no plan table l
     assert.doesNotMatch(a, /undefined|null|NaN|\.\.|\$0(?![.\d])| \.| {2}|\(\)|\(,/, app.slug);
     assert.match(a, /\.$/, app.slug);
     if (app.priceMonthly != null) {
-      assert.ok(a.includes(`$${formatUsd(app.priceMonthly, { grouped: true })}`), `${app.slug}: ${a}`);
+      assert.ok(a.includes(usdText(app.priceMonthly, isConverted(app))), `${app.slug}: ${a}`);
       assert.match(a, /checked \d{4}-\d{2}-\d{2}\)/, app.slug);
     }
   }

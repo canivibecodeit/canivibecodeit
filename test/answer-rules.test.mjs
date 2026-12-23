@@ -2,9 +2,9 @@
    alternative?" that a visitor would notice when they break. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allApps, ALTERNATIVES_PAGE_MIN, getApp, licenseKind, limitedLicense, openCodeText, pickText, projectText, sortedAlternatives } from '../src/lib/apps.js';
+import { allApps, ALTERNATIVES_PAGE_MIN, getApp, hasLivePrice, licenseKind, limitedLicense, openCodeText, pickText, projectText, sortedAlternatives } from '../src/lib/apps.js';
 import { openSourceAnswer } from '../src/lib/app-faq.js';
-import { cheapestPlan, costAnswer, freeAnswer, isConverted, monthlyText, olderFreeAnswer, priceClause, priceSentence, priceText } from '../src/lib/plan-facts.js';
+import { cheapestPlan, costAnswer, freeAnswer, isConverted, monthlyText, needsPriceClause, olderFreeAnswer, priceClause, priceSentence, priceText } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 const plan = (name, monthly, annualPerMonth = null, more = {}) => ({ name, monthly, annualPerMonth, per: 'flat', limits: null, notes: null, ...more });
@@ -201,7 +201,32 @@ test('descriptions: a converted price says about, a yearly price says so, with t
   assert.match(monthlyText(lt), /^about \$/);
   const app = make('no free tier', [plan('Silver', null, 4.17, { notes: 'billed $49.99/year.' })], {}, { priceMonthly: 4.17 });
   assert.equal(monthlyText(app, { year: true }), '$4.17/mo billed yearly ($49.99/yr)');
-  assert.equal(monthlyText({ ...app, priceMonthly: 24, pricing: { ...app.pricing, tiers: [plan('Pro', 24)] } }, { year: true }), '$24/mo ($288/yr)');
+  assert.equal(monthlyText({ ...app, priceMonthly: 24, pricing: { ...app.pricing, tiers: [plan('Pro', 24)] } }, { year: true }), '$24/mo');
+  // sold both ways: the real yearly bill, never twelve times the monthly price
+  const both = (yearly, extra) => monthlyText({ ...app, priceMonthly: 24, pricing: { ...app.pricing, tiers: [plan('Pro', 24, yearly, extra)] } }, { year: true });
+  assert.equal(both(19.99, { notes: '$239.88 billed yearly.' }), '$24/mo, or $239.88 billed yearly');
+  assert.equal(both(13.33), '$24/mo, or $160 billed yearly');
+  assert.equal(both(13.37), '$24/mo, or $13.37/mo billed yearly');
+  assert.equal(both(24), '$24/mo');
+  assert.equal(monthlyText(getApp('headspace'), { year: true }), '$12.99/mo, or $69.99 billed yearly');
+  // the unit in the words of the answer, and commas from $1,000
+  assert.equal(monthlyText(getApp('airtable'), { year: true }), '$24 per collaborator a month, or $240 billed yearly');
+  assert.equal(monthlyText(getApp('homebase')), '$30 per location a month');
+  assert.equal(monthlyText(getApp('uservoice'), { year: true }), '$1,200/mo, or $12,000 billed yearly');
+  for (const a of allApps().filter(hasLivePrice)) {
+    const unit = costAnswer(a).match(/ costs (?:existing customers )?(?:about )?\$[\d,.]+( per [a-zA-Z ]+?) a month/)?.[1];
+    if (unit && !needsPriceClause(a)) assert.ok(monthlyText(a).includes(`${unit} a month`), `${a.slug}: ${monthlyText(a)}`);
+    assert.doesNotMatch(monthlyText(a, { year: true }), /a year billed|\$\d{4}/, a.slug);
+  }
+});
+
+test('one plan in two rows: the yearly bill is the one the yearly row has', () => {
+  // The rates alone would give $15 for crouton and $72 for macrofactor.
+  assert.equal(monthlyText(getApp('crouton'), { year: true }), '$1.99/mo, or $14.99 billed yearly');
+  assert.equal(monthlyText(getApp('macrofactor'), { year: true }), '$11.99/mo, or $71.99 billed yearly');
+  const two = (notes) => monthlyText(make('no free tier', [plan('Pro Monthly', 5, null, { notes: '$5/month.' }), plan('Pro Yearly', null, 3.33, { notes })], {}, { priceMonthly: 5 }), { year: true });
+  assert.equal(two('$39.99/year.'), '$5/mo, or $39.99 billed yearly');
+  assert.equal(two('billed yearly'), '$5/mo, or $40 billed yearly');
 });
 
 test('a table of passes is sold as passes, and the usual price is no offer', () => {

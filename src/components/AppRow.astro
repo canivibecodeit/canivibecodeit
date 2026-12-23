@@ -1,21 +1,28 @@
 ---
-import { CATEGORIES, hasLivePrice, listRemark, priceLabel } from '../lib/apps.js';
+import { CATEGORIES, listRemark } from '../lib/apps.js';
+import { listPrice, listSpend } from '../lib/plan-facts.js';
 import VerdictBadge from './VerdictBadge.astro';
 
 // `price` = the price the page around this row prints for the app elsewhere
 // (category guides); without it the row prints the app's own headline price.
 const { app, rank, votes, price = null } = Astro.props;
 const cat = CATEGORIES[app.category];
+const priceText = price?.text ?? listPrice(app, { short: true });
+// The number behind that text, for "sort: spend" and the team size.
+const spend = listSpend(app);
+// On a phone, category and price share one line beside the verdict. When the
+// two are too long for that, the price gets a line of its own.
+const ownLine = cat.label.length + priceText.length > 16;
 ---
 
 <a
-  class="row"
+  class:list={['row', ownLine && 'price-below']}
   href={`/${app.slug}`}
   data-name={app.name.toLowerCase()}
   data-category={app.category}
   data-verdict={app.verdict}
-  data-price={price ? price.amount : hasLivePrice(app) ? app.priceMonthly : ''}
-  data-unit={app.pricing?.unit ?? ''}
+  data-price={price?.amount ?? spend?.amount ?? ''}
+  data-unit={spend?.perSeat ? 'per-seat' : ''}
 >
   <span class="c-app">
     <span class="rank">{String(rank).padStart(2, '0')}</span>
@@ -23,7 +30,7 @@ const cat = CATEGORIES[app.category];
     <span class="name">{app.name}</span>
   </span>
   <span class="c-cat microlabel">{cat.emoji} {cat.label}</span>
-  <span class="c-price"><span data-amount>{price ? price.text : priceLabel(app)}</span>{listRemark(app) && <small>{` ${listRemark(app)}`}</small>}</span>
+  <span class="c-price"><span data-amount>{priceText}</span>{listRemark(app) && <small>{` ${listRemark(app)}`}</small>}</span>
   <span class="c-verdict"><VerdictBadge verdict={app.verdict} /></span>
   <span class="c-votes" data-votes={app.slug}>{votes}</span>
   <span class="c-save">

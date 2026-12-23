@@ -43,6 +43,14 @@ directly.
   //   "date": "2026-12-22",     // the day it was read on the vendor's page
   //   "url": "https://..."      // that page
   // },
+  // "pageNote": {               // optional, what a reader has to know before using any of the
+  //                             // free picks, e.g. a platform rule they break. Printed at the
+  //   "text": "...",            // top of the alternatives page and above the picks on the app
+  //   "date": "2026-12-23",     // page. Plain text in your own words, at most 300 characters,
+  //   "url": "https://..."      // ends with a full stop; `url` is where it was read
+  // },
+  // "picksInOrder": true,       // optional: list the free picks in the order of this file
+                                 // instead of by stars
   "pricing": {                   // provenance — prices drift, receipts matter
     "plan": "Business", "basis": "monthly per user",
     "unit": "per-seat",          // flat | per-seat | usage | one-time | custom
@@ -87,6 +95,7 @@ directly.
       }
     ],
     // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $25.66"
+    // "chargedLocally": true,   // with convertedFrom: listed in it, charged in the buyer's own currency
                                  // and name it; converted at the ECB rate of checkedOn, named in "notes"
     // "once": 9.99,             // unit "one-time" without a priced row in tiers
     // "passDays": 30,           // what "once" buys is a pass for that many days
@@ -175,7 +184,7 @@ valuable PRs you can send.
 site multiplies it by the team size you type in. Pick the unit that matches how the
 vendor actually charges: `flat` (one price per month), `per-seat` (per user),
 `usage` (metered credits/events), `one-time` (a single purchase), `custom` ("contact
-sales").
+sales"). "Sort: spend" uses the monthly price a row shows; a "from $13/mo" price counts as 13.
 
 If the vendor sells the plan by the month, `priceMonthly` is that monthly price, and the
 lower yearly-billed rate goes in the plan table (`annualPerMonth`). Only when there is no
@@ -286,8 +295,9 @@ best first. Every entry must clear all four bars:
    library, framework, or API. A polished self-hosted app (one container, real
    docs, real website) counts; a bare build-from-source repo does not.
 2. **Actually free, indefinitely** — a real OSS license, or a free tier that
-   genuinely covers replacing the paid app long-term. No trials, no crippled
-   tiers.
+   genuinely covers replacing the paid app long-term. No trials. Where a free
+   plan has limits, the entry names the known ones (`desc`, `gapVsPaid` or
+   `freePlan`).
 3. **Real and maintained** — not archived, active within ~12 months, real
    adoption (rough bar: 500+ stars or active releases plus a real docs site).
 4. **An alternative to this app's core job**, not an adjacent tool.
@@ -320,7 +330,8 @@ The same product can be an alternative to many apps. The site shows one pair of
 `checkedOn` (same day: the later commit month). So read both again whenever you
 renew an entry's `checkedOn`; you don't have to touch the other files.
 
-Pages order the picks by stars. `"partialFit": true` on an entry puts it after
+Pages order the picks by stars, or as listed when the app has
+`"picksInOrder": true` (stars say little about these picks). `"partialFit": true` on an entry puts it after
 the others, whatever its stars: use it when the product does only a part of what
 the page's app is for and the entry's own text says so (a workspace that also
 draws mind maps, on a mind map app). Leave it off otherwise. It adds no label.
@@ -348,7 +359,8 @@ padding it. The one exception is a block that only has `license`, `sources` and
 only the license of a full block again, keep `checkedOn` and add
 `licenseCheckedOn`; the page prints both days. `hosted` and
 `freePlan` say what the vendor's own hosting costs;
-`"ownFreePlan": true` marks an entry that is the free plan of a paid product. A
+`"ownFreePlan": true` marks an entry that is the free plan of a paid product: its
+page then says "Free plan" instead of "Genuinely free". A
 category page shows an entry that runs in the vendor's cloud only with `hosted`
 filled in.
 

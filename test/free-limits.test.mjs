@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsByCategory, getApp, isOnSale } from '../src/lib/apps.js';
-import { allHubs, buildHub, GATE, hubSummary, hubText, mainPrice, staleParts, usdText } from '../src/lib/category-hub.js';
+import { allHubs, buildHub, GATE, hubSummary, hubText, mainPrice, staleParts } from '../src/lib/category-hub.js';
 import { capsProblems, FREE_QUESTIONS, FREE_TABLES, freeLimitsProblems, freeTable, limitText, morePages, MIN_ANSWERS, MIN_ROWS, NOT_STATED, paidPlan, plural } from '../src/lib/free-limits.js';
-import { freePlan } from '../src/lib/plan-facts.js';
+import { freePlan, usdText } from '../src/lib/plan-facts.js';
 import { validateApp } from '../src/lib/validate-app.js';
 
 const DAY = 86_400_000;
@@ -162,7 +162,7 @@ test('one page prints one price per product', () => {
   }
   // the list of all paid apps on the page takes the same field
   assert.match(readFileSync('src/pages/category/[cat].astro', 'utf8'), /<AppRow [^>]*price=\{hub\?\.prices\.get\(app\.slug\)\}/);
-  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /\{price \? price\.text : priceLabel\(app\)\}/);
+  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /const priceText = price\?\.text \?\? listPrice\(/);
   // a guide without the table keeps the headline prices
   assert.equal(allHubs({ now }).find((h) => !cats.includes(h.cat)).prices.size, 0);
 });
@@ -174,6 +174,8 @@ test('a price we converted to dollars says "about"', () => {
   assert.equal(about((p) => { p.tiers.find((x) => x.name === p.freeLimits.paidPlan).notes = 'Converted from EUR 25 monthly.'; }), true);
   for (const app of withLimits.filter((a) => a.pricing.convertedFrom && paidPlan(a))) assert.equal(paidPlan(app).converted, true, app.slug);
   assert.equal(usdText(28.84, true), 'about $29');
+  assert.equal(usdText(10.4, true), 'about $10');
+  assert.equal(usdText(5.34, true), 'about $5.34');
   assert.equal(usdText(9.9, false), '$9.90');
 });
 
@@ -232,4 +234,11 @@ test('every row of the page carries the vendor link and the day', () => {
   const src = readFileSync('src/components/FreePlanTable.astro', 'utf8');
   assert.match(src, /class="fp-day">\s*<span>\s*<a href=\{r\.url\} target="_blank" rel="nofollow noopener">\{day\(r\.checkedOn\)\}/);
   assert.match(readFileSync('src/components/CategoryHub.astro', 'utf8'), /\{hub\.freePlanTable && <FreePlanTable table=\{hub\.freePlanTable\} \/>\}/);
+});
+
+test('the first paid plan says when its price is not the whole story', () => {
+  const life = paidPlan(getApp('tidycal'));
+  assert.deepEqual(life.once, { name: 'Individual Lifetime', price: 29 });
+  assert.match(paidPlan(getApp('surveymonkey')).condition, /\$25\/mo yearly rate only in the US, UK and Australia/);
+  assert.equal(paidPlan(getApp('tally')).once, undefined);
 });
