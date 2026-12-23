@@ -270,6 +270,26 @@ export function validateApp(app) {
         // What our own note says about a price has to be on the row: only that is printed.
         if (priced && t.kind === undefined && NOT_ON_SALE.test(t.notes ?? '')) bad(`${w}: the note says it is not on sale yet: set kind "restricted"`);
         if (priced && t.kind === undefined && !t.promo && !t.condition && isAnOffer(t)) bad(`${w}: the note says the price is an offer: set promo`);
+        // A yearly plan sold in steps of team size has one price for the step, none per user.
+        if (t.yearlyTotal !== undefined) {
+          const y = t.yearlyTotal;
+          if (!y || typeof y !== 'object' || Object.keys(y).join() !== 'price,upTo' || !(y.price > 0) || !(Number.isInteger(y.upTo) && y.upTo > 1)) bad(`${w}.yearlyTotal must be { "price", "upTo" }: a year's price and the users it covers`);
+          else if (!(t.monthly > 0) || t.annualPerMonth !== null || t.per !== 'user') bad(`${w}.yearlyTotal is for a plan sold per user by the month, with annualPerMonth null`);
+        }
+        // Seats sold in steps: the team sizes there are.
+        if (t.seatSteps !== undefined) {
+          const l = t.seatSteps;
+          if (!Array.isArray(l) || l.length < 2 || l.some((n, i) => !Number.isInteger(n) || n <= (l[i - 1] ?? 0))) bad(`${w}.seatSteps must be a rising list of team sizes`);
+          else if (t.per !== 'user' || l[0] !== (t.minSeats ?? 1)) bad(`${w}.seatSteps is for a price per user, and starts at minSeats`);
+        }
+        // How many people a price for the whole account covers, and what one more costs a month.
+        if (t.seats !== undefined) {
+          const s = t.seats;
+          const count = (v) => Number.isInteger(v) && v > 0;
+          if (!s || typeof s !== 'object' || Object.keys(s).some((k) => !['included', 'extra', 'max'].includes(k)) || !(s.included === 'unlimited' || count(s.included)) || (s.extra !== undefined && !(s.extra > 0)) || (s.max !== undefined && !(count(s.max) && s.max >= s.included))) {
+            bad(`${w}.seats must be { "included": people or "unlimited", "extra": price a month, "max": people }`);
+          } else if (t.per === 'user') bad(`${w}.seats is for a price per account; this one is per user`);
+        }
         if (t.yearlyPromo !== undefined && !(t.yearlyPromo === true && t.monthly > 0)) bad(`${w}.yearlyPromo must be true, on a row with a monthly price`);
         if (t.unit !== undefined && t.unit !== null && !(isStr(t.unit) && t.unit.length <= 30)) bad(`${w}.unit must be a short string ("LinkedIn account") or null for a flat price`);
         // Optional: what a row without a monthly price costs by use, as it reads after "costs".
@@ -278,6 +298,12 @@ export function validateApp(app) {
           if (t.monthly > 0 || t.annualPerMonth > 0 || t.once > 0) bad(`${w}.rate is for a row without a monthly, yearly or one-time price`);
         }
         if (t.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(t.convertedFrom)) bad(`${w}.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
+        if (t.vendorPrice !== undefined) {
+          const v = t.vendorPrice;
+          const amount = (n) => n === null || (typeof n === 'number' && Number.isFinite(n) && n >= 0);
+          if (!v || typeof v !== 'object' || Object.keys(v).sort().join() !== 'annualPerMonth,monthly' || !amount(v.monthly) || !amount(v.annualPerMonth)) bad(`${w}.vendorPrice must be { monthly, annualPerMonth } in the vendor's currency`);
+          if (!(t.convertedFrom ?? p.convertedFrom)) bad(`${w}.vendorPrice needs convertedFrom, the currency it is in`);
+        }
       });
       // The headline is the monthly price when the plan is sold by the month.
       if (typeof app.priceMonthly === 'number' && Array.isArray(p.tiers)) {

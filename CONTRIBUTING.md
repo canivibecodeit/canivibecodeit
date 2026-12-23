@@ -81,6 +81,12 @@ directly.
         // "minSeats": 3         // the plan starts at 3 seats; required when "limits" says so
         // "promo": "first-year price" // the price is an offer; printed next to it
         // "condition": "can renew at a higher price" // anything else to know with the price; printed next to it
+        // "yearlyTotal": { "price": 950, "upTo": 10 } // a yearly plan sold in steps of team size:
+                                 // the first step's price and users; annualPerMonth is null
+        // "seatSteps": [2, 3, 4, 5, 10] // seats sold in steps: the team sizes there are
+        // "seats": { "included": 1, "extra": 20, "max": 5 } // a price for the whole account:
+                                 // the people it covers (or "unlimited"), what one more costs
+                                 // a month, and the most there can be
         // "yearlyPromo": true   // only annualPerMonth is an offer; sentences leave it out
         // "once": 59.99         // USD paid once (monthly and annualPerMonth null);
         //                       // null: a license that costs less than the others, price not confirmed
@@ -370,6 +376,78 @@ The prompt is the product. It must be:
 - **15–30 lines.** If it needs more, the verdict probably isn't "yes".
 - **Honest** — no accounts/cloud/telemetry unless the app genuinely needs it; secrets
   go in `.env`; include README/permissions notes where relevant.
+
+## Comparison pages
+
+`/compare/<a>-vs-<b>` puts two apps side by side. Each pair is one file,
+`data/compare/<a>-vs-<b>.json`, with the two slugs in alphabetical order; the other
+order redirects. The page takes plans, verdicts and free picks from `data/apps`, and
+this from the pair file:
+
+- `about` — the opening: what each app is for and the difference that decides, in two or
+  three sentences. The first thing a visitor reads, so no detail of a free plan first.
+- `description` — the page's description for search results, 165 characters at most.
+- `team` — the plans a team of five is priced on, the ones the reasons speak about:
+  `[{ "a": "Starter", "b": "Standard" }]`, at most two, each with an optional `use`
+  ("who need a timeline"), `note` ("These are list prices."), `aside` and `plus` (a few
+  words for one side: `{ "b": "which includes LinkedIn" }` after the plan's name,
+  `{ "b": "use above its limits" }` after its price) and `"dollars": true` (a vendor's own
+  currency also in dollars). The page works the sums out from the plan tables. A price for
+  the whole account needs `seats` on its row of the app's plan table. In a text, write a
+  conversion as "€139 (about $149)", at the rate of the plan table.
+- `example` (optional) — one sentence with a case from daily use: `text`, the `questions`
+  its facts come from, and `sums` for a figure that is worked out
+  (`{ "text": "$134.90", "side": "a", "plan": "Starter", "people": 10 }`).
+- `priceScope` (optional) — an answer (`value`, `url`, `checkedOn`) that says which product
+  the prices are for, when a vendor sells two under nearly the same name. Printed after them.
+- `rebuild` — one or two sentences on what an AI agent can rebuild and what is hard to
+  copy, in line with the verdicts of both apps.
+- `questions` — what decides between the two, in this order: what the app is for, people
+  and price, limits, details; a row with an open answer comes last. `a` and `b` each hold `value` (a short
+  answer in our own words), `url` (the page it was read on) and `checkedOn`. An answer
+  you could not confirm is `null`: the page then prints "We could not confirm this". When you read
+  the page and it does not say, use `{ "notStated": true, "url", "checkedOn" }`; a page
+  that lists no such thing is no "no". Neither is counted. Set `"difference": false` when
+  both answers mean the same to the question as asked: yes on both sides (also when the
+  plan or the detail differs), the same number, or the same step of the price list (the
+  second paid plan on both). "Partly" on both sides for different things is a difference,
+  and so is the same export on another plan. Do not reword a question or add a row to reach 6.
+- `chooseA` / `chooseB` — conditions that follow "Pick X if", each naming the
+  `questions` it rests on (counted from 1), the one that concerns most buyers first.
+  Each question must be confirmed for both apps, with different answers. Never a winner.
+  When another row or a limit of the page narrows a condition, the condition says so:
+  "you are at most 2 people and need a calendar without paying".
+- `limits` and `moving` — answers of the same shape. A limit that repeats a row of the
+  table stays out. With both ways of `moving` open, the page has no such section.
+- `reviewedOn` and `reviewedTables` — the day somebody compared the whole text with both
+  current plan tables, and the fingerprints of those tables (plan names, prices, units, price conditions).
+  Read the pair first, then run `node scripts/compare-review.mjs sign <a>-vs-<b>`, which
+  writes both. Without them there is no page.
+- `liveSince` — the day the page went online. After a deploy, run
+  `node scripts/compare-review.mjs live` and commit it.
+- `removedOn` (optional) — the day a live page was taken off; its address then leads to
+  `/compare`. Set it on every live page that goes off, also when that has another reason
+  (an app closes, an answer is withdrawn and fewer than 6 differences are left): without
+  it the address answers 404.
+- `alsoAt` (optional, on an answer) — the second page, when it took two.
+- `picksFrom` (optional) — `["a"]` when only the free picks of that app fit the page.
+- `names` (optional) — the short name, where the app's own is longer.
+- `outsideTable` (optional, on an answer) — prices or plan names in it that are no plan
+  prices, such as a fee: `["$0.50"]`.
+
+No quotes and no notes: the validator refuses unknown keys. On a reviewed pair it also
+refuses a price or plan name that is not in the app's current plan table, and warns when
+a table was checked more than 90 days ago. From 120 days on, the page says so above the
+prices. A vendor that sells in another currency (`convertedFrom` in the app file) needs
+`"vendorPrice": { "monthly", "annualPerMonth" }` on each priced row; the page prints
+those, and no condition names a price.
+
+A page exists only when `reviewedOn` is set, both apps are sold, at least 6 questions are
+confirmed for both with different answers, both plan tables were checked since
+1 December 2026, and they are the ones in `reviewedTables` (`src/lib/compare.js`). When a
+plan table changes later, a page with `liveSince` stays up and says when it was compared
+and whose plans changed; `npm run validate` warns, and `node scripts/compare-review.mjs`
+lists the pairs that need a new look.
 
 ## House rules
 

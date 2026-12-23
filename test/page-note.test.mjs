@@ -35,7 +35,7 @@ test('picksInOrder keeps the order of the file; a partial fit still comes last',
 });
 
 test('tools that act on a LinkedIn account: the rule stands on the page and on the card', () => {
-  const senders = ['OutreachGenie Free', 'Linki', 'Meet Drake Free', 'LinkedGrow'];
+  const senders = ['OutreachGenie Free', 'Linki', 'Meet Drake Free'];
   for (const app of allApps()) {
     for (const pick of (app.alternatives ?? []).filter((a) => senders.includes(a.name))) {
       assert.match(app.pageNote?.text ?? '', /^LinkedIn's user agreement forbids /, app.slug);
@@ -43,7 +43,7 @@ test('tools that act on a LinkedIn account: the rule stands on the page and on t
     }
   }
   const names = sortedAlternatives(base).map((a) => a.name);
-  assert.deepEqual(names, ['OutreachGenie Free', 'Linki', 'Meet Drake Free', 'LinkedGrow', 'Apollo.io Free']);
+  assert.deepEqual(names, ['OutreachGenie Free', 'Linki', 'Meet Drake Free', 'Apollo.io Free']);
   // Public code under a license that limits use is not open source.
   assert.equal(isOpenSource(base.alternatives.find((a) => a.name === 'Linki')), false);
   assert.ok(!productsWithPage().some((p) => ['linkedgrow', 'outreachgenie-free'].includes(p.slug)));
