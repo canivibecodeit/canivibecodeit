@@ -232,7 +232,7 @@ function appRow(app) {
     original_price_month: once == null ? own : null,
     original_price_once: once == null ? null : own,
     price_checked_on: p.checkedOn ?? null,
-    price_source: p.source ?? null,
+    price_source: p.source ?? p.tiersSources?.[0] ?? null,
     free_plan: free,
     free_plan_limits: free === 'yes' ? p.freeTierCaps ?? null : null,
     free_picks: picks.length,

@@ -171,8 +171,8 @@ test('a converted price carries the vendor’s own amount, or is left out', () =
     }
   }
   assert.ok(rates.size > 30);
-  // The dollar amounts of these two are the vendor's own estimates, in whole dollars.
-  const WHOLE = ['weglot', 'llm-pulse'];
+  // The dollar amounts of these three are the vendor's own estimates, in whole dollars.
+  const WHOLE = ['weglot', 'llm-pulse', 'supernotes'];
   for (const [app, list] of rates) assert.ok(Math.max(...list) / Math.min(...list) < (WHOLE.includes(app) ? 1.04 : 1.01), `${app}: ${list}`);
 });
 
@@ -196,6 +196,9 @@ test('a price from an article says so, with the article as its source, and is ne
   const open = apps.filter((r) => r.price_status === 'not confirmed');
   assert.equal(numbers().notConfirmed, open.length);
   for (const r of open) assert.deepEqual([r.price_usd_month, r.price_usd_once, priceText(getApp(r.slug))], [null, null, 'not confirmed'], r.slug);
+  // "with the source and date of each price"
+  for (const r of apps) if (r.price_usd_month != null || r.price_usd_once != null) assert.ok(r.price_source && r.price_checked_on, r.slug);
+  assert.ok(plans.every((r) => r.source && r.checked_on));
   // Nothing on the page or in the head claims that every price was read on the vendor's page.
   for (const t of [pageDescription(), datasetLd().description, ...Object.values(FILES).flatMap((f) => Object.values(f.columns))]) assert.doesNotMatch(t, /\b(?:each|every|all) (?:row|price)s?\b[^.]*\b(?:checked|vendor)/i, t);
 });
