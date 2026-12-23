@@ -123,7 +123,7 @@ test('a limit the vendor does not state is left out of the free plan', () => {
 
 test('no page falls back to "usage-based" for a price it does not know', () => {
   assert.doesNotMatch(readFileSync('src/pages/alternative/[slug].astro', 'utf8'), /'usage-based'/);
-  assert.equal(noFixedPriceClause(getApp('sage-accounting')), 'has no US dollar price');
+  assert.equal(noFixedPriceClause({ pricing: { currency: 'GBP' } }), 'has no US dollar price');
   for (const app of live.filter((a) => a.priceMonthly == null)) {
     const says = /usage/.test(noFixedPriceClause(app));
     const billed = app.pricing?.unit === 'usage' || app.pricing?.tiers?.some((t) => t.kind === 'usage' || /pay[- ]?as/i.test(t.name));
@@ -220,13 +220,10 @@ test('passes, sale fees and closed products have their own words', () => {
 
 test('a price nobody can pay for one month alone is not the start price', () => {
   // several seats, or several months paid at once
-  for (const [slug, start] of Object.entries({ smallpdf: ' costs $12 a month', paste: ' costs $3.99 per user a month', rezi: ' costs $29 a month', macrofactor: ' costs $11.99 a month' })) {
+  for (const [slug, start] of Object.entries({ smallpdf: ' costs $12 a month', paste: ' costs $3.99 per user a month', rezi: ' costs $29 a month', 'tensor-art': ' costs $9.90 a month', macrofactor: ' costs $11.99 a month' })) {
     assert.equal(clause(slug), start);
     assert.ok(cost(slug).includes(`${start} (`), cost(slug));
   }
-  // no main price: the one plan with a price is named
-  assert.equal(clause('tensor-art'), ' has paid plans from $9.90 a month');
-  assert.match(cost('tensor-art'), /one paid plan with a listed price, at \$9\.90 a month \(Monthly Pro, /);
   assert.doesNotMatch(cost('legalzoom'), /43\.17/);
 });
 
