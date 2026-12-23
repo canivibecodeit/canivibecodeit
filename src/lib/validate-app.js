@@ -241,7 +241,8 @@ export function validateApp(app) {
         // Optional: what a row is when it is not a plan by itself, its price
         // when it is bought once, a unit of its own, the vendor's currency.
         if (t.kind !== undefined && !TIER_KINDS.includes(t.kind)) bad(`${w}.kind must be ${TIER_KINDS.join(' | ')}`);
-        if (t.once !== undefined) {
+        // null: a licence that costs less than the others, without a price we could confirm
+        if (t.once !== undefined && t.once !== null) {
           if (!(typeof t.once === 'number' && Number.isFinite(t.once) && t.once > 0)) bad(`${w}.once must be a number above 0`);
           if (t.monthly || t.annualPerMonth) bad(`${w}: a price paid once and a monthly price belong in two rows`);
         }

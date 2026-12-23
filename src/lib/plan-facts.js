@@ -372,6 +372,9 @@ export const soldOnce = (app) =>
 const FOR_GOOD = /\b(?:lifetime|forever|perpetual)\b/i;
 const lifetime = (app) => licences(app).find((t) => FOR_GOOD.test(`${t.name} ${t.limits ?? ''}`)) ?? null;
 
+// A cheaper licence whose price we don't have (`once: null`): no "from" then.
+const cheaperUnknown = (app) => planTable(app).some((t) => t.once === null);
+
 function oncePrice(app) {
   const p = app.pricing ?? {};
   const list = licences(app);
@@ -384,6 +387,9 @@ function oncePrice(app) {
     return once > 0 ? { text: `costs ${usd(app, null, once)} ${what}`, plan: p.passDays ? null : p.plan } : { text: 'is sold as a one-time purchase', plan: p.plan };
   }
   const [low, top] = [list[0], list.at(-1)];
+  if (cheaperUnknown(app)) {
+    return { text: `costs ${usd(app, low, low.once)} once${inBrackets(...planAndConditions(app, low))}${low === top ? '' : ` or ${usd(app, top, top.once)}${inBrackets(...planAndConditions(app, top))}`}`, plan: null };
+  }
   // A pass runs out: nobody buys the product for good with one.
   const bought = list.every((t) => /\bpass$/i.test(t.name)) ? 'is sold as passes' : 'is bought once';
   return same(low.once, top.once)
@@ -411,7 +417,8 @@ function onceSentence(app) {
   return known;
 }
 
-// And in a few words: "$9 once", "$5 once for 30 days", "from $20 once".
+// And in a few words: "$9 once", "$5 once for 30 days", "from $20 once",
+// "from $3.99 for a 3-day pass", "$259 once (All Platforms)".
 function onceLabel(app) {
   const p = app.pricing ?? {};
   const list = licences(app);
@@ -420,7 +427,10 @@ function onceLabel(app) {
   if (list.length) {
     const main = days ? list.find((t) => t.name === p.plan) : null;
     if (main) return `${usd(app, main, main.once)} once${term}`;
-    return `${same(list[0].once, list.at(-1).once) ? '' : 'from '}${usd(app, list[0], list[0].once)} once`;
+    const low = usd(app, list[0], list[0].once);
+    if (cheaperUnknown(app)) return `${low} once (${list[0].name})`;
+    const pass = /^\d+-day pass$/i.test(list[0].name);
+    return `${same(list[0].once, list.at(-1).once) ? '' : 'from '}${low} ${pass ? `for a ${list[0].name}` : 'once'}`;
   }
   const each = planTable(app).find((t) => t.rate);
   if (each) return each.rate;
