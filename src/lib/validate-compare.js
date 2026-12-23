@@ -2,6 +2,7 @@
    pages"). Unknown keys are refused, so research notes and vendor quotes never
    end up in a public file. */
 import { changedTables, daysSince, isAnswer, isLive, teamCost, teamMoney, WARN_TABLE_DAYS } from './compare.js';
+import { wholeUsd } from './plan-facts.js';
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.trim() === v && v.length > 0;
@@ -180,7 +181,7 @@ const NOT_A_PLAN = /^(?:Start|Team|Teams|Standard|Grow|Personal|Early|Medium|Cor
 const PRICE = /([$€£])(\d[\d,]*(?:\.\d+)?)/g;
 
 // Our conversion behind a vendor's own price: "€139 (about $149)".
-const CONVERTED = /[€£](\d[\d,]*(?:\.\d+)?) \(about \$(\d[\d,]*)\)/g;
+const CONVERTED = /[€£](\d[\d,]*(?:\.\d+)?) \(about \$(\d[\d,]*(?:\.\d+)?)\)/g;
 // A price that has no dollar amount to compare it with.
 const unlike = (text) => {
   const left = text.replace(CONVERTED, '');
@@ -219,9 +220,9 @@ export function checkAgainstTables(pair, pricing) {
   }
   const look = (said, sides, where, allowed = []) => {
     const tiers = sides.flatMap((s) => tables[s]);
-    // A conversion is the one of the plan table, in whole dollars.
+    // A conversion is the one of the plan table, rounded as everywhere (usdText).
     const text = said.replace(CONVERTED, (all, own, usd) => {
-      const right = tiers.some((t) => ['monthly', 'annualPerMonth'].some((k) => t.vendorPrice?.[k] === toNumber(own) && Math.round(t[k]) === toNumber(usd)));
+      const right = tiers.some((t) => ['monthly', 'annualPerMonth'].some((k) => t.vendorPrice?.[k] === toNumber(own) && Math.abs(wholeUsd(t[k]) - toNumber(usd)) < 0.006));
       if (!right) problems.push(`${where} converts "${all}", which is not the rate of the plan table`);
       return all.replace(/ \(about .*$/, '');
     });

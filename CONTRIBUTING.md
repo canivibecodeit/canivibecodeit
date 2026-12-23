@@ -87,6 +87,7 @@ directly.
       }
     ],
     // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $25.66"
+    // "chargedLocally": true,   // with convertedFrom: listed in it, charged in the buyer's own currency
                                  // and name it; converted at the ECB rate of checkedOn, named in "notes"
     // "once": 9.99,             // unit "one-time" without a priced row in tiers
     // "passDays": 30,           // what "once" buys is a pass for that many days
@@ -175,7 +176,7 @@ valuable PRs you can send.
 site multiplies it by the team size you type in. Pick the unit that matches how the
 vendor actually charges: `flat` (one price per month), `per-seat` (per user),
 `usage` (metered credits/events), `one-time` (a single purchase), `custom` ("contact
-sales").
+sales"). "Sort: spend" uses the monthly price a row shows; a "from $13/mo" price counts as 13.
 
 If the vendor sells the plan by the month, `priceMonthly` is that monthly price, and the
 lower yearly-billed rate goes in the plan table (`annualPerMonth`). Only when there is no

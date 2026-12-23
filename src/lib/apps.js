@@ -355,13 +355,15 @@ export const hasLivePrice = (app) => !isGone(app) && !isRepurposed(app) && app.p
 
 // An app's price as text, the one way pages print it: "$24/mo", in the past
 // tense when the product is gone or no longer what the vendor sells ("was
-// $24/mo", or "gone" and "no longer sold" when there is no last price). `none` is
-// the text for a live app without a fixed price.
-export function priceLabel(app, { grouped = false, none = 'varies' } = {}) {
+// $24/mo", or "gone" when it is gone and never had a fixed price). A live app
+// without a fixed price gets its words from priceText or listPrice
+// (lib/plan-facts.js), which know how it is sold; `none` is other text for it
+// (the preview images).
+export function priceLabel(app, { grouped = false, none = null } = {}) {
   const price = app.priceMonthly != null ? `$${formatUsd(app.priceMonthly, { grouped })}/mo` : null;
   if (isGone(app)) return price ? `was ${price}` : 'gone';
-  if (isRepurposed(app)) return price ? `was ${price}` : 'no longer sold';
-  return price ?? none;
+  if (isRepurposed(app)) return price ? `was ${price}` : (none ?? 'no longer sold');
+  return price ?? none ?? 'no fixed price';
 }
 
 // What a reader has to know about that price, printed right after it: who
@@ -676,6 +678,7 @@ const LIMITED_REPOS = {
   'github.com/baptistearno/typebot.io': 'the Functional Source License',
   'github.com/tldraw/tldraw': 'the tldraw license',
   'github.com/akaunting/akaunting': 'the Business Source License',
+  'github.com/zeroleaks/zeroleaks': 'the Functional Source License',
   'github.com/remotion-dev/remotion': 'the Remotion License',
   'github.com/elie222/inbox-zero': 'its AGPL-3.0 licence with commercial limits',
 };

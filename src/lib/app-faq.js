@@ -37,7 +37,7 @@ export function verdictSentence(app) {
   if (app.verdict === 'kinda') {
     return `Partly. An AI coding agent can rebuild the core of ${app.name} in a weekend with the prompt on this page.${moats && ` The original also ${past ? 'relied' : 'relies'} on ${moats}.`}`;
   }
-  return `No. AI cannot fully replace ${app.name} today${moats && `, because its value ${past ? 'lay' : 'lies'} in ${moats}`}.`;
+  return `No. AI cannot fully replace ${app.name} today${moats && `, because its value ${isGone(app) ? 'lay' : 'lies'} in ${moats}`}.`;
 }
 
 /* First FAQ answer on a "NOT REALLY" page: the verdict sentence, then why

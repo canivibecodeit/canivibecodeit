@@ -17,7 +17,7 @@ test('the price is the last one seen, with its date, and counts in no total', ()
   assert.equal(priceLabel(app) + priceRemark(app), `was $49/mo, last seen ${app.pricing.checkedOn}`);
   const text = altHead(app, { name: 'Moz', seoName: 'Moz', free: 4, paid: 2, checked: '2026-08-14' }).description;
   assert.ok(text.endsWith(` Moz itself was $49/mo, last seen ${app.pricing.checkedOn}.`), text);
-  // Without a last price the label says why.
+  // Without a price only the fact is left.
   assert.equal(priceLabel({ ...app, priceMonthly: null }) + priceRemark({ ...app, priceMonthly: null }), 'no longer sold');
   // Other apps are untouched.
   assert.equal(priceRemark(getApp('moz-pro')), '');

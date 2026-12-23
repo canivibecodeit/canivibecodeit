@@ -11,7 +11,6 @@ import {
   ALTERNATIVES_PAGE_MIN,
   CATEGORIES,
   formatLicense,
-  formatUsd,
   isOnSale,
   productPageLink,
   productSlug,
@@ -21,6 +20,7 @@ import {
 import { HUB_GROUPS } from './category-hub-groups.js';
 import { FREE_TABLES, freeTable, staleFreeLimits } from './free-limits.js';
 import { newestDay } from './freshness.js';
+import { listPrice, usdText } from './plan-facts.js';
 
 export const GATE = {
   minPaidApps: 8,
@@ -151,7 +151,6 @@ export function freePlanText(app, now = Date.now()) {
    the first paid plan: in the table, in the YES section and in the list of
    paid apps. A price we converted to dollars is rounded and says "about". */
 export const mainPrice = (paid) => (paid.monthly > 0 ? paid.monthly : paid.yearly);
-export const usdText = (amount, converted) => (converted ? `about $${Math.round(amount)}` : `$${formatUsd(amount)}`);
 const guidePrices = (table) =>
   new Map(
     [...table.rows, ...table.short, ...table.none, ...table.unread]
@@ -159,21 +158,36 @@ const guidePrices = (table) =>
       .map((r) => [r.slug, { amount: mainPrice(r.paid), text: `${usdText(mainPrice(r.paid), r.paid.converted)}/mo`, checkedOn: r.checkedOn }]),
   );
 
-/* Paid apps with a YES verdict. The prices are printed only when every one of
-   them was checked recently, so the section carries one honest date. */
+// The day behind the price of a paid app: null when its text has no figure
+// ("price on request"). A price that is not by the month comes from the table.
+function priceDay(a) {
+  if (a.priceMonthly != null) return a.pricing?.checkedOn;
+  return /\d/.test(listPrice(a, { short: true })) ? (a.pricing?.tiersCheckedOn ?? a.pricing?.checkedOn) : null;
+}
+
+/* Paid apps with a YES verdict. The monthly prices are printed only when every
+   one of them was checked recently, so the section carries one honest date; an
+   older price of another kind is left out by itself. */
+const isOld = (day, now) => day !== null && daysOld(day, now) > GATE.priceMaxDays;
 function rebuildRows(apps, now, prices) {
-  const own = (a) => (a.priceMonthly == null ? null : { text: `$${formatUsd(a.priceMonthly)}/mo`, checkedOn: a.pricing?.checkedOn });
   const yes = apps
     .filter((a) => a.verdict === 'yes')
     .sort((a, b) => a.name.localeCompare(b.name, 'en'))
-    .map((a) => ({ slug: a.slug, name: shortName(a), price: prices.get(a.slug) ?? own(a) }));
-  const priced = yes.every(({ price }) => !price || daysOld(price.checkedOn, now) <= GATE.priceMaxDays);
-  return yes.map(({ slug, name, price }) => ({
-    slug,
-    name,
-    price: !priced ? null : (price?.text ?? 'varies'),
-    checkedOn: priced && price ? price.checkedOn : null,
-  }));
+    .map((a) => {
+      const guide = prices.get(a.slug);
+      const price = guide ?? { text: listPrice(a, { short: true }), checkedOn: priceDay(a) };
+      return { slug: a.slug, name: shortName(a), price, byMonth: guide != null || a.priceMonthly != null };
+    });
+  const priced = yes.every(({ price, byMonth }) => !byMonth || !isOld(price.checkedOn ?? undefined, now));
+  return yes.map(({ slug, name, price }) => {
+    const shown = priced && !isOld(price.checkedOn, now);
+    return {
+      slug,
+      name,
+      price: shown ? price.text : null,
+      checkedOn: shown ? price.checkedOn : null,
+    };
+  });
 }
 
 /* ---------- the hub ---------- */
@@ -264,7 +278,7 @@ export function staleParts(hub, apps = allApps(), now = Date.now()) {
     const day = a.pricing?.tiersCheckedOn;
     return day >= FREE_PLANS_SINCE && !freePlanText(a, now) && freePlanText(a, Date.parse(`${day}T12:00:00Z`));
   });
-  const oldPrices = paid.filter((a) => a.verdict === 'yes' && a.priceMonthly != null && daysOld(a.pricing?.checkedOn, now) > GATE.priceMaxDays);
+  const oldPrices = paid.filter((a) => a.verdict === 'yes' && isOld(priceDay(a), now));
   return {
     picks: hub.picks.filter((p) => daysOld(p.checkedOn, now) > GATE.factsMaxDays).map((p) => p.name),
     leftOut: hub.leftOutOld,

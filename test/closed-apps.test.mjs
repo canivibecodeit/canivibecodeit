@@ -16,9 +16,7 @@ test('price text: past tense once the product is gone', () => {
   assert.equal(priceLabel(gone), 'was $24/mo');
   assert.equal(priceLabel({ ...gone, priceMonthly: 6.75 }), 'was $6.75/mo');
   assert.equal(priceLabel({ ...gone, priceMonthly: null }), 'gone');
-  assert.equal(priceLabel({ ...gone, priceMonthly: null }, { none: 'usage-based' }), 'gone');
-  assert.equal(priceLabel({ priceMonthly: null }), 'varies');
-  assert.equal(priceLabel({ priceMonthly: null }, { none: '$?/mo' }), '$?/mo');
+  assert.equal(priceLabel({ priceMonthly: null }), 'no fixed price');
   assert.equal(priceLabel({ priceMonthly: 1250 }, { grouped: true }), '$1,250/mo');
 });
 
@@ -86,7 +84,8 @@ test('lists say whose price it is when new customers cannot get it', () => {
   assert.equal(listRemark(getApp('groove')), 'existing customers');
   assert.equal(listRemark(getApp('lemon-squeezy')), ''); // no price to label
   assert.equal(listRemark(getApp('notion')), '');
-  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /data-amount>\{price \? price\.text : priceLabel\(app\)\}<\/span>\{listRemark\(app\)/);
+  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /data-amount>\{priceText\}<\/span>\{listRemark\(app\)/);
+  assert.match(readFileSync('src/components/AppRow.astro', 'utf8'), /const priceText = price\?\.text \?\? listPrice\(app, \{ short: true \}\);/);
   assert.match(readFileSync('public/js/app.js', 'utf8'), /\.c-price \[data-amount\]/);
 });
 
