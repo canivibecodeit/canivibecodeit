@@ -43,6 +43,14 @@ directly.
   //   "date": "2026-12-22",     // the day it was read on the vendor's page
   //   "url": "https://..."      // that page
   // },
+  // "pageNote": {               // optional, what a reader has to know before using any of the
+  //                             // free picks, e.g. a platform rule they break. Printed at the
+  //   "text": "...",            // top of the alternatives page and above the picks on the app
+  //   "date": "2026-12-23",     // page. Plain text in your own words, at most 300 characters,
+  //   "url": "https://..."      // ends with a full stop; `url` is where it was read
+  // },
+  // "picksInOrder": true,       // optional: list the free picks in the order of this file
+                                 // instead of by stars
   "pricing": {                   // provenance — prices drift, receipts matter
     "plan": "Business", "basis": "monthly per user",
     "unit": "per-seat",          // flat | per-seat | usage | one-time | custom
@@ -311,7 +319,8 @@ The same product can be an alternative to many apps. The site shows one pair of
 `checkedOn` (same day: the later commit month). So read both again whenever you
 renew an entry's `checkedOn`; you don't have to touch the other files.
 
-Pages order the picks by stars. `"partialFit": true` on an entry puts it after
+Pages order the picks by stars, or as listed when the app has
+`"picksInOrder": true` (stars say little about these picks). `"partialFit": true` on an entry puts it after
 the others, whatever its stars: use it when the product does only a part of what
 the page's app is for and the entry's own text says so (a workspace that also
 draws mind maps, on a mind map app). Leave it off otherwise. It adds no label.

@@ -408,12 +408,13 @@ export const ownFreePlanPick = (app) => (app.alternatives ?? []).find((a) => a.o
 // only a part of what the page reviews (partialFit) comes after the full fits,
 // however many stars it has; one that is about to close (closesOn) comes last.
 // The app's own free plan is left out, here and in every count of free picks.
+// With `picksInOrder` the list keeps the order of the file instead of the stars.
 export function sortedAlternatives(app) {
   return (app.alternatives ?? []).filter((a) => !a.ownFreePlan).sort(
     (a, b) =>
       (typeof a.closesOn === 'string') - (typeof b.closesOn === 'string') ||
       (a.partialFit === true) - (b.partialFit === true) ||
-      (b.stars ?? -1) - (a.stars ?? -1)
+      (app.picksInOrder ? 0 : (b.stars ?? -1) - (a.stars ?? -1))
   );
 }
 
@@ -461,7 +462,7 @@ const PRODUCT_SLUG_BY_HOST = new Map([['www.onyx.app', 'onyx-app'], ['onyx.app',
 export const ALT_PRODUCT_PAGE_MIN = 2;
 
 // Same product, one name, but no page of its own yet.
-const NO_PAGE_YET = new Set(['rss-com-free']);
+const NO_PAGE_YET = new Set(['rss-com-free', 'linkedgrow', 'outreachgenie-free']);
 
 export function productSlug(name, url) {
   if (keptSlug(name)) return keptSlug(name);
