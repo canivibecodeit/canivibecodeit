@@ -3,7 +3,7 @@
    full = the dedicated-page card with platform icons, repo link and, when the
    entry carries a verified `facts` block, the fact rows. */
 import { existsSync } from 'node:fs';
-import { formatStars, formatMonth, formatLicense, productPageLink, runsText, SELF_HOST_LABELS } from '../lib/apps.js';
+import { formatStars, formatMonth, formatLicense, isLicenseOnly, productPageLink, runsText, SELF_HOST_LABELS, verifiedText } from '../lib/apps.js';
 
 const { alt, compact = false, i = 0, appName = null } = Astro.props;
 
@@ -15,7 +15,8 @@ const prod = compact ? null : productPageLink(alt.name, alt.url);
 // it means the install was verified clean). Short facts render as ledger rows;
 // prose facts (the catch, a real setup blocker) render as left-bar callouts.
 const f = alt.facts;
-const setupClean = f ? f.setupBlocker == null : false;
+const licenseOnly = isLicenseOnly(f);
+const setupClean = f && !licenseOnly ? f.setupBlocker == null : false;
 const ledgerRows = f
   ? [
       ['license', formatLicense(f.license)],
@@ -157,7 +158,7 @@ const ICONS = {
                 <span class="af-cv">{v}</span>
               </p>
             ))}
-            <p class="af-verified">facts verified {f.checkedOn}</p>
+            <p class="af-verified">{verifiedText(f)}</p>
           </div>
         )}
       </div>
