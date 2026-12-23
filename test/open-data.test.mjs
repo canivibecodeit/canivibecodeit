@@ -17,7 +17,7 @@ import { TIER_KINDS, READING_NOTES } from '../src/lib/validate-app.js';
    here: is it meant for readers? Notes, confidence marks, and anything about
    sponsors, votes or visitors never are. */
 const ALLOWED = {
-  apps: ['slug', 'name', 'page', 'website', 'category', 'verdict', 'verdict_reason', 'verified_in_one_shot', 'product_status', 'price_usd_month', 'price_usd_once', 'price_plan', 'price_unit', 'price_billing', 'price_terms', 'price_note', 'price_from_article', 'price_status', 'original_currency', 'original_price_month', 'original_price_once', 'price_checked_on', 'price_source', 'free_plan', 'free_plan_limits', 'free_picks', 'open_source_picks'],
+  apps: ['slug', 'name', 'page', 'website', 'category', 'verdict', 'verdict_reason', 'product_status', 'price_usd_month', 'price_usd_once', 'price_plan', 'price_unit', 'price_billing', 'price_terms', 'price_note', 'price_from_article', 'price_status', 'original_currency', 'original_price_month', 'original_price_once', 'price_checked_on', 'price_source', 'free_plan', 'free_plan_limits', 'free_picks', 'open_source_picks'],
   plans: ['app', 'app_name', 'plan', 'kind', 'price_usd_month', 'price_usd_month_billed_yearly', 'price_usd_once', 'priced_per', 'price_terms', 'price_note', 'price_from_article', 'limits', 'price_status', 'original_currency', 'original_price_month', 'original_price_month_billed_yearly', 'original_price_once', 'checked_on', 'source'],
   picks: ['app', 'app_name', 'pick', 'pick_url', 'type', 'license', 'repository', 'platforms', 'hosting', 'runs', 'what_it_lacks', 'closes_on', 'checked_on'],
 };
@@ -121,7 +121,6 @@ test('every price row has its check date, and a closed product is marked', () =>
     if (r.price_usd_month != null) assert.equal(r.price_status === 'last seen', dead, r.slug);
     if (dead) assert.equal(r.free_plan, 'unknown', r.slug);
     assert.ok(['yes', 'no', 'unknown'].includes(r.free_plan), r.slug);
-    assert.equal(r.verified_in_one_shot, a.verifiedOneShot === true);
   }
   for (const [app, plan] of [['getwaitlist', 'Legacy Free'], ['google-one', 'Upgrade-only 10 TB'], ['drafts-pro', 'Drafts Pro Patron']]) {
     assert.equal(plans.find((r) => r.app === app && r.plan === plan)?.price_status, 'existing customers only', app);
@@ -318,13 +317,12 @@ test('the numbers on the page can be counted again from the files', () => {
   assert.equal(d.verdicts.yes + d.verdicts.kinda + d.verdicts.no, d.apps);
   assert.equal(d.free.yes + d.free.no + d.free.unknown, d.apps);
   assert.equal(d.withOpenSource, apps.filter((r) => r.open_source_picks > 0).length);
-  assert.equal(d.oneShot, allApps().filter((a) => a.verifiedOneShot).length);
   const off = plans.filter((r) => r.price_status !== 'last seen' && r.kind === 'plan' && r.price_usd_month > 0 && r.price_usd_month_billed_yearly > 0).map((r) => 1 - r.price_usd_month_billed_yearly / r.price_usd_month).sort((a, b) => a - b);
   assert.equal(d.yearly.plans, off.length);
   assert.equal(d.yearly.off, Math.round(off[Math.floor(off.length / 2)] * 100));
   for (const [key, total] of [['prices', d.apps], ['plans', d.withPlans], ['picks', d.picks]]) assert.equal(d.months.reduce((s, m) => s + m[key], 0), total, key);
   const ids = statements().map((s) => s.id);
-  assert.deepEqual(ids, ['verdicts', 'one-shot', 'open-source', 'free-plan', 'yearly-billing', 'free-tools'], 'anchors are cited elsewhere: add, never rename');
+  assert.deepEqual(ids, ['verdicts', 'open-source', 'free-plan', 'yearly-billing', 'free-tools'], 'anchors are cited elsewhere: add, never rename');
   for (const s of statements()) {
     assert.doesNotMatch(s.claim + s.how, /undefined|null|NaN|—|, not |\bbest\b/, s.id);
     assert.match(s.claim, /\d.*[.]$/);
@@ -347,6 +345,9 @@ test('the page types no number, and the site links to it', () => {
   const page = readFileSync('src/pages/data.astro', 'utf8').split('<style>')[0].split('<main')[1];
   assert.equal(page.match(/<h1[\s>]/g).length, 1);
   assert.doesNotMatch(page.replace(/style="[^"]*"/g, '').replace(/<\/?h\d/g, ''), /\d{2,}|%|\$\d|—/);
+  // Nobody has tested the verdicts by building, so no number may sound like a test result.
+  assert.match(page, /The verdict is our judgment[^<]* It is not a test result: we have not built every app\./);
+  assert.doesNotMatch(page + JSON.stringify(statements()) + JSON.stringify(Object.values(FILES).map((f) => f.columns)), /one.shot|single prompt/i);
   assert.match(page, /download data-astro-prefetch="false"/, 'the mouse over a link must not load the file');
   assert.ok(!allApps().some((a) => a.slug === 'data'), 'the address is taken');
   for (const f of ['src/layouts/Base.astro', 'src/pages/stats.astro', 'src/pages/terms.astro']) assert.match(readFileSync(f, 'utf8'), /'\/data'|"\/data"/, f);
