@@ -62,10 +62,31 @@ directly.
                                  // says "From ..." and the largest price; a price in another
                                  // unit comes first ("$1 per credit; ...")
         "notes": null
-        // "once": 59.99         // USD paid once (monthly and annualPerMonth null)
+        // Optional, when the row is no plan a new customer takes by itself:
+        // "kind": "add-on"      // add-on | usage | term | volume | restricted | plan. Such a row
+                                 // stays in the table and never sets "from $X".
+                                 // restricted: only some buyers get it, or it is part of
+                                 // the tool (students, a viewer seat, a side product), or
+                                 // it is not on sale yet. "plan" is the opposite: a plan
+                                 // for everybody whose name sounds restricted
+        // "rate": "$10 per hour of audio"  // what a row without a subscription costs by use
+        // "minSeats": 3         // the plan starts at 3 seats; required when "limits" says so
+        // "promo": "first-year price" // the price is an offer; printed next to it
+        // "condition": "can renew at a higher price" // anything else to know with the price; printed next to it
+        // "yearlyPromo": true   // only annualPerMonth is an offer; sentences leave it out
+        // "once": 59.99         // USD paid once (monthly and annualPerMonth null);
+        //                       // null: a license that costs less than the others, price not confirmed
+        // "unit": "channel"     // what the price is per, when "per" cannot say it; null = flat
+        // "convertedFrom": "EUR" // this row's USD figure is converted
       }
     ],
-    // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $25.66"; converted at the ECB rate of checkedOn, named in "notes"
+    // "convertedFrom": "EUR",   // the vendor bills in this currency: pages say "about $25.66"
+                                 // and name it; converted at the ECB rate of checkedOn, named in "notes"
+    // "once": 9.99,             // unit "one-time" without a priced row in tiers
+    // "passDays": 30,           // what "once" buys is a pass for that many days
+    // "product": "Superhuman Mail",  // when the table covers one part of a suite
+    // "freePlanNote": "...",    // one sentence after "X has no free plan."
+    // "priceNote": "...",       // one sentence at the end of the cost and the free answer
     "freeTierCaps": "Unlimited meetings, 30 days of history.", // numeric caps in one line, or "no free tier"
     "billingTerms": "monthly only, no annual plan",  // says plainly when there is NO annual plan
     "priceChanges": [],          // only sourced changes: { what, fromUsd, toUsd, when: "YYYY-MM", source }
@@ -96,6 +117,9 @@ directly.
       "name": "AppFlowy",
       "url": "https://appflowy.io",          // homepage the visitor lands on
       "type": "open-source",                 // "open-source" | "free"
+      // "ownFreePlan": true,                // only on the app's OWN free plan ("Canva Free" on Canva)
+      // "openCode": { "license": "MIT" },  // only on a free entry: the code behind the hosted plan is open; for a part of it
+      //                                    // { "part": "the plugin", "license": "GPL-3.0", "closed": "the hosted plan" }. Never say it in "desc"
       "repo": "https://github.com/AppFlowy-IO/AppFlowy",  // required if open-source, null if "free"
       "platforms": ["macos", "self-hosted"], // 1+ of: web, macos, windows, linux, ios, android, self-hosted, cli, browser-extension
       "desc": "Notion, except your data lives on your disk.",  // one dry line, site voice
@@ -262,6 +286,11 @@ best first. Every entry must clear all four bars:
    adoption (rough bar: 500+ stars or active releases plus a real docs site).
 4. **An alternative to this app's core job**, not an adjacent tool.
 
+Whether a pick is called open source is decided by `type` and `facts.license`
+together, the licence read at the source. A public repository under a licence that
+limits use is `free`, and so is the free plan of a hosted service, whatever its
+code is under. Give the same product the same licence on every page.
+
 `type: "free"` means closed-source freeware, a genuinely sufficient free tier, or
 public code whose license limits use (name it in `facts.license`) — `repo`,
 `stars` and `lastCommit` are `null` for those. `stars` may also be `null` when the
@@ -270,6 +299,12 @@ what "free" costs to run: `hosted` (they run it), `one-click` (installer or
 desktop app), `docker` (a container and a compose file), `ops` (a real stack —
 databases, proxies, upkeep). Write `desc` in site voice (dry, honest), never the
 vendor's marketing line.
+
+An app's own free plan ("Canva Free" on Canva) is not an alternative to it. If it
+is on the list, mark it `ownFreePlan: true`: the pages then state it as a fact
+about the app, with the limits from `pricing.freeTierCaps`, and leave it out of
+the alternatives. A self-hosted or open-source edition of the same product is a
+real alternative and gets no mark.
 
 The same product can be an alternative to many apps. The site shows one pair of
 `stars` and `lastCommit` per repository: the pair of the entry with the newest

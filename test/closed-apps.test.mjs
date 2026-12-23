@@ -5,6 +5,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, alternativeProducts, getApp, isGone, isOnSale, isRepurposed, listRemark, monthlySpend, priceLabel, yearlySaving } from '../src/lib/apps.js';
 import { altHead } from '../src/lib/alt-page.js';
+import { costAnswer } from '../src/lib/plan-facts.js';
 import { mrrDestroyed } from '../src/lib/db.js';
 
 const gone = { discontinued: 'shut down in 2025', priceMonthly: 24 };
@@ -76,7 +77,8 @@ test('no saving where a new customer cannot buy: gone, sales ended, closing, rep
   const page = readFileSync('src/pages/[slug].astro', 'utf8');
   assert.match(page, /const saving = yearlySaving\(app\)/);
   assert.match(page, /\{saving != null && <span>you'd save/);
-  assert.match(page, /app\.verdict === 'yes' && saving != null \? `That's what you save/);
+  assert.match(page, /app\.verdict === 'yes' && saving != null && !soldOnce\(app\)\s+\? ` Replacing it with one prompt saves/);
+  assert.match(costAnswer(getApp('sage-accounting')), /has no US dollar price today\.$/);
   assert.match(readFileSync('scripts/generate-og.mjs', 'utf8'), /yearlySaving\(app\) != null\s+\? `\$\{priceLabel\(app\)\} · save/);
 });
 

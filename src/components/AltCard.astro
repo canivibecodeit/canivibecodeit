@@ -3,8 +3,8 @@
    full = the dedicated-page card with platform icons, repo link and, when the
    entry carries a verified `facts` block, the fact rows. */
 import PickNote from './PickNote.astro';
+import { formatStars, formatMonth, formatLicense, isLicenseOnly, isOpenSource, pickText, productPageLink, runsText, SELF_HOST_LABELS, verifiedText } from '../lib/apps.js';
 import { altIconPath } from '../lib/alt-icon.js';
-import { formatStars, formatMonth, formatLicense, isLicenseOnly, productPageLink, runsText, SELF_HOST_LABELS, verifiedText } from '../lib/apps.js';
 
 const { alt, compact = false, i = 0, appName = null } = Astro.props;
 
@@ -16,6 +16,7 @@ const prod = compact ? null : productPageLink(alt.name, alt.url);
 // it means the install was verified clean). Short facts render as ledger rows;
 // prose facts (the catch, a real setup blocker) render as left-bar callouts.
 const f = alt.facts;
+const open = isOpenSource(alt);
 const licenseOnly = isLicenseOnly(f);
 const setupClean = f && !licenseOnly ? f.setupBlocker == null : false;
 const ledgerRows = f
@@ -94,7 +95,7 @@ const ICONS = {
       <span class="alt-main">
         <span class="alt-name">{alt.name}</span>
         <PickNote pick={alt} plain />
-        <span class="alt-desc">{alt.desc}</span>
+        <span class="alt-desc">{pickText(alt)}</span>
       </span>
       <span class="alt-meta">
         {stars ? (
@@ -108,8 +109,8 @@ const ICONS = {
           <b class="alt-zero">$0</b>
         )}
       </span>
-      <span class:list={['alt-badge', alt.type === 'open-source' ? 'oss' : 'free']}>
-        {alt.type === 'open-source' ? 'open source' : 'free'}
+      <span class:list={['alt-badge', open ? 'oss' : 'free']}>
+        {open ? 'open source' : 'free'}
       </span>
       <span class="arrow">↗</span>
     </a>
@@ -123,8 +124,8 @@ const ICONS = {
       <div class="alt-body">
         <div class="alt-title">
           <a class="alt-name" href={alt.url} target="_blank" rel="noopener">{alt.name}</a>
-          <span class:list={['alt-badge', alt.type === 'open-source' ? 'oss' : 'free']}>
-            {alt.type === 'open-source' ? 'open source' : 'free'}
+          <span class:list={['alt-badge', open ? 'oss' : 'free']}>
+            {open ? 'open source' : 'free'}
           </span>
           <span class="alt-platforms">
             {groups.map((g) => (
@@ -142,7 +143,7 @@ const ICONS = {
           </span>
         </div>
         <PickNote pick={alt} />
-        <p class="alt-desc">{alt.desc}</p>
+        <p class="alt-desc">{pickText(alt)}</p>
         {(ledgerRows.length > 0 || proseRows.length > 0) && (
           <div class="alt-facts">
             {ledgerRows.length > 0 && (

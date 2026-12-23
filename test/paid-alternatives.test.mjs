@@ -75,11 +75,12 @@ test('a paid pick that is already a free pick is left out, and the next rival mo
   }
 });
 
-test('price cell: the monthly price, or "varies" without a fixed one', () => {
+test('price cell: the monthly price, or what is known without one', () => {
   assert.equal(paidPrice({ priceMonthly: 139 }), '$139/mo');
   assert.equal(paidPrice({ priceMonthly: 0.83 }), '$0.83/mo');
   assert.equal(paidPrice({ priceMonthly: 12.5 }), '$12.50/mo');
-  assert.equal(paidPrice({ priceMonthly: null }), 'varies');
+  assert.equal(paidPrice({ priceMonthly: null }), 'not confirmed');
+  assert.equal(paidPrice({ priceMonthly: null, pricing: { unit: 'one-time', once: 9 } }), '$9 once');
 });
 
 test('real data: every pick is a listed rival, and no new pages appear', () => {

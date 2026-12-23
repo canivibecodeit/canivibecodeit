@@ -17,9 +17,9 @@ import {
   yearlySaving,
   isGone,
   isRepurposed,
-  priceLabel,
+  isOpenSource,
+  pickLicense,
   priceRemark,
-  formatYearly,
   ALTERNATIVES_PAGE_MIN,
   COMMON_NOUN_SLUGS,
   SELF_HOST_LABELS,
@@ -28,15 +28,16 @@ import {
   CATEGORIES,
   VERDICTS,
 } from '../../lib/apps.js';
+import { isConverted, ownFreePlanLine, priceText, yearlyText } from '../../lib/plan-facts.js';
 import { alternativesLastChecked, appLastChecked, webPageLd } from '../../lib/freshness.js';
-import { altHead, altSearchName, keepsLegacyHead, legacyAltHead, paidAlternatives, paidListItem, paidPrice } from '../../lib/alt-page.js';
+import { altHead, altIntro, altSearchName, freeAlternativeAnswer, keepsLegacyHead, legacyAltHead, paidAlternatives, paidListItem, paidPrice } from '../../lib/alt-page.js';
 
 const { slug } = Astro.params;
 const app = getApp(slug);
 if (!app) return new Response(null, { status: 404 });
 
 const alternatives = sortedAlternatives(app);
-if (alternatives.length < ALTERNATIVES_PAGE_MIN) return new Response(null, { status: 404 });
+if (app.alternatives.length < ALTERNATIVES_PAGE_MIN) return new Response(null, { status: 404 });
 
 const cat = CATEGORIES[app.category];
 const v = VERDICTS[app.verdict];
@@ -46,7 +47,7 @@ const shortName = app.name.split(' / ')[0];
 // full product name stays on the page (price pill below the intro).
 const searchLabel = altSearchName(app);
 const n = alternatives.length;
-const ossCount = alternatives.filter((a) => a.type === 'open-source').length;
+const ossCount = alternatives.filter(isOpenSource).length;
 
 // Paid tools from our own directory, under the free picks (lib/alt-page.js).
 // Which apps have an alternatives page of their own does not change.
@@ -67,14 +68,22 @@ const siblings = appsWithAlternativesPage()
 // source qualifiers folded in rather than split into variant pages. Common-noun
 // apps get an "app" disambiguator so Google knows which granola we mean.
 const seoName = COMMON_NOUN_SLUGS.has(app.slug) ? `${searchLabel} app` : searchLabel;
-// Counts are what the page shows (free + paid). A fixed one-in-five group
-// keeps the previous head (lib/alt-page.js keepsLegacyHead).
+// Counts are what the page lists (free + paid); the app's own free plan is a
+// line of its own and never counted. A fixed one-in-five group keeps the
+// previous head (lib/alt-page.js keepsLegacyHead).
 const head = keepsLegacyHead(app)
   ? legacyAltHead(searchLabel, seoName, n)
   : altHead(app, { name: searchLabel, seoName, free: n, paid: paid.length, checked: appLastChecked(app) });
 const { title, description } = head;
 
+const ownPlan = ownFreePlanLine(app, searchLabel);
+const intro = `${altIntro(app, { name: searchLabel, picks: alternatives, paid: paid.length })} The free picks are curated, verified, and actually free. No trials, no crippled tiers. Star counts and last-activity dates checked by hand, not scraped and forgotten.`;
+
 const faq = [
+  {
+    q: `What is a free alternative to ${searchLabel}?`,
+    a: freeAlternativeAnswer({ name: searchLabel, picks: alternatives, checked: updated }),
+  },
   {
     q: `Is there a free alternative to ${shortName}?`,
     a: `Yes: ${alternatives
@@ -146,10 +155,8 @@ const jsonld = [
     {isGone(app) && <AppNotice>{`🪦 ${shortName} ${app.discontinued}.`}</AppNotice>}
     {app.statusNote && <AppNotice note={app.statusNote}>{app.statusNote.text}</AppNotice>}
 
-    <p class="alt-intro">
-      The free picks are curated, verified, and actually free. No trials, no crippled tiers. Star counts
-      and last-activity dates checked by hand, not scraped and forgotten.
-    </p>
+    <p class="alt-intro">{intro}</p>
+    {ownPlan && <p class="alt-intro">{ownPlan}</p>}
 
     {updated && (
       <p class="eh-foot">
@@ -158,7 +165,7 @@ const jsonld = [
     )}
 
     <div class="alt-strip">
-      <span class="alt-pill">{app.paidExtra ?? (app.searchName ? app.name : app.slug)} <b>{priceLabel(app, { none: '$?/mo' })}</b>{priceRemark(app).replace(/^, /, '')}</span>
+      <span class="alt-pill">{app.paidExtra ?? (app.searchName ? app.name : app.slug)} <b>{priceText(app)}</b>{priceRemark(app).replace(/^, /, '')}</span>
       <span class="strip-arrow">→</span>
       <span class="alt-pill zero">these <b>$0</b></span>
       <a class="strip-verdict" href={`/${app.slug}`}>
@@ -192,7 +199,7 @@ const jsonld = [
                   <td><VerdictBadge verdict={p.verdict} /></td>
                   <td>
                     {altPageSlugs.has(p.slug) ? (
-                      <a href={`/${p.slug}/alternatives`}>{p.alternatives.length} free →</a>
+                      <a href={`/${p.slug}/alternatives`}>{sortedAlternatives(p).length} free →</a>
                     ) : (
                       '—'
                     )}
@@ -232,7 +239,7 @@ const jsonld = [
           {alternatives.map((a) => (
             <tr>
               <td><a href={a.url} target="_blank" rel="noopener">{a.name}</a>{a.closesOn && ` (closes on ${formatDay(a.closesOn)})`}</td>
-              <td>{a.facts?.license ? formatLicense(a.facts.license) : a.type === 'open-source' ? 'open source' : 'free (closed)'}</td>
+              <td>{pickLicense(a) ? formatLicense(pickLicense(a)) : isOpenSource(a) ? 'open source' : 'free'}</td>
               <td>{SELF_HOST_LABELS[a.selfHost] ?? '—'}</td>
               <td>{(a.platforms ?? []).join(', ')}</td>
               <td>{a.stars != null ? a.stars.toLocaleString('en-US') : '—'}</td>
@@ -257,7 +264,7 @@ const jsonld = [
           <span class="microlabel">{isGone(app) || isRepurposed(app) ? 'why people paid' : 'why people still pay'} for {shortName}</span>
           <p style="padding-top: 12px; font-size: 14px; line-height: 1.7; color: var(--fg); max-width: 76ch;">
             {app.whyPeopleStillPay}
-            {saving != null && ` If none of that applies to you, any free pick saves $${formatYearly(app, { grouped: true })} a year.`}
+            {saving != null && ` If none of that applies to you, any free pick saves ${isConverted(app) ? 'about ' : ''}$${yearlyText(app)} a year.`}
           </p>
         </section>
       )
@@ -286,7 +293,7 @@ const jsonld = [
                 <span>
                   <span class="m-name">{s.name.split(' / ')[0]} alternatives</span>
                   <br />
-                  <span class="m-meta">{s.alternatives.length} free picks</span>
+                  <span class="m-meta">{sortedAlternatives(s).length} free {sortedAlternatives(s).length === 1 ? 'pick' : 'picks'}</span>
                 </span>
               </a>
             ))}
