@@ -13,7 +13,7 @@ const CHECKER_WORDS = /could not be read|not readable|pages? read\b|read today|r
 // A page that does not mention something has not said "no".
 const NOT_LISTED = /\b(?:no|not) [\w -]{0,30}\b(?:listed|stated|shown|printed|given|named)\b/i;
 
-const TOP = ['a', 'b', 'names', 'reviewedOn', 'reviewedTables', 'liveSince', 'removedOn', 'about', 'description', 'team', 'example', 'questions', 'chooseA', 'chooseB', 'limits', 'moving', 'rebuild'];
+const TOP = ['a', 'b', 'names', 'reviewedOn', 'reviewedTables', 'liveSince', 'removedOn', 'about', 'description', 'team', 'example', 'questions', 'chooseA', 'chooseB', 'limits', 'moving', 'rebuild', 'picksFrom'];
 
 // The sentences written per pair, with the length each may have.
 const WRITTEN = { about: [80, 340], description: [80, 165], rebuild: [60, 260] };
@@ -75,6 +75,7 @@ export function validatePair(pair, { file, slugs }) {
     if (pair[k].length < min || pair[k].length > max) bad(`${k} must have ${min} to ${max} characters, it has ${pair[k].length}`);
     if (JUDGES.test(pair[k])) bad(`${k} uses "${JUDGES.exec(pair[k])[0]}": describe, name no winner, no long dash`);
   }
+  if (pair.picksFrom !== undefined && !(Array.isArray(pair.picksFrom) && pair.picksFrom.length < 2 && pair.picksFrom.every((s) => ['a', 'b'].includes(s)))) bad('picksFrom names the one side whose free picks fit the page, or none');
   if (pair.team === undefined) {
     if (pair.reviewedOn) bad('team is missing: the plans a team of five is priced on');
   } else if (!Array.isArray(pair.team) || !pair.team.length || pair.team.length > 2) bad('team must hold one or two entries');

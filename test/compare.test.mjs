@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { allApps, getApp } from '../src/lib/apps.js';
 import {
   allPairs, changedTables, comparisonLinks, conditions, confirmed, differences, findPair, freePicks, freePicksTitle, isAnswer, isLive, livePairs,
-  movingLines, oldTableDay, pairHead, pairLabel, pairLastChecked, pairNames, pairPath, pairSlug, pickAnswer, planConditions, planPrice, priceCells, rebuildLinks, sourceLinks, tablePrint, teamCost, teamLines, wasRemoved,
+  movingLines, oldTableDay, pairHead, pairLabel, pairLastChecked, pairNames, pairPath, pairSlug, pickAnswer, planConditions, planPrice, priceCells, rebuildLinks, seatStepLine, sourceLinks, tablePrint, teamCost, teamLines, wasRemoved,
 } from '../src/lib/compare.js';
 import { validateApp } from '../src/lib/validate-app.js';
 import { checkAgainstTables, pairWarnings, reviewState, validatePair } from '../src/lib/validate-compare.js';
@@ -158,6 +158,7 @@ test('fingerprint of a plan table: names, prices and units, in any order', () =>
     ['a minimum of seats', [{ ...rows[0], minSeats: 3 }, rows[1]]],
     ['an offer', [{ ...rows[0], promo: 'first-year price' }, rows[1]]],
     ['a yearly plan in steps', [{ ...rows[0], yearlyTotal: { price: 950, upTo: 10 } }, rows[1]]],
+    ['seats in steps', [{ ...rows[0], seatSteps: [1, 5] }, rows[1]]],
     ['the people it covers', [{ ...rows[0], seats: { included: 5 } }, rows[1]]],
   ]) assert.notEqual(print(tiers, over), base, name);
 });
@@ -335,6 +336,11 @@ test('what five people pay: worked out from the plan tables', () => {
   const steps = { annualPerMonth: null, yearlyTotal: { price: 950, upTo: 10 } };
   assert.deepEqual(cost(steps), [50, null, 950]);
   assert.deepEqual(cost(steps, 11), [110, null, null]);
+  // Seats sold in steps: six people pay for ten; above the last step nothing is known.
+  const inSteps = { minSeats: 2, seatSteps: [2, 3, 4, 5, 10] };
+  assert.deepEqual(cost(inSteps), [50, 40, null]);
+  assert.deepEqual(cost(inSteps, 6), [100, 80, null]);
+  assert.equal(cost(inSteps, 11), null);
   // One price for the account: only where the row says how many it covers.
   const flat = { per: 'workspace' };
   assert.equal(cost(flat), null);
@@ -352,6 +358,11 @@ test('what five people pay: worked out from the plan tables', () => {
   assert.equal(line('quickbooks-online', 'xero', { a: 'Plus', b: 'Established', use: 'who track projects' }, { a: 'QuickBooks' }), 'For five people who track projects, QuickBooks Plus costs $140 a month. Xero Established costs $97. Both bill monthly only.');
   assert.match(line('n8n-cloud', 'zapier', { a: 'Starter (Cloud)', b: 'Team' }), /n8n\w* Starter costs \u20ac24 a month, or \u20ac20 a month billed yearly\. Zapier Team costs \$103\.50/);
   assert.match(line('firebase-blaze', 'supabase-pro', { a: 'Blaze', b: 'Pro' }, { a: 'Firebase', b: 'Supabase' }), /Firebase Blaze is billed by use, with no price per person\. Supabase Pro costs \$25 a month, billed monthly only\.$/);
+  assert.equal(
+    seatStepLine(make({ a: 'asana', b: 'clickup', team: [{ a: 'Starter', b: 'Core' }] })),
+    'Asana sells seats in steps, so a team of six pays for 10: $134.90 a month on Starter, or $109.90 billed yearly. For six, ClickUp Core costs $72, or $54 billed yearly.',
+  );
+  assert.equal(seatStepLine(make({ a: 'clickup', b: 'notion', team: [{ a: 'Core', b: 'Plus' }] })), null);
   // Every pair with an opening gets its line.
   for (const p of allPairs().filter((x) => x.about)) assert.ok(teamLines(p).length && teamLines(p).every(Boolean), pairSlug(p));
 });
@@ -406,6 +417,15 @@ test('moving and rebuilding: both directions, the verdict points to the app page
   // The section stays out when both ways are open.
   const page = readFileSync('src/pages/compare/[pair].astro', 'utf8');
   assert.match(page, /\{moving\.known && \(/);
+});
+
+test('free picks: a side whose list does not fit the page stays out', () => {
+  // The CRMs on Waalaxy's list do not automate LinkedIn.
+  const pair = make({ a: 'lemlist', b: 'waalaxy' });
+  assert.ok(freePicks(pair).some((x) => x.standsIn === 'Waalaxy'));
+  assert.ok(freePicks({ ...pair, picksFrom: ['a'] }).every((x) => x.standsIn === 'Lemlist'));
+  assert.deepEqual(freePicks({ ...pair, picksFrom: [] }), []);
+  assert.ok(check(make({ picksFrom: ['jira'] })).length > 0);
 });
 
 test('free picks: from the two lists, each once, never an edition of the two apps', () => {

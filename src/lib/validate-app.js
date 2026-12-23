@@ -260,6 +260,12 @@ export function validateApp(app) {
           if (!y || typeof y !== 'object' || Object.keys(y).join() !== 'price,upTo' || !(y.price > 0) || !(Number.isInteger(y.upTo) && y.upTo > 1)) bad(`${w}.yearlyTotal must be { "price", "upTo" }: a year's price and the users it covers`);
           else if (!(t.monthly > 0) || t.annualPerMonth !== null || t.per !== 'user') bad(`${w}.yearlyTotal is for a plan sold per user by the month, with annualPerMonth null`);
         }
+        // Seats sold in steps: the team sizes there are.
+        if (t.seatSteps !== undefined) {
+          const l = t.seatSteps;
+          if (!Array.isArray(l) || l.length < 2 || l.some((n, i) => !Number.isInteger(n) || n <= (l[i - 1] ?? 0))) bad(`${w}.seatSteps must be a rising list of team sizes`);
+          else if (t.per !== 'user' || l[0] !== (t.minSeats ?? 1)) bad(`${w}.seatSteps is for a price per user, and starts at minSeats`);
+        }
         // How many people a price for the whole account covers, and what one more costs a month.
         if (t.seats !== undefined) {
           const s = t.seats;

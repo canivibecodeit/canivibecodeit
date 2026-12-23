@@ -49,7 +49,7 @@ export function tablePrint(pricing) {
   if (!pricing) return null;
   if (!prints.has(pricing)) {
     const price = (v) => [v?.monthly ?? null, v?.annualPerMonth ?? null];
-    const rows = (pricing.tiers ?? []).map((t) => JSON.stringify([t.name, ...price(t), t.once ?? null, ...price(t.vendorPrice), t.per ?? null, t.unit ?? null, t.minSeats ?? null, t.promo ?? null, priceInWords(t), t.yearlyTotal ?? null, t.seats ?? null])).sort();
+    const rows = (pricing.tiers ?? []).map((t) => JSON.stringify([t.name, ...price(t), t.once ?? null, ...price(t.vendorPrice), t.per ?? null, t.unit ?? null, t.minSeats ?? null, t.promo ?? null, priceInWords(t), t.yearlyTotal ?? null, t.seats ?? null, t.seatSteps ?? null])).sort();
     prints.set(pricing, createHash('sha256').update(JSON.stringify([pricing.convertedFrom ?? 'USD', rows])).digest('hex').slice(0, 12));
   }
   return prints.get(pricing);
@@ -147,7 +147,7 @@ export const conditions = (pair, side) => (side === 'a' ? pair.chooseA : pair.ch
 export function pickAnswer(pair) {
   const names = pairNames(pair);
   const reasons = ['a', 'b'].map((s) => `Pick ${names[s]} if: ${conditions(pair, s).join('; ')}.`);
-  return [pair.about, ...teamLines(pair), pair.example?.text, ...reasons].filter(Boolean).join(' ');
+  return [pair.about, ...teamLines(pair), seatStepLine(pair), pair.example?.text, ...reasons].filter(Boolean).join(' ');
 }
 
 /* ---------- sources, moving, rebuilding ---------- */
@@ -225,7 +225,7 @@ const cents = (n) => Math.round(n * 100) / 100;
 
 /* What `people` people pay for a plan: `monthly`, `yearly` (per month, billed
    yearly) or `year` (one price for the year). A price per user counts the
-   minimum of seats; a price for the account needs `seats` on its row, the
+   minimum of seats, and the next step where seats are sold in steps; a price for the account needs `seats` on its row, the
    people it includes. Null when the table cannot tell. */
 export function teamCost(app, plan, people = TEAM_SIZE) {
   const t = app.pricing?.tiers?.find((x) => x.name === plan);
@@ -236,7 +236,8 @@ export function teamCost(app, plan, people = TEAM_SIZE) {
   if (price('monthly') == null) return null;
   const sign = own?.sign ?? '$';
   if (t.per === 'user') {
-    const n = Math.max(people, t.minSeats ?? 1);
+    const n = t.seatSteps ? t.seatSteps.find((s) => s >= people) : Math.max(people, t.minSeats ?? 1);
+    if (n === undefined) return null;
     if (t.yearlyTotal) return { sign, monthly: cents(price('monthly') * n), yearly: null, year: n <= t.yearlyTotal.upTo ? t.yearlyTotal.price : null, upTo: t.yearlyTotal.upTo };
     // $4.17 a month is $49.99 a year: five people pay five times that.
     const perMonth = price('annualPerMonth');
@@ -274,17 +275,37 @@ export function teamLines(pair) {
   });
 }
 
+/* Where one of the two sells seats in steps, the line for one person more:
+   "Asana sells seats in steps, so a team of six pays for 10: ...". */
+export function seatStepLine(pair) {
+  const names = pairNames(pair);
+  const [plans] = pair.team ?? [];
+  const n = TEAM_SIZE + 1;
+  const sides = ['a', 'b'].map((s) => {
+    const app = getApp(pair[s]);
+    const plan = plans?.[s];
+    return { name: names[s], plan, seats: app.pricing.tiers.find((t) => t.name === plan)?.seatSteps?.find((x) => x >= n), cost: teamCost(app, plan, n) };
+  });
+  const stepped = sides.find((s) => s.seats > n);
+  const other = sides.find((s) => s !== stepped);
+  if (!stepped || !sides.every((s) => s.cost?.monthly != null)) return null;
+  const yearly = ({ cost }) => (cost.year != null ? `, or ${teamMoney(cost, cost.year)} a year for 1 to ${cost.upTo} users` : cost.yearly != null ? `, or ${teamMoney(cost, cost.yearly)} billed yearly` : '');
+  return `${stepped.name} sells seats in steps, so a team of six pays for ${stepped.seats}: ${teamMoney(stepped.cost, stepped.cost.monthly)} a month on ${stepped.plan}${yearly(stepped)}. For six, ${other.name} ${other.plan} costs ${teamMoney(other.cost, other.cost.monthly)}${yearly(other)}.`;
+}
+
 /* ---------- free picks ---------- */
 
 const PICKS_MAX = 6;
+export const picksFrom = (pair) => pair.picksFrom ?? ['a', 'b'];
 
 /* Free picks for either app: the ones on both lists first, then each app's
-   own first picks in turn. `standsIn` says on whose list it is. The free
+   own first picks in turn. `standsIn` says on whose list it is. `picksFrom`
+   in the pair file names the sides whose list fits here; without it, both do. The free
    edition of one of the two is left out: it replaces neither. */
 export function freePicks(pair) {
   const names = pairNames(pair);
   const own = (p) => [names.a, names.b].some((n) => `${p.name} `.startsWith(`${n} `));
-  const [la, lb] = [pair.a, pair.b].map((s) => sortedAlternatives(getApp(s)).filter((p) => !own(p)));
+  const [la, lb] = ['a', 'b'].map((s) => (picksFrom(pair).includes(s) ? sortedAlternatives(getApp(pair[s])).filter((p) => !own(p)) : []));
   const key = (p) => productSlug(p.name, p.url);
   const inB = new Set(lb.map(key));
   const shared = la.filter((p) => inB.has(key(p)));

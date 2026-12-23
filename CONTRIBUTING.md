@@ -75,6 +75,7 @@ directly.
         // "condition": "can renew at a higher price" // anything else to know with the price; printed next to it
         // "yearlyTotal": { "price": 950, "upTo": 10 } // a yearly plan sold in steps of team size:
                                  // the first step's price and users; annualPerMonth is null
+        // "seatSteps": [2, 3, 4, 5, 10] // seats sold in steps: the team sizes there are
         // "seats": { "included": 1, "extra": 20, "max": 5 } // a price for the whole account:
                                  // the people it covers (or "unlimited"), what one more costs
                                  // a month, and the most there can be
@@ -370,6 +371,7 @@ this from the pair file:
   (an app closes, an answer is withdrawn and fewer than 6 differences are left): without
   it the address answers 404.
 - `alsoAt` (optional, on an answer) — the second page, when it took two.
+- `picksFrom` (optional) — `["a"]` when only the free picks of that app fit the page.
 - `names` (optional) — the short name, where the app's own is longer.
 - `outsideTable` (optional, on an answer) — prices or plan names in it that are no plan
   prices, such as a fee: `["$0.50"]`.
