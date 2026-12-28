@@ -1,6 +1,6 @@
 /* The Build Games clock: which phase the page is in, and the rule that a
    page can reload itself at most once, when its countdown crosses zero in
-   an open tab. The client scripts are run as they ship, against a stub
+   an open tab. The client script is run as it ships, against a stub
    page and a clock the test controls. Run: npm test */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -39,14 +39,14 @@ test('ended agrees with entries being locked', () => {
 
 /* A stub page: one countdown element, a clock the test moves, and timers
    the test fires by hand. Counts calls to location.reload(). */
-function page(file, { target, attrs = {} }) {
+function page({ target }) {
   let now = 1_800_000_000_000;
   const timeouts = [];
   const intervals = [];
   let reloads = 0;
   const cell = () => ({ textContent: '', hidden: false, dataset: {} });
   const cells = { '[data-cd-days]': cell(), '[data-cd-hours]': cell(), '[data-cd-mins]': cell(), '[data-cd-secs]': cell(), '[data-cd-sec-cell]': cell() };
-  const cd = { dataset: { target: target(now), ...attrs }, querySelector: (s) => cells[s] ?? null, querySelectorAll: () => [] };
+  const cd = { dataset: { target: target(now) }, querySelector: (s) => cells[s] ?? null, querySelectorAll: () => [] };
   const document = {
     querySelector: (s) => (s === '[data-countdown]' ? cd : null),
     querySelectorAll: () => [],
@@ -71,7 +71,7 @@ function page(file, { target, attrs = {} }) {
     fetch: () => new Promise(() => {}),
   };
   sandbox.window = sandbox;
-  vm.runInNewContext(readFileSync(new URL(`../public/js/${file}`, import.meta.url), 'utf8'), sandbox);
+  vm.runInNewContext(readFileSync(new URL('../public/js/buildgames.js', import.meta.url), 'utf8'), sandbox);
   const advance = (ms) => {
     const until = now + ms;
     while (now < until) {
@@ -83,38 +83,36 @@ function page(file, { target, attrs = {} }) {
   return { advance, reloads: () => reloads, pendingTimeouts: () => timeouts.length, cells, cd };
 }
 
-for (const [file, attrs] of [['buildgames.js', {}], ['challenge.js', { state: 'open' }]]) {
-  test(`${file}: a page that loads past its target never reloads`, () => {
-    for (const behind of [1, 1500, 60_000, 2 * 24 * 60 * 60 * 1000]) {
-      const p = page(file, { target: (now) => String(now - behind), attrs });
-      p.advance(30_000);
-      assert.equal(p.reloads(), 0, `target ${behind} ms in the past: reloads in 30 s`);
-      assert.equal(p.cells['[data-cd-secs]'].textContent.toString().replace(/^0+(?=\d)/, ''), '0');
-    }
-  });
+test('a page that loads past its target never reloads', () => {
+  for (const behind of [1, 1500, 60_000, 2 * 24 * 60 * 60 * 1000]) {
+    const p = page({ target: (now) => String(now - behind) });
+    p.advance(30_000);
+    assert.equal(p.reloads(), 0, `target ${behind} ms in the past: reloads in 30 s`);
+    assert.equal(p.cells['[data-cd-secs]'].textContent.toString().replace(/^0+(?=\d)/, ''), '0');
+  }
+});
 
-  test(`${file}: crossing zero in an open tab reloads once, and only once`, () => {
-    const p = page(file, { target: (now) => String(now + 3000), attrs });
-    p.advance(2500);
-    assert.equal(p.reloads(), 0, 'not before zero');
-    p.advance(3000);
-    assert.equal(p.reloads(), 1, 'once, 1.5 s after zero');
-    p.advance(60_000);
-    assert.equal(p.reloads(), 1, 'never again in the same page');
-  });
+test('crossing zero in an open tab reloads once, and only once', () => {
+  const p = page({ target: (now) => String(now + 3000) });
+  p.advance(2500);
+  assert.equal(p.reloads(), 0, 'not before zero');
+  p.advance(3000);
+  assert.equal(p.reloads(), 1, 'once, 1.5 s after zero');
+  p.advance(60_000);
+  assert.equal(p.reloads(), 1, 'never again in the same page');
+});
 
-  test(`${file}: a target that is not a number never reloads`, () => {
-    for (const bad of ['', 'undefined', 'NaN', 'soon']) {
-      const p = page(file, { target: () => bad, attrs });
-      p.advance(10_000);
-      assert.equal(p.reloads(), 0, JSON.stringify(bad));
-    }
-  });
-}
+test('a target that is not a number never reloads', () => {
+  for (const bad of ['', 'undefined', 'NaN', 'soon']) {
+    const p = page({ target: () => bad });
+    p.advance(10_000);
+    assert.equal(p.reloads(), 0, JSON.stringify(bad));
+  }
+});
 
 test('the loop that happened: before the fix this page reloaded every 1.5 s, now it stays', () => {
   // What production served from Oct 1: a countdown aimed at the window close, already past.
-  const p = page('buildgames.js', { target: (now) => String(now - 2 * 24 * 60 * 60 * 1000) });
+  const p = page({ target: (now) => String(now - 2 * 24 * 60 * 60 * 1000) });
   p.advance(30_000);
   assert.equal(p.reloads(), 0);
   assert.equal(p.pendingTimeouts(), 0, 'no reload is even scheduled');

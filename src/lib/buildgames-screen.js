@@ -1,8 +1,8 @@
-/* Screening for a submitted Build Games link. Same open-submission threat
-   class as the challenge entry form, so it runs through the same hardened
-   primitives: parsePublicUrl + the DNS-pinned safeFetch walk (no SSRF), a
-   favicon pulled from the page we actually land on, and a Safe Browsing check
-   on the FINAL url that fails CLOSED (unreachable / API-down → held). */
+/* Screening for a submitted Build Games link. Anyone can submit one, so it
+   runs through hardened primitives: parsePublicUrl + the DNS-pinned safeFetch
+   walk (no SSRF), a favicon pulled from the page we actually land on, and a
+   Safe Browsing check on the FINAL url that fails CLOSED (unreachable /
+   API-down → held). */
 import { parsePublicUrl } from './builds.js';
 import { xAvatarUrl } from './sponsors.js';
 import { safeFetch } from './safe-fetch.js';

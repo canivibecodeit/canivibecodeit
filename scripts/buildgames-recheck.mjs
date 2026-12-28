@@ -1,7 +1,7 @@
 /* Daily Safe Browsing recheck of live/held Build Games sponsor links. A link
    that screened clean at bid time can be weaponised later; this re-screens the
-   stored final URL and HOLDS any live sponsor that now matches — the paid
-   equivalent of the challenge recheck, and the backstop H3 requires.
+   stored final URL and HOLDS any live sponsor that now matches — the
+   backstop H3 requires.
 
    Fail-closed, tighten-only: a positive match holds; an API outage NEVER
    stamps 'clean' and never un-holds. Every checked sponsor gets

@@ -5,7 +5,7 @@
 import { updateBgSponsor } from '../../../lib/db.js';
 import { buildGamesLive } from '../../../lib/flags.js';
 import { bgEditableByToken } from '../../../lib/buildgames-details.js';
-import { selfHostImage } from '../../../lib/challenge-image.js';
+import { selfHostImage } from '../../../lib/hosted-image.js';
 import { iconEndpoint } from '../../../lib/icon-upload.js';
 import { alertRob, esc } from '../../../lib/mail.js';
 

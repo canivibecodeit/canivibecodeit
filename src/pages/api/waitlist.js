@@ -10,7 +10,7 @@ import { clientIp, json, readBody, unreachableEmail, validEmail } from '../../li
 const SOURCES = [
   'home', 'app', 'app_copy', 'category', 'moat', '404', 'bar', 'sponsor', 'account',
   'alternatives_hub', 'alternatives', 'alternative_product', 'bvct',
-  'newsletter', 'search_miss', 'post_vote', 'post_submit', 'challenge', 'buildgames',
+  'newsletter', 'search_miss', 'post_vote', 'post_submit', 'buildgames',
 ];
 
 // The RFC-2606 reachability gate now lives in lib/request.js (unreachableEmail)

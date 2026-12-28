@@ -1,14 +1,14 @@
 // Place a bid on The Build Games: a public link + tagline + amount. Screens
 // the link (SSRF-safe fetch, Safe Browsing, favicon pull) and appends a
 // PENDING payment; clearing is the payment interface's job (admin now, webhook
-// later). Same open-submission protections as the challenge entry form.
+// later).
 //
 // In admin-entry mode the public checkout is dark, so this endpoint is the
 // pipeline the admin drives; when a processor lands, the public checkout calls
 // it and the webhook clears. It stays gated behind BUILDGAMES_BIDDING_OPEN.
 import { createHash, randomUUID } from 'node:crypto';
 import { addToWaitlist, bgClearedSponsorByHost, bgIsHostBlocked, bgSponsorByLink, rateLimit } from '../../../lib/db.js';
-import { selfHostUploadedIcon } from '../../../lib/challenge-image.js';
+import { selfHostUploadedIcon } from '../../../lib/hosted-image.js';
 import { siteUrl } from '../../../lib/sponsors.js';
 import { createBidCheckoutSession } from '../../../lib/stripe.js';
 import { buildGamesLive } from '../../../lib/flags.js';

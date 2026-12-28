@@ -17,7 +17,7 @@
    the launch impl; a processor webhook slots in later. Checkout stays dark
    until the entity/processor decision lands. */
 import { randomBytes } from 'node:crypto';
-import { canonicalUrl, registrableHost } from './challenge.js';
+import { canonicalUrl, registrableHost } from './url-identity.js';
 
 /* ---------- config ---------- */
 
@@ -186,7 +186,7 @@ const TRACKING_PARAMS = new Set([
    drops tracking params, and collapses /index.html — so one brand can't be
    split into N rows (or N leaderboard slots for N×$5) via cosmetic URL
    variants, and cumulative top-ups from slightly different links still merge
-   (audit M4). Kept separate from canonicalUrl, which the challenge relies on. */
+   (audit M4). */
 export function sponsorIdentity(url) {
   const u = new URL(url.href);
   u.hostname = u.hostname.replace(/^www\./i, '');
