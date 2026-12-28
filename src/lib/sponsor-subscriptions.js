@@ -494,7 +494,7 @@ async function attach(subId, slotId, now) {
     return { ok: false, message: `stripe: ${err?.message || err}` };
   }
   if (!['active', 'trialing'].includes(sub.status)) return { ok: false, message: `subscription is ${sub.status}` };
-  if (!paid) return { ok: false, message: 'subscription has no paid invoice yet' };
+  if (!paid) return { ok: false, message: 'subscription has no paid invoice yet; attach it again once it is paid' };
 
   const blockers = (await activePurchases()).filter((o) => o.slot_id === slot && blocksSlot(o, now));
   if (blockers.length > 0) return { ok: false, message: `${slot} is taken (${blockers.map((b) => b.status).join(', ')})` };

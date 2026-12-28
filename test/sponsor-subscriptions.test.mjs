@@ -696,7 +696,9 @@ test('attached between the renewal date and the charge: only the paid month coun
   await free('L5');
   addSub('sub_gapnone1', { start: renewal, end: renewal + 30 * DAY });
   stripe.invoices.get('in_sub_gapnone1_1').status = 'open';
-  assert.equal((await adminPost({ action: 'attach', subscription: 'sub_gapnone1', slot: 'L5' })).status, 409);
+  const refused = await adminPost({ action: 'attach', subscription: 'sub_gapnone1', slot: 'L5' });
+  assert.equal(refused.status, 409);
+  assert.match((await refused.json()).error, /no paid invoice yet; attach it again once it is paid/);
   assert.equal(await db.purchaseBySubscription('sub_gapnone1'), null);
 });
 
