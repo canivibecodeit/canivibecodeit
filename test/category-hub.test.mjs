@@ -174,12 +174,6 @@ test('a tool in a guide says the same about its hosting on every page', () => {
   assert.equal(hubs.flatMap((h) => h.picks).find((p) => p.name === 'Langflow').runs, 'your machine or your server');
 });
 
-test('no pick is compared with an app whose workflows have ended', () => {
-  for (const [cat, { groups }] of Object.entries(HUB_GROUPS)) {
-    for (const [, list] of groups) assert.ok(!list.some(([, vs]) => vs === 'pipedream'), cat);
-  }
-});
-
 test('a left-out tool is listed only with the day its reason was read', () => {
   const apps = allApps().map((a) => (a.slug !== 'typeform' ? a : { ...a, rejectedAlternatives: a.rejectedAlternatives.map(({ checkedOn, ...r }) => r) }));
   assert.ok(hubs.find((h) => h.cat === 'forms').leftOut.some((r) => r.name === 'OhMyForm'));

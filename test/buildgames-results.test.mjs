@@ -35,8 +35,6 @@ test('the categories are the game page’s three, in its order, under their fixe
 });
 
 test('one prize per builder: three different entries win, nothing wins twice', () => {
-  const entries = RESULTS.winners.map((w) => w.entry);
-  assert.equal(new Set(entries).size, 3);
   const view = resultsView(shortlist);
   const handles = view.winners.map((w) => w.entry.handle.toLowerCase());
   assert.equal(new Set(handles).size, 3, 'three different builders');

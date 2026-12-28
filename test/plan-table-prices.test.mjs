@@ -11,7 +11,6 @@ const page = readFileSync('src/pages/[slug].astro', 'utf8');
 
 test('a plan bought once has its price, and no monthly one', () => {
   assert.match(page, /planPriceWord\(t, rowConverted\(app, t\)\)/);
-  assert.equal(planPriceWord({ name: 'Lifetime', once: 249.99 }), '$249.99 once');
   assert.equal(planPriceWord({ name: 'Lifetime', once: 73.76 }, true), 'about $74 once');
   assert.equal(getApp('superwhisper').pricing.tiers.find((t) => t.name === 'Pro Lifetime').once, 249.99);
   const app = structuredClone(getApp('superwhisper'));

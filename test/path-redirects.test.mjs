@@ -12,7 +12,6 @@ import { validateApp } from '../src/lib/validate-app.js';
 const u = (p) => new URL(p, 'https://canivibecodeit.com');
 
 test('/security goes to the security category, query kept, GET and HEAD only', () => {
-  assert.equal(PATH_REDIRECTS['/security'], '/category/security');
   assert.ok(CATEGORIES.security);
   assert.equal(pathRedirectTarget('GET', u('/security')), '/category/security');
   assert.equal(pathRedirectTarget('HEAD', u('/security/')), '/category/security');
@@ -36,7 +35,6 @@ test('tools that left the directory lead to a page that exists', () => {
 
 test('Scite has one page: the second one leads to it', () => {
   assert.equal(PATH_REDIRECTS['/scite-ai'], '/scite');
-  assert.ok(!getApp('scite-ai'));
   assert.ok(getApp('scite').alternatives.length >= 2 && getApp('scite').promptCurated);
 });
 

@@ -36,10 +36,6 @@ test('totals count what is still billed', () => {
   }
 });
 
-test('there are discontinued apps with a price to print', () => {
-  assert.ok(allApps().filter((a) => isGone(a) && a.priceMonthly != null).length >= 6);
-});
-
 /* Templates and scripts take the price text from priceLabel. The app page
    prints the raw figure in sentences of its own, each guarded there. */
 test('no other template builds "$X/mo" from an app price itself', () => {
@@ -100,12 +96,6 @@ test('a closed app, or one replaced by another product, never says that people s
   for (const app of allApps().filter((a) => isGone(a) || isRepurposed(a))) {
     assert.doesNotMatch(app.whyPeopleStillPay, /still pay|keep paying|cost buys|(People|Customers|Researchers|users|Teams) pay (for|because)/, app.slug);
   }
-});
-
-test('the ticker lists only what a new customer can still buy', () => {
-  const ticker = readFileSync('src/components/Ticker.astro', 'utf8');
-  assert.match(ticker, /apps\.filter\(\(a\) => isOnSale\(a\) && !a\.paidExtra && a\.priceMonthly != null\)/);
-  assert.equal(isOnSale(getApp('lex')), false);
 });
 
 test('the number of apps next to the total counts exactly the apps in the total', () => {

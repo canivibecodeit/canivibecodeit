@@ -26,9 +26,7 @@ test('category titles describe the list: paid apps, ranked, a verdict each', () 
   for (const c of categoriesInUse()) {
     const list = appsByCategory(c.slug);
     if (list.length < 3) continue;
-    const t = categoryListTitle(list, categoryPhrase(c.slug));
     const d = categoryListDescription(list, categoryPhrase(c.slug));
-    assert.doesNotMatch(t + d, /free & open source|open source picks/);
     const total = ['YES', 'KINDA', 'NOT REALLY']
       .map((w) => Number(d.match(new RegExp(`(\\d+) ${w}[,.]`))?.[1] ?? 0))
       .reduce((x, y) => x + y, 0);

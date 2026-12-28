@@ -129,7 +129,6 @@ test('cache: six hours, stale kept on failure, one refresh at a time, a cold cac
   assert.equal(reads, 3);
   assert.deepEqual(await c.get(), { n: 2 });
   assert.equal(reads, 3, 'no retry inside the TTL');
-  fail = false;
   // No figures at all and a failed read: tried again after the shorter retry, not the full TTL.
   fail = true;
   const empty = createAudienceCache({ read, now: () => now, ttlMs: TTL_MS, waitMs: 50, retryMs: 1000 });

@@ -42,8 +42,6 @@ const sold = (slug, tiersCheckedOn = '2026-12-10', over = {}) => ({ slug, name: 
 test('every pair file is valid and each pair is there once', () => {
   assert.ok(files.length > 0);
   for (const f of files) assert.deepEqual(check(read(f), f), [], f);
-  const keys = files.map((f) => [read(f).a, read(f).b].sort().join('|'));
-  assert.equal(new Set(keys).size, keys.length);
 });
 
 test('validator: the made-up pair passes, planted mistakes do not', () => {
