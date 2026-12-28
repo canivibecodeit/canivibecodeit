@@ -1,13 +1,11 @@
-/* Self-host an entry's og:image instead of hotlinking it (audit H5). A
+/* Self-host a submitted image instead of hotlinking it (audit H5). A
    hotlinked image is attacker-controlled forever — swap what the URL serves
-   after approval and every gallery visitor loads the new content live. So at
-   submit time we fetch it ONCE through the SSRF-safe path, re-encode it with
-   sharp (which drops any polyglot/container trickery), and store our own copy
-   on R2. We serve only that copy; the entrant's host is never contacted by a
-   visitor again.
+   after approval and every visitor loads the new content live. So we fetch it
+   ONCE through the SSRF-safe path, re-encode it with sharp (which drops any
+   polyglot/container trickery), and store our own copy on R2. We serve only
+   that copy; a visitor never contacts the submitter's host.
 
-   Mirror behaviour: R2 is unset here by design, so this returns null and the
-   gallery falls back to the hostname tile — media-off, exactly as intended. */
+   With R2 unset this returns null and the caller uses its fallback. */
 import sharp from 'sharp';
 import { parsePublicUrl } from './builds.js';
 import { safeFetch } from './safe-fetch.js';
@@ -51,10 +49,6 @@ export async function selfHostImage(rawUrl, key, resize) {
     return null;
   }
 }
-
-// og:image for a challenge entry (1200x630 card).
-export const selfHostOgImage = (ogUrl, entryId) =>
-  selfHostImage(ogUrl, `challenge/${entryId}.webp`, { w: 1200, h: 630, fit: 'cover' });
 
 // favicon/icon for a Build Games sponsor (small square).
 export const selfHostSponsorIcon = (iconUrl, sponsorId) =>

@@ -1,7 +1,7 @@
 // Place a bid on The Build Games: a public link + tagline + amount. Screens
 // the link (SSRF-safe fetch, Safe Browsing, favicon pull) and appends a
 // PENDING payment; clearing is the payment interface's job (admin now, webhook
-// later). Same open-submission protections as the challenge entry form.
+// later).
 //
 // In admin-entry mode the public checkout is dark, so this endpoint is the
 // pipeline the admin drives; when a processor lands, the public checkout calls

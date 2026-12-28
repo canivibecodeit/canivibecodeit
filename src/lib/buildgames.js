@@ -186,7 +186,7 @@ const TRACKING_PARAMS = new Set([
    drops tracking params, and collapses /index.html — so one brand can't be
    split into N rows (or N leaderboard slots for N×$5) via cosmetic URL
    variants, and cumulative top-ups from slightly different links still merge
-   (audit M4). Kept separate from canonicalUrl, which the challenge relies on. */
+   (audit M4). */
 export function sponsorIdentity(url) {
   const u = new URL(url.href);
   u.hostname = u.hostname.replace(/^www\./i, '');

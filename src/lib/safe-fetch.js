@@ -1,5 +1,5 @@
-/* SSRF-safe HTTPS fetch for attacker-supplied URLs (challenge entry pages and
-   their og:images). The whole point of this module is that the address we
+/* SSRF-safe HTTPS fetch for attacker-supplied URLs (submitted pages and their
+   images). The whole point of this module is that the address we
    VALIDATE is the address we CONNECT to — no resolve-then-connect gap a DNS
    rebind can slip through.
 

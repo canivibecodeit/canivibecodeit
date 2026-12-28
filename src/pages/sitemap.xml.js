@@ -1,5 +1,5 @@
 import { allApps, alternativesSitemapApps, productsSitemap, categoriesInUse, moatsInUse } from '../lib/apps.js';
-import { buildGamesLive, buildsLive, challengeLive, studiesLive } from '../lib/flags.js';
+import { buildGamesLive, buildsLive, studiesLive } from '../lib/flags.js';
 import { winnersAnnounced } from '../lib/buildgames-results.js';
 import { SHOWCASE_MODELS } from '../lib/models.js';
 import { STUDIES } from '../lib/studies.js';
@@ -15,7 +15,6 @@ export async function GET() {
   const pairs = livePairs();
   const cats = categoriesInUse().filter((c) => !isUnlistedCategory(c.slug));
   const urls = [
-    ...(challengeLive() ? [`${base}/challenge`] : []),
     `${base}/`,
     ...allApps().map((a) => `${base}/${a.slug}`),
     ...altPages.map((a) => `${base}/${a.slug}/alternatives`),
