@@ -332,3 +332,50 @@ test('the admin endpoint: token only, by id or the next few, form and JSON', asy
   for (let i = 0; i < 8; i += 1) await post({});
   assert.equal((await post({})).status, 429);
 });
+
+test('the repo-owner check asks again without the token when the token is refused', async () => {
+  const { getAuth } = await import('../src/lib/auth.js');
+  const build = await import('../src/pages/api/build.js');
+  const ctx = await (await getAuth()).$context;
+  const user = await ctx.internalAdapter.createUser({ name: 'Ann', email: `${randomUUID()}@example.test`, emailVerified: true });
+  await ctx.internalAdapter.createAccount({ userId: user.id, providerId: 'github', accountId: '4242' });
+
+  const auths = [];
+  const post = async (owner) => {
+    const media = `bm_${randomUUID().replace(/[^a-z2-9]/g, '').padEnd(10, 'a').slice(0, 10)}`;
+    await db.insertBuildMedia({ id: media, user_id: user.id, key: `${media}.png`, created_at: Date.now() });
+    const res = await build.POST({
+      request: new Request('http://localhost/api/build', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: `Thing by ${owner}`, one_liner: 'does the thing', goes: 'one', prompt: 'build me the thing please',
+          where_broke: 'nothing yet', tool: 'claude', repo_url: `https://github.com/${owner}/thing`, media: [media], handle: 'ann-made-up',
+        }),
+      }),
+      locals: { user },
+      clientAddress: '10.3.3.3',
+    });
+    const out = await res.json();
+    assert.equal(res.status, 201, JSON.stringify(out));
+    return (await db.buildById(out.id)).by_owner;
+  };
+  github = (_m, p, headers) => {
+    auths.push(headers.has('authorization'));
+    if (headers.has('authorization')) return refuses();
+    if (p === '/user/4242') return [200, { login: 'Ann-Codes' }];
+    return p === '/orgs/ann-org/public_members/Ann-Codes' ? [204] : [404, {}];
+  };
+  assert.equal(await post('ann-codes'), 1);
+  assert.equal(await post('ann-org'), 1);
+  assert.equal(await post('someone-else'), 0);
+
+  // A token that works is used, and asked once.
+  auths.length = 0;
+  github = (_m, _p, headers) => {
+    auths.push(headers.has('authorization'));
+    return [200, { login: 'ann-codes' }];
+  };
+  assert.equal(await post('ann-codes'), 1);
+  assert.deepEqual(auths, [true]);
+});
