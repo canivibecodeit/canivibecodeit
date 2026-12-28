@@ -59,7 +59,8 @@ export function unmailable(email) {
    unsubscribed on Resend's side.
    A busy or unreachable Resend (429, 5xx, timeout) is tried again after each
    of `waits`; what still fails is logged, without the address. Someone who
-   changes their digest setting or leaves in between is not added after all. */
+   changes their digest setting or leaves in between is not added after all;
+   if they left while a request was already out, the contact is removed again. */
 const MIRROR_WAITS_MS = [2_000, 10_000, 30_000];
 const mirroring = new Map(); // address -> the try that is still under way
 
@@ -73,6 +74,9 @@ export async function mirrorToResend(email, { waits = MIRROR_WAITS_MS } = {}) {
     await mirrorTries(email, { key, audience, waits, wanted: () => mirroring.get(email) === mine });
   } finally {
     if (mirroring.get(email) === mine) mirroring.delete(email);
+  }
+  if (mine.left && !mirroring.has(email) && !(await deleteResendContact(email))) {
+    alertRob('account delete: Resend contact removal failed', `<p>${esc(email)}</p>`);
   }
 }
 
@@ -142,6 +146,8 @@ export async function setResendSubscribed(email, subscribed) {
    Returns whether Resend confirmed (a 404 counts: already gone); callers
    alert on false so a stray contact never keeps receiving broadcasts. */
 export async function deleteResendContact(email) {
+  const adding = mirroring.get(email);
+  if (adding) adding.left = true;
   mirroring.delete(email);
   const key = process.env.RESEND_API_KEY;
   const audience = process.env.RESEND_AUDIENCE_ID;
