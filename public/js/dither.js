@@ -280,12 +280,9 @@
       ctx.fill();
     };
 
-    /* Static bitmap cache: draw() redraws gridlines, labels, the ~12k-cell
-       dithered fill and the line — real work, fine once. The hover loop
-       below used to call it 60x/sec just to move a small cursor glow, which
-       is what actually made the chart laggy under the mouse. snapshot()
-       freezes the finished picture into an offscreen canvas so hover only
-       has to blit it plus the tiny aura patch, not redraw everything. */
+    /* Static bitmap cache: a full draw() per hover frame makes the chart lag.
+       snapshot() freezes the finished picture into an offscreen canvas, so
+       hover only blits it plus the small aura patch. */
     let bg = null;
     let bgSeq = 0;
     const snapshot = () => {
@@ -347,9 +344,8 @@
         amp = 0;
         raf = null;
         /* decay is over and nothing changed the data or theme, so the cached
-           bitmap is still the correct final picture. The old draw(1) +
-           snapshot() here cost ~100ms in one block, which is exactly the hitch
-           people felt right after moving the cursor off the chart. */
+           bitmap is still the correct final picture; a redraw plus snapshot
+           would block for about 100ms. */
         if (bg) {
           ctx.clearRect(0, 0, w, h);
           ctx.drawImage(bg, 0, 0, w, h);
@@ -426,9 +422,8 @@
       const r = canvas.getBoundingClientRect();
       mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
       /* Reduced motion never gets the aura or the cursor rule (both live in
-         liveLoop), so redrawing here repainted a pixel-identical chart on
-         every mousemove: ~9k fillRects for nothing. The tooltip below is the
-         whole hover affordance in that mode. */
+         liveLoop), so nothing is redrawn here: the tooltip below is the whole
+         hover affordance in that mode. */
       if (!reduced && !raf) raf = requestAnimationFrame(liveLoop);
       const i = Math.round(((mouse.x - PAD.l) / iw) * (points.length - 1));
       if (i < 0 || i >= points.length) return hideTip();
@@ -508,8 +503,7 @@
     }
 
     /* Nothing here animates continuously: the hover highlight only changes
-       when the hovered ROW changes, so redraw on that transition instead of
-       the old 60fps loop that repainted an identical frame all hover long. */
+       when the hovered ROW changes, so redraw on that transition only. */
     let hoverI = -1;
     canvas.onmousemove = (e) => {
       const r = canvas.getBoundingClientRect();

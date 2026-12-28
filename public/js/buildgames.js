@@ -186,10 +186,8 @@
         if (!form.hidden) form.querySelector('input[name="link"]').focus();
       });
     }
-    // One submit path, two forms: the top claim bar and the full form below
-    // post the same fields to the same endpoint, and the only difference is
-    // which optional inputs exist in the DOM. One handler means the money path
-    // has a single client implementation instead of two that drift apart.
+    // One submit path for every bid form: they post the same fields to the same
+    // endpoint and differ only in which optional inputs exist.
     $$('[data-bid-form]').forEach((rawForm) => {
       const bidForm = claim(rawForm);
       if (!bidForm) return;
@@ -329,8 +327,7 @@
     // Two controls over one number. `cents` is the state; the spot label is
     // always DERIVED from it, never asserted, so the bar can't offer a spot
     // the money wouldn't actually buy. Nothing here is authoritative — the
-    // server re-derives every floor and the board re-ranks on cleared totals —
-    // so this is a calculator, and the note under it says exactly that.
+    // server re-derives every floor and the board re-ranks on cleared totals.
     const claimBar = claim($('[data-claim]'));
     if (claimBar) {
       let totals = [];

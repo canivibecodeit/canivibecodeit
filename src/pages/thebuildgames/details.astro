@@ -48,10 +48,7 @@ if (payment && payment.status === 'pending' && sessionId) {
     ) {
       const clearedHere = await clearPayment(payment.id, { capturedCents: captured, processorRef: s.payment_intent || s.id });
       if (clearedHere) {
-        // The payer beat the webhook (the common case — Stripe redirects
-        // instantly, the delivery lags). This side won the atomic clear, so
-        // THIS side sends the one receipt; the webhook's clear will return
-        // false and send nothing. Exactly-once either way.
+        // Whichever side wins the atomic clear sends the one receipt (sendBgReceipt).
         sendBgReceipt({ to: s.customer_details?.email, capturedCents: captured, ref: s.payment_intent || s.id });
       }
       payment = await bgPaymentByDetailsToken(token);

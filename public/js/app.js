@@ -535,8 +535,7 @@
       }, 1800);
     };
 
-    /* The ask lands after the value: the reveal only appears once the prompt is
-       in someone's clipboard, and never again after a signup or a dismissal. */
+    /* The ask lands after the value: after a copy, an agent button, a vote or a submission. */
     const reveal = $('#digest-reveal');
     // Storage throws outright in blocked-cookie contexts and in-app webviews.
     const remembered = (key) => {

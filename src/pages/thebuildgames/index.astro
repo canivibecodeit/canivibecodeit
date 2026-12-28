@@ -1,7 +1,5 @@
 ---
-// The Build Games — the public sponsor/hype surface. Flag-gated: 404s until
-// BUILDGAMES_LIVE is set, so it merges dark and goes live the moment the
-// launch video posts. Phase A renders seed data; Phase B swaps in the DB.
+// The Build Games page. 404s until BUILDGAMES_LIVE is set.
 import Base from '../../layouts/Base.astro';
 import BuildGamesLogo from '../../components/BuildGamesLogo.astro';
 import BuildGamesNewsletter from '../../components/BuildGamesNewsletter.astro';
@@ -42,7 +40,7 @@ if (!buildGamesLive()) return new Response(null, { status: 404 });
 
 /* THE MIDNIGHT FLIP. Before the start moment this page is the sponsor hype
    surface (countdown, claim bar first). From the moment BUILDGAMES_START_AT
-   passes it becomes the game surface: hackathon clarity block, the entry
+   passes it becomes the game surface: what the games are, the entry
    form front and centre, categories, judges, then sponsors as a podium with
    bidding demoted to secondary. Server-side time check per request — no
    cron, no manual flip; the client countdown reloads open tabs at zero. */
@@ -65,8 +63,7 @@ const listRanked = ranked.slice(listBase);
 
 // Pre-game: proper pagination past 50 sponsors (?page=N), rank numbering
 // continuous across pages so #51 is #51, not a fresh #1. Game phase: simple
-// continuous rows below the podium (operator punch list — volume is modest,
-// pagination is a pre-game concern).
+// continuous rows below the podium.
 const PAGE_SIZE = 50;
 const totalPages = started ? 1 : Math.max(1, Math.ceil(listRanked.length / PAGE_SIZE));
 const page = Math.min(totalPages, Math.max(1, Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10) || 1));
@@ -124,7 +121,7 @@ const maxUsd = Math.floor(MAX_BID_CENTS / 100);
    of the board are unclaimed, so they cost exactly that minimum. This is a
    CALCULATOR, never a promise — the server re-derives every floor, and the
    board re-ranks on cleared totals, so a spot can move between here and
-   checkout. The copy under the bar says so. */
+   checkout. */
 const CLAIM_STEP_CENTS = MIN_TOPUP_CENTS;
 const claimTotals = ranked.slice(0, 100).map((r) => r.cleared_total);
 const claimCost = (rank) => {
@@ -150,7 +147,6 @@ const hostOf = (u) => {
 >
   <main class:list={['wrap', 'bg-wrap', { 'bg-game': started }]}>
     <header class="bg-hero">
-      <!-- The proof a placement is worth $500 — above everything else -->
       <p class="bg-stats" aria-label="Site traffic">
         <span class="bg-stat bg-stat-live"><span class="bg-live-dot" aria-hidden="true"></span><b data-bg-online>{online}</b> online now</span>
         {weekVisitors ? <span class="bg-stat"><b>{compact(weekVisitors)}</b> visitors this week</span> : null}
@@ -161,10 +157,6 @@ const hostOf = (u) => {
       <BuildGamesLogo class="bg-logo" as="h1" />
       {started ? (
         <>
-          {/* Tight hero (design round 3): lockup → theme → idea pill, no
-              prose. The money story lives in the framed card below the
-              entry form; the caption under the stat strip carries the three
-              trust facts. */}
           <p class="bg-theme">{THEME_ONE_LINER}</p>
           {announced ? (
             <a class="bg-builders-cta bg-results-cta" href="/thebuildgames/results">
@@ -189,8 +181,6 @@ const hostOf = (u) => {
       )}
     </header>
 
-    {/* THE ORB: pre-game only (operator, design round 2) — in game phase
-        the stat strip carries the pool number and the orb is gone. */}
     {!started && (
     <section class="bg-pot" aria-label="Sponsorship pool">
       <div class="bg-orb-stage" data-pot data-fill={fill.toFixed(4)} data-pot-cents={potCents}>
@@ -297,8 +287,6 @@ const hostOf = (u) => {
           <span class="bg-sg-num">{entryCount}</span>
           <span class="bg-sg-sub">free · one per person or team</span>
         </div>
-        {/* one caption row under the strip: the three trust facts, in the
-            strip's own small-caps mono voice (operator wording) */}
         <p class="bg-strip-caption">free entry · judged by a panel · sponsors can’t win prizes</p>
       </section>
     ) : (
@@ -410,9 +398,6 @@ const hostOf = (u) => {
         )}
       </section>
 
-      {/* THE MONEY, PLAINLY (operator's final call): a clean quiet card in
-          the site's normal card language — the two sentences, nothing else.
-          No accent streak, no ledger, no receipt rules. */}
       <section class="bg-money" aria-label="How the money works">
         <p class="bg-money-line">{MONEY_SENTENCE}</p>
         <p class="bg-money-line">Sponsors buy visibility, not victory: a sponsorship can never win a prize.</p>
@@ -450,8 +435,6 @@ const hostOf = (u) => {
           <span class="note">{JUDGES_NOTE}</span>
         </div>
         <ul class="bg-judge-row" role="list">
-          {/* Name first, @handle secondary beneath in muted small type
-              (operator punch list, Aug 31). The name carries the link. */}
           {JUDGES.map((j) => (
             <li class="bg-judge">
               <img class="bg-judge-img" src={j.img} alt="" width="96" height="96" loading="lazy" />
@@ -463,10 +446,6 @@ const hostOf = (u) => {
         </ul>
       </section>
 
-      {/* The rules join the comprehension cluster (design round 2): hero →
-          form → categories → judges → rules → who-gets-what, then the
-          sponsor surfaces. Ten numbered single-sentence lines, each
-          answering a real confusion (operator's wording). */}
       <section class="bg-rules" aria-label="The rules">
         <div class="list-head bg-list-head bg-rules-head">
           <h2>the rules</h2>
@@ -494,9 +473,8 @@ const hostOf = (u) => {
         </p>
       </section>
 
-      {/* Who gets what — the two sides of the money, side by side. The fee
-          line is phrased as TIMING (fees come off at payout): the pot number
-          on this page is gross and must never read as already-net. */}
+      {/* Fees come off at payout: the pot number on this page is gross and must
+          never read as net. */}
       <section class="bg-split" aria-label="What sponsors get and what builders get">
         <div class="bg-split-col">
           <h3>what builders get</h3>
@@ -515,9 +493,7 @@ const hostOf = (u) => {
       </section>
     </>)}
 
-    <!-- The buy button, where a buyer actually is: straight under the clock,
-         above the board. Scrolling to the bottom to find out how to sponsor
-         was costing us the impulse. -->
+    {/* The claim bar stands under the clock and above the board on purpose. */}
     {
       bidsOpen && (
         <section
@@ -692,9 +668,8 @@ const hostOf = (u) => {
             <div class="bg-bid-row">
               <label>
                 <span>your link</span>
-                <!-- type=text, not url: a pasted bare domain must not be
-                     rejected by browser validation — the server normalizes
-                     (https:// added, http upgraded, www/trailing-slash folded). -->
+                {/* type=text, not url: the browser would reject a bare domain, and the
+                    server normalizes it. */}
                 <input type="text" inputmode="url" autocomplete="url" spellcheck="false" name="link" required placeholder="your-tool.com" maxlength="300" />
               </label>
               <label>
@@ -734,11 +709,7 @@ const hostOf = (u) => {
 
     <BuildGamesNewsletter variant="section" />
 
-    <!-- The per-row report buttons are gone (they were visual noise on the
-         product itself), but a way to flag a listing has to survive: a paid
-         placement can still point somewhere it shouldn't, and "no route to
-         tell us" is not a defensible position. One quiet line, out of the
-         way of the board. -->
+    {/* A way to report a listing must stay on this page. */}
     {/* Astro collapses the whitespace between a text line and an <a> on the
         next line — the explicit {' '} separators are load-bearing. */}
     <p class="bg-terms-foot">
@@ -1682,8 +1653,6 @@ const hostOf = (u) => {
       font-size: 21px;
     }
 
-    /* A one-line ellipsis leaves ~10 chars of tagline next to the amount;
-       two clamped lines keeps rows tight AND readable. */
     .bg-name a {
       white-space: normal;
       display: -webkit-box;
@@ -1696,8 +1665,7 @@ const hostOf = (u) => {
 
   /* ═══════════ GAME PHASE (post-midnight layout) ═══════════ */
 
-  /* The theme takes the stage (orb gone): display treatment under the
-     lockup, then the quiet idea pill, then the clarity paragraphs. */
+  /* The theme: display treatment under the lockup. */
   .bg-theme {
     margin-top: 16px;
     margin-inline: auto;
@@ -1845,7 +1813,6 @@ const hostOf = (u) => {
     color: var(--primary);
   }
 
-  /* the results button sits beside the idea pill: breathing room between them */
   .bg-results-cta {
     margin-top: 12px;
   }
