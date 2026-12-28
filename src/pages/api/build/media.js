@@ -4,7 +4,8 @@
 // POST /api/build and orphans are swept later by the admin cron.
 import sharp from 'sharp';
 import { buildsLive } from '../../../lib/flags.js';
-import { insertBuildMedia, rateLimit } from '../../../lib/db.js';
+import { deleteAccountFiles } from '../../../lib/account-files.js';
+import { buildUserNames, insertBuildMedia, rateLimit } from '../../../lib/db.js';
 import { crossOrigin, json } from '../../../lib/request.js';
 import { newId } from '../../../lib/builds.js';
 import { r2Configured, r2Put, r2PublicUrl } from '../../../lib/r2.js';
@@ -60,6 +61,11 @@ export async function POST({ request, locals }) {
     return json({ error: 'storage hiccup · try again' }, 502);
   }
   await insertBuildMedia({ id, user_id: locals.user.id, key, created_at: Date.now() });
+  // The account was deleted while the image was on its way: the image goes too.
+  if (!(await buildUserNames([locals.user.id])).has(locals.user.id)) {
+    await deleteAccountFiles(locals.user.id, [key]);
+    return json({ error: 'sign in first' }, 401);
+  }
 
   return json({ ok: true, id, url: r2PublicUrl(key) });
 }

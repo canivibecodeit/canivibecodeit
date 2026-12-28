@@ -14,8 +14,15 @@ export async function accountFileKeys(userId) {
   return [...new Set([...mediaKeys, ...buildIds.map(shareCardKey)])];
 }
 
-// Never throws: by now the account no longer exists.
-export async function deleteAccountFiles(userId, keys) {
+// Never throws: by now the account no longer exists. An upload may have landed
+// since the keys were read, so the upload records are read once more.
+export async function deleteAccountFiles(userId, known) {
+  let keys = known;
+  try {
+    keys = [...new Set([...known, ...(await accountFileKeys(userId))])];
+  } catch (err) {
+    console.error(`account delete: upload records not read again: ${err?.message || err}`);
+  }
   let left = keys;
   let reason = 'storage is not set up';
   if (r2Configured()) {

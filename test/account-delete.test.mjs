@@ -204,3 +204,48 @@ test('the library failing right after the account is gone: the files still go', 
   assert.deepEqual(await traces(m), GONE(m));
   assert.ok(m.files.every((f) => !store.has(f)));
 });
+
+async function upload(m) {
+  const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#0a64c8' } }).png().toBuffer();
+  const body = new FormData();
+  body.set('file', new File([png], 'a.png', { type: 'image/png' }));
+  return (await import('../src/pages/api/build/media.js')).POST({
+    request: new Request('http://localhost:8095/api/build/media', { method: 'POST', headers: { origin: 'http://localhost:8095' }, body }),
+    locals: { user: m.user },
+  });
+}
+
+test('an upload that crosses the deletion leaves no image and no record', async () => {
+  // The account goes while the image is on its way to storage.
+  const stored = store.size;
+  const early = await member('fay');
+  duringPut = async () => assert.equal((await remove(early)).status, 200);
+  const res = await upload(early);
+  assert.equal(res.status, 401);
+  assert.deepEqual(await traces(early), GONE(early));
+  assert.ok(requests.some((r) => r.startsWith('PUT ')));
+  assert.equal(store.size, stored, 'nothing new in storage');
+
+  // The upload finishes after the keys were read, before the account goes.
+  duringPut = null;
+  const late = await member('gil');
+  const { internalAdapter } = await auth.$context;
+  const real = internalAdapter.deleteUser;
+  internalAdapter.deleteUser = async (id) => {
+    assert.equal((await upload(late)).status, 200);
+    return real(id);
+  };
+  try {
+    assert.equal((await remove(late)).status, 200);
+  } finally {
+    internalAdapter.deleteUser = real;
+  }
+  assert.deepEqual(await traces(late), GONE(late));
+  assert.equal(store.size, stored);
+
+  // Without a deletion an upload is kept.
+  const stays = await member('hal');
+  const ok = await upload(stays);
+  assert.equal(ok.status, 200);
+  assert.ok(store.has((await ok.json()).url.replace('https://media.example.test/', '')));
+});
