@@ -6,7 +6,8 @@
 import { blockHost, challengeEntryById, unblockHost, updateChallengeEntry } from '../../../lib/db.js';
 import { json, readBody } from '../../../lib/request.js';
 import { isAdmin } from '../../../lib/sponsors.js';
-import { ENTRY_ID_RE, registrableHost } from '../../../lib/challenge.js';
+import { ENTRY_ID_RE } from '../../../lib/challenge.js';
+import { registrableHost } from '../../../lib/url-identity.js';
 
 const ACTIONS = {
   release: { status: 'live', held_reason: null },

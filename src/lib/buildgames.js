@@ -17,7 +17,7 @@
    the launch impl; a processor webhook slots in later. Checkout stays dark
    until the entity/processor decision lands. */
 import { randomBytes } from 'node:crypto';
-import { canonicalUrl, registrableHost } from './challenge.js';
+import { canonicalUrl, registrableHost } from './url-identity.js';
 
 /* ---------- config ---------- */
 

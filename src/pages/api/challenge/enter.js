@@ -17,16 +17,15 @@ import { alertRob, esc, mirrorToResend } from '../../../lib/mail.js';
 import { clientIp, crossOrigin, json, readBody, unreachableEmail, validEmail } from '../../../lib/request.js';
 import { parsePublicUrl } from '../../../lib/builds.js';
 import {
-  canonicalUrl,
   challengeState,
   currentChallenge,
   fetchPageMeta,
   newEntryId,
   normalizeHandle,
-  registrableHost,
 } from '../../../lib/challenge.js';
+import { canonicalUrl, registrableHost } from '../../../lib/url-identity.js';
 import { assertSafeBrowsingReady, checkUrl, safeBrowsingOn } from '../../../lib/safe-browsing.js';
-import { selfHostOgImage } from '../../../lib/challenge-image.js';
+import { selfHostOgImage } from '../../../lib/hosted-image.js';
 
 export async function POST({ request, clientAddress }) {
   if (!challengeLive()) return new Response(null, { status: 404 });

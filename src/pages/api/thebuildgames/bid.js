@@ -8,7 +8,7 @@
 // it and the webhook clears. It stays gated behind BUILDGAMES_BIDDING_OPEN.
 import { createHash, randomUUID } from 'node:crypto';
 import { addToWaitlist, bgClearedSponsorByHost, bgIsHostBlocked, bgSponsorByLink, rateLimit } from '../../../lib/db.js';
-import { selfHostUploadedIcon } from '../../../lib/challenge-image.js';
+import { selfHostUploadedIcon } from '../../../lib/hosted-image.js';
 import { siteUrl } from '../../../lib/sponsors.js';
 import { createBidCheckoutSession } from '../../../lib/stripe.js';
 import { buildGamesLive } from '../../../lib/flags.js';

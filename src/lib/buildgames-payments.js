@@ -31,7 +31,7 @@ import { alertRob, esc } from './mail.js';
 import { sendSponsorMail } from './buildgames-mail.js';
 import { displayName, newPaymentId, newSponsorId, rankSponsors, registrableHost, sponsorIdentity, usd } from './buildgames.js';
 import { newToken } from './sponsors.js';
-import { selfHostSponsorIcon } from './challenge-image.js';
+import { selfHostSponsorIcon } from './hosted-image.js';
 
 /* Create (or find) the sponsor for a screened submission and append a pending
    payment. The sponsor row starts 'held' with no tagline/icon; the FIRST
