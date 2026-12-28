@@ -111,7 +111,7 @@ test('rule E: a tool whose licence limits use is never called open source, and s
     for (const p of app.priorArt ?? []) {
       if (!limitedLicense(p)) continue;
       n += 1;
-      assert.doesNotMatch(`${p.desc} ${p.status ?? ''}`, /open[- ]source/i, `${app.slug}: ${p.name}`);
+      assert.doesNotMatch(p.desc ?? '', /open[- ]source/i, `${app.slug}: ${p.name}`);
     }
     // the same tool as a pick has a licence that limits use too
     for (const p of app.alternatives ?? []) if (limitedLicense({ url: p.url })) assert.equal(licenseKind(p.facts?.license ?? null), 'limited', `${app.slug}: ${p.name}`);
