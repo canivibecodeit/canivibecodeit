@@ -68,12 +68,6 @@ export function subscriptionEndsAt({ paidThrough, shiftMs = 0, mode = 'renewing'
   return paidThrough + Math.max(0, Number(shiftMs) || 0) + (TERM_EXTRA_MS[mode] ?? 0);
 }
 
-// Stripe's own word on whether a subscription will bill again.
-export function subscriptionRenews(sub) {
-  if (!sub) return false;
-  return ['active', 'trialing'].includes(sub.status) && !sub.cancel_at_period_end && !sub.cancel_at;
-}
-
 // Which TERM_EXTRA_MS applies to a subscription in this state.
 export function subscriptionMode(sub) {
   if (!sub || sub.status === 'canceled' || sub.status === 'unpaid' || sub.status === 'incomplete_expired') return 'ending';
@@ -100,12 +94,6 @@ export function approvalTerm(p, now = Date.now()) {
 // An outgoing placement may run this far into a slot's next booked term before
 // it counts as a conflict — approvals never dock the outgoing run's days.
 export const SPILL_MS = 3 * 24 * 60 * 60 * 1000;
-
-// The first of the month after `now`, UTC — when a slot's next run starts.
-export function nextRunStart(now = Date.now()) {
-  const d = new Date(now);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
-}
 
 // Used until a real icon colour is extracted, and when the sponsor's favicon is
 // CORS-tainted so the browser can't sample it.
