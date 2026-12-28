@@ -2,6 +2,8 @@
 // the environment — the repo stays generic, the deployment carries the key.
 // Traffic goes to <origin>/ph/*, reverse-proxied to PostHog by the web server,
 // so analytics stays first-party (see README deploy notes).
+import { PRIVATE_URL } from '../lib/private-paths.js';
+
 export function GET() {
   const key = process.env.POSTHOG_KEY || '';
   const uiHost = process.env.POSTHOG_UI_HOST || 'https://eu.posthog.com';
@@ -30,12 +32,12 @@ export function GET() {
       capture_performance: { web_vitals: false },
       disable_session_recording: true,
       // Private pages never load this script on a full load, but a soft
-      // navigation carries the already-initialised posthog with it. Same
-      // list as isPrivate in Base.astro: no token-bearing URL may ever
-      // reach analytics, so drop every event captured on one.
+      // navigation carries the already-initialised posthog with it. No
+      // token-bearing URL may ever reach analytics, so drop every event
+      // captured on one (list: lib/private-paths.js).
       before_send: function (ev) {
         var url = (ev && ev.properties && ev.properties.$current_url) || '';
-        if (/\\/admin|\\/sponsor\\/(details|stats)|\\/thebuildgames\\/(details|entry)|\\/account|[?&]token=/.test(url)) return null;
+        if (${PRIVATE_URL}.test(url)) return null;
         return ev;
       }
     });

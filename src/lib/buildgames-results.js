@@ -13,6 +13,7 @@
    and throws on a key it cannot find, so a broken reference fails the build
    and the tests rather than rendering a hole. Node-importable on purpose:
    scripts/generate-og.mjs reads it at build time. */
+import { ANNOUNCE_BY, MONEY_SENTENCE, gameClock } from './buildgames.js';
 
 export const RESULTS = {
   year: 2026,
@@ -86,6 +87,37 @@ export const RESULTS = {
 // the builders page and the entry page switch their "winners by" copy
 // to a link, and the results page renders.
 export const winnersAnnounced = () => RESULTS.winners.length > 0;
+
+/* How the games are announced in each phase: the strip on the home page
+   (pool = whether the sponsorship pool belongs on it) and the game page's
+   description for search and share cards. Only an open entry window invites
+   anybody to enter. */
+export function gamesSummary(now = Date.now(), announced = winnersAnnounced()) {
+  const { phase } = gameClock(now);
+  if (phase === 'ended' && announced) {
+    return {
+      strip: { line: 'the winners are in', cta: 'see the results →', href: '/thebuildgames/results', pool: false },
+      description: `A month-long vibecoding hackathon, held in September ${RESULTS.year}. Entries are closed and the winners are in.`,
+    };
+  }
+  if (phase === 'ended') {
+    return {
+      strip: { line: 'entries are closed, judging now', cta: 'see the games →', href: '/thebuildgames', pool: true },
+      description: `A month-long vibecoding hackathon. Entries are closed. Winners by ${ANNOUNCE_BY}.`,
+    };
+  }
+  const line = 'a month-long vibecoding hackathon, free to enter';
+  if (phase === 'running') {
+    return {
+      strip: { line, cta: 'enter the games →', href: '/thebuildgames', pool: true },
+      description: `A month-long vibecoding hackathon. Free to enter. ${MONEY_SENTENCE}`,
+    };
+  }
+  return {
+    strip: { line, cta: 'see the games →', href: '/thebuildgames', pool: true },
+    description: `Sponsors bid for the top spot. ${MONEY_SENTENCE} The games begin September 1.`,
+  };
+}
 
 // The line that closes the gap between the pool on the game page and the
 // fund here (the Lead's sentence, 14 Oct 2026; the operator can reword).

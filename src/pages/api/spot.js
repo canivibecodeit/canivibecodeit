@@ -1,6 +1,6 @@
 import { addSponsorClick, rateLimit } from '../../lib/db.js';
 import { clientIp } from '../../lib/request.js';
-import { SLOT_IDS } from '../../lib/sponsors.js';
+import { SLOT_IDS, getBoard } from '../../lib/sponsors.js';
 
 /* Private first-party log of clicks on sponsor placements: slot, surface,
    country. Never rendered publicly — read from the token-gated admin page.
@@ -19,6 +19,8 @@ export async function POST({ request, clientAddress }) {
     const slot = String(body.slot ?? '').trim().toUpperCase();
     const surface = String(body.surface ?? '').trim();
     if (!SLOT_IDS.includes(slot) || !SURFACES.has(surface)) return done;
+    // Only a slot with a sponsor running in it can earn a sponsor click.
+    if (!(await getBoard()).live.some((s) => s.id === slot)) return done;
 
     const country = request.headers.get('cf-ipcountry') || null;
     await addSponsorClick(slot, surface, country, Date.now());

@@ -11,12 +11,15 @@ import { abcSummary } from '../lib/abc.js';
 import { buildGamesLive, buildsLive, studiesLive } from '../lib/flags.js';
 import { featuredStudy, studiesCalloutActive } from '../lib/studies.js';
 import { usd } from '../lib/buildgames.js';
+import { gamesSummary } from '../lib/buildgames-results.js';
 import { SHOWCASE_MODELS, modelSlug } from '../lib/models.js';
 
-// The Build Games strip carries the LIVE pool number (0 hides the figure,
-// the link still stands). Never let a DB hiccup take the homepage down.
+// The Build Games strip follows the games' phase. Until the winners are in it
+// carries the LIVE pool number (0 hides the figure, the link still stands).
+// Never let a DB hiccup take the homepage down.
+const games = gamesSummary().strip;
 let gamesPotCents = 0;
-if (buildGamesLive()) {
+if (buildGamesLive() && games.pool) {
   try {
     gamesPotCents = await bgPotCents();
   } catch {
@@ -160,12 +163,12 @@ const jsonld = [
     </nav>
     {
       buildGamesLive() ? (
-        <a class="hatch-strip games-strip" href="/thebuildgames">
+        <a class="hatch-strip games-strip" href={games.href}>
           <span class="hs-copy">
-            the build games · a month-long vibecoding hackathon, free to enter
+            the build games · {games.line}
             {gamesPotCents > 0 ? ` · ${usd(gamesPotCents)} sponsorship pool` : ''}
           </span>
-          <span class="hs-cta">enter the games →</span>
+          <span class="hs-cta">{games.cta}</span>
         </a>
       ) : buildsLive() ? (
         <a class="hatch-strip" href="/builds">
