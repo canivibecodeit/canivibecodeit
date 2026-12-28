@@ -38,7 +38,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const stripe = {
   subs: new Map(), invoices: new Map(), customers: new Map(), sessionObjs: new Map(),
-  calls: [], refunds: [], sessions: [], delay: 0,
+  calls: [], refunds: [], sessions: [], delay: 0, mailDown: false,
 };
 const mails = [];
 const toRob = () => mails.filter((m) => m.to === 'rob@example.test');
@@ -51,6 +51,7 @@ async function fakeFetch(url, init = {}) {
   const ok = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { 'content-type': 'application/json' } });
   const nope = (msg, status = 404) => new Response(JSON.stringify({ error: { message: msg } }), { status });
   if (u.host === 'api.resend.com') {
+    if (stripe.mailDown) return nope('mail is down', 503);
     mails.push(JSON.parse(init.body));
     return ok({ id: 'mail' });
   }
@@ -170,6 +171,7 @@ beforeEach(() => {
   stripe.calls.length = 0;
   stripe.refunds.length = 0;
   stripe.delay = 0;
+  stripe.mailDown = false;
   mails.length = 0;
   sponsors.clearCache();
 });
@@ -1059,6 +1061,54 @@ test('cut off: only the session that paid finishes it, another one naming the sa
   assert.equal(mails.length, 0);
   await deliver('checkout.session.completed', second.session);
   assert.deepEqual(stripe.refunds.map((r) => r.payment_intent), ['pi_other_second']);
+});
+
+test('a checkout that completes without being paid: Rob hears once, nothing is recorded', async () => {
+  await free('R1');
+  const own = await heldCheckout('R1', 'payment', 'unsettled_own');
+  const ownSub = await heldCheckout('R1', 'subscription', 'unsettledsub');
+  const link = { mode: 'payment', payment_intent: 'pi_x', amount_total: 250000, customer_details: { email: 'slow@example.test' } };
+  const sessions = [
+    own.session,
+    ownSub.session,
+    { ...link, id: 'cs_unsettled_link', metadata: { purpose: 'sponsor_public_2027_02', slot_id: 'R1' } },
+    { ...link, id: 'cs_unsettled_manual', mode: 'subscription', subscription: 'sub_unsettledlink', metadata: { kind: 'sponsor_subscription_manual', slot_id: 'R1' } },
+  ];
+  const rows = async () => (await db.activePurchases()).filter((p) => p.slot_id === 'R1');
+  const was = await rows();
+  for (const status of ['unpaid', 'no_payment_required']) {
+    for (const session of sessions) {
+      const s = { ...session, id: `${session.id}_${status}`, payment_status: status };
+      mails.length = 0;
+      await Promise.all([deliver('checkout.session.completed', s), deliver('checkout.session.completed', s)]);
+      await deliver('checkout.session.completed', s);
+      assert.equal(mails.length, 1, s.id);
+      assert.equal(mails[0].to, 'rob@example.test');
+      assert.match(mails[0].subject, status === 'unpaid' ? /NOT PAID yet/ : /without a payment/);
+      assert.ok(mails[0].html.includes(s.id));
+    }
+  }
+  assert.deepEqual(await rows(), was);
+  assert.equal(stripe.refunds.length, 0);
+
+  // Another product on the same Stripe account is not reported.
+  mails.length = 0;
+  await deliver('checkout.session.completed', { ...link, id: 'cs_foreign', payment_status: 'unpaid', metadata: { product: 'other' } });
+  await deliver('checkout.session.completed', { ...link, id: 'cs_foreign2', payment_status: 'unpaid' });
+  assert.equal(mails.length, 0);
+
+  // The mail could not go out: the event comes back and tells him then.
+  const late = { ...sessions[2], id: 'cs_unsettled_maildown', payment_status: 'unpaid' };
+  stripe.mailDown = true;
+  await deliver('checkout.session.completed', late, { expect: 500 });
+  stripe.mailDown = false;
+  await deliver('checkout.session.completed', late);
+  await deliver('checkout.session.completed', late);
+  assert.equal(toRob().filter((m) => /NOT PAID yet/.test(m.subject)).length, 1);
+
+  // A paid one still goes through.
+  await deliver('checkout.session.completed', own.session);
+  assert.equal((await db.purchaseById(own.id)).status, 'paid');
 });
 
 /* Rows from before settle_pending: whatever their status, and even with an
