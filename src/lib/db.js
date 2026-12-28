@@ -4,6 +4,7 @@
    All exports are async so call sites don't care which driver is live. */
 
 import { appsWithSpend, monthlySpend } from './apps.js';
+import { openPool } from './pg-pool.js';
 
 const PG_URL = process.env.DATABASE_URL;
 
@@ -1017,8 +1018,7 @@ let driver;
 let pgPool;
 async function rawPgPool() {
   if (!pgPool) {
-    const { default: pg } = await import('pg');
-    pgPool = new pg.Pool({ connectionString: PG_URL, max: 5 });
+    pgPool = await openPool({ connectionString: PG_URL, max: 5 });
   }
   return pgPool;
 }
