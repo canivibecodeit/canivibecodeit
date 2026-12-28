@@ -378,6 +378,23 @@ test('a failed renewal holds the card and the slot for 7 days, emails once, and 
   assert.equal(back.ends_at, back.paid_through + row.shift_ms + sponsors.RENEWAL_GRACE_MS);
 });
 
+test('a failed-payment event for a period paid since changes nothing and mails nobody; the next real failure does', async () => {
+  const row = await subscribeAndApprove('L3', 'sub_latefail1');
+  const inv = invoice('in_latefail1_2', 'sub_latefail1', row.paid_through, row.paid_through + 30 * DAY);
+  await deliver('invoice.paid', inv);
+  const paid = await db.purchaseById(row.id);
+  mails.length = 0;
+  await deliver('invoice.payment_failed', { ...inv, status: 'open', amount_paid: 0 });
+  await deliver('invoice.payment_failed', { ...inv, status: 'open', amount_paid: 0 });
+  assert.deepEqual(await db.purchaseById(row.id), paid, 'the row is untouched');
+  assert.equal(mails.length, 0);
+  // The month after really fails.
+  await deliver('invoice.payment_failed', invoice('in_latefail1_3', 'sub_latefail1', paid.paid_through, paid.paid_through + 30 * DAY, { status: 'open' }));
+  assert.equal((await db.purchaseById(row.id)).ends_at, paid.paid_through + paid.shift_ms + sponsors.FAILED_HOLD_MS);
+  assert.equal(toBuyer().length, 1);
+  assert.equal(toRob().length, 1);
+});
+
 test('3: a failed renewal still emails when past_due arrives before invoice.payment_failed', async () => {
   const row = await subscribeAndApprove('R5', 'sub_fail2');
   const sub = stripe.subs.get('sub_fail2');

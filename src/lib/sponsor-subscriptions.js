@@ -319,6 +319,10 @@ async function invoiceFailed(inv, subId, now) {
   // A first payment fails inside Stripe Checkout, before any card exists.
   if (inv.billing_reason === 'subscription_create') return true;
   if (row.status !== 'live' || !row.paid_through) return true;
+  // Events arrive late and more than once. A period that has been paid since
+  // has nothing left to retry.
+  const periodEnd = invoicePeriodEnd(inv);
+  if (periodEnd && periodEnd <= row.paid_through) return true;
 
   const mode = row.cancel_at ? 'ending' : 'retrying';
   await setEndsFromPaid(row.id, TERM_EXTRA_MS[mode], ['live']);
