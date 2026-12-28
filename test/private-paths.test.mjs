@@ -10,7 +10,7 @@ const SITE = 'https://canivibecodeit.com';
 const PRIVATE = [
   ...PRIVATE_PATHS.map((p) => p.replace(/\/$/, '') + '/x'),
   '/admin/sponsors', '/account', '/sponsor/stats?token=abc', '/thebuildgames/entry?t=1',
-  '/studies/p/a-token/a-study', '/studies/p/a-token/a-study/files/log.md', '/thebuildgames/judging/somebody',
+  '/studies/p/a-token/a-study', '/studies/p/a-token/a-study/files/log.md',
   '/Studies/P/a-token/a-study', '/nope?token=abc', '/nope?a=1&token=abc',
 ];
 const PUBLIC = ['/', '/notion', '/sponsor', '/studies', '/studies/can-you-vibecode-ahrefs', '/thebuildgames', '/thebuildgames/results', '/?q=token', '/alternative/admin-kit'];

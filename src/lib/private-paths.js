@@ -10,7 +10,6 @@ export const PRIVATE_PATHS = [
   '/studies/p/',
   '/thebuildgames/details',
   '/thebuildgames/entry',
-  '/thebuildgames/judging',
 ];
 
 // Tested against a full URL. A token anywhere in the query counts too, also on
