@@ -21,7 +21,7 @@ import {
 import { HUB_GROUPS } from './category-hub-groups.js';
 import { FREE_TABLES, freeTable, staleFreeLimits } from './free-limits.js';
 import { newestDay } from './freshness.js';
-import { listPrice, listPriceDay, usdText } from './plan-facts.js';
+import { listPrice, listPriceDay, NOT_A_FREE_PLAN, usdText } from './plan-facts.js';
 
 export const GATE = {
   minPaidApps: 8,
@@ -135,15 +135,13 @@ function leftOutRow([name, vs], cat, bySlug, altPages, picked, now) {
   return { name: r.name, reason: r.desc, vs: paidLink(app, altPages), checkedOn: r.checkedOn };
 }
 
-const NO_FREE_PLAN = /^no\b|\bno (?:[a-z-]+ ){0,2}free (?:tier|plan)\b|^\$0(?!;)|\$0 base plan|\btakes \d/i;
-
 /* What the vendor's free plan gives: only from a plan table read since
    FREE_PLANS_SINCE that has a $0 plan and says what it includes. */
 export function freePlanText(app, now = Date.now()) {
   const p = app.pricing ?? {};
   if (!isOnSale(app) || !(p.tiersCheckedOn >= FREE_PLANS_SINCE) || daysOld(p.tiersCheckedOn, now) > GATE.priceMaxDays) return null;
   const caps = (p.freeTierCaps ?? '').trim();
-  if (!readerText(caps) || NO_FREE_PLAN.test(caps)) return null;
+  if (!readerText(caps) || NOT_A_FREE_PLAN.test(caps)) return null;
   if (!(p.tiers ?? []).some((t) => t.monthly === 0)) return null;
   const text = caps.replace(/^\$0;\s*/, '').replace(/[.;\s]+$/, '');
   return text[0].toUpperCase() + text.slice(1);

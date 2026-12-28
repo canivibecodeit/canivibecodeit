@@ -26,15 +26,13 @@
 
 import { imageRatios, stackPair, zoomSrc } from './figures.js';
 import { chartFigureHtml } from './study-chart.mjs';
-import { curly } from './studies.js';
+import { curly, sentenceCase } from './studies.js';
 
 const SPONSORED_HOSTS = ['ahrefs.com'];
 
 const isBlank = (n) => n.type === 'text' && !n.value.trim();
 const el = (tagName, properties, children) => ({ type: 'element', tagName, properties, children });
 const text = (value) => ({ type: 'text', value });
-
-export const sentenceCase = (s) => s.replace(/^\s*([a-z])/, (m) => m.toUpperCase());
 
 function sponsoredHost(href) {
   try {
