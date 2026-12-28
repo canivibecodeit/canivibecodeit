@@ -38,7 +38,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const stripe = {
   subs: new Map(), invoices: new Map(), customers: new Map(), sessionObjs: new Map(),
-  calls: [], refunds: [], sessions: [], delay: 0,
+  calls: [], refunds: [], sessions: [], delay: 0, mailDown: false,
+  onInvoiceList: null, // runs while a list of invoices is being asked for
 };
 const mails = [];
 const toRob = () => mails.filter((m) => m.to === 'rob@example.test');
@@ -51,6 +52,7 @@ async function fakeFetch(url, init = {}) {
   const ok = (obj) => new Response(JSON.stringify(obj), { status: 200, headers: { 'content-type': 'application/json' } });
   const nope = (msg, status = 404) => new Response(JSON.stringify({ error: { message: msg } }), { status });
   if (u.host === 'api.resend.com') {
+    if (stripe.mailDown) return nope('mail is down', 503);
     mails.push(JSON.parse(init.body));
     return ok({ id: 'mail' });
   }
@@ -85,6 +87,7 @@ async function fakeFetch(url, init = {}) {
   if (u.pathname === '/v1/invoices' && method === 'GET') {
     const subId = u.searchParams.get('subscription');
     const status = u.searchParams.get('status');
+    await stripe.onInvoiceList?.();
     return ok({ data: [...stripe.invoices.values()].filter((i) => i._sub === subId && (!status || i.status === status)).reverse() });
   }
   if ((m = /^\/v1\/invoices\/([^/]+)$/.exec(u.pathname))) {
@@ -119,7 +122,7 @@ function addSub(id, { start, end, status = 'active', email = 'buyer@example.test
     ...(newShape ? {} : { current_period_start: sec(start), current_period_end: sec(end) }),
   };
   stripe.subs.set(id, sub);
-  stripe.invoices.set(`in_${id}_1`, { id: `in_${id}_1`, _sub: id, status: 'paid', amount_paid: amount, payment_intent: `pi_${id}_1` });
+  stripe.invoices.set(`in_${id}_1`, { id: `in_${id}_1`, _sub: id, status: 'paid', amount_paid: amount, payment_intent: `pi_${id}_1`, lines: { data: [{ period: { start: sec(start), end: sec(end) } }] } });
   return sub;
 }
 
@@ -170,6 +173,8 @@ beforeEach(() => {
   stripe.calls.length = 0;
   stripe.refunds.length = 0;
   stripe.delay = 0;
+  stripe.mailDown = false;
+  stripe.onInvoiceList = null;
   mails.length = 0;
   sponsors.clearCache();
 });
@@ -659,6 +664,171 @@ test('a hand-issued link with no slot alerts Rob, then attaches from the admin p
   assert.ok(toRob().some((m) => /attach it/.test(m.subject) && /taken/.test(m.html)));
 });
 
+test('attached between the renewal date and the charge: only the paid month counts, and a charge that then fails is reported', async () => {
+  const renewal = Date.now() - 20 * 60 * 1000;
+  for (const pays of [false, true]) {
+    await free('L5');
+    const subId = `sub_gap${pays ? 'pays' : 'fails'}1`;
+    // Stripe has moved the period on; its invoice is still open.
+    const sub = addSub(subId, { start: renewal - 30 * DAY, end: renewal });
+    setPeriod(subId, renewal, renewal + 30 * DAY);
+    const next = invoice(`in_${subId}_2`, subId, renewal, renewal + 30 * DAY, { status: 'open' });
+    sub.latest_invoice = next.id;
+    assert.equal((await adminPost({ action: 'attach', subscription: subId, slot: 'L5' })).status, 200);
+    let row = await db.purchaseBySubscription(subId);
+    assert.equal(row.paid_through, sec(renewal) * 1000);
+    assert.equal(row.paid_at, sec(renewal - 30 * DAY) * 1000);
+    assert.equal(row.stripe_invoice_id, `in_${subId}_1`, 'the invoice a refund would go to is a paid one');
+    await db.updatePurchase(row.id, { status: 'submitted', name: 'Acme', tagline: 'x', url: 'https://acme.test/', submitted_at: Date.now() });
+    assert.equal((await adminPost({ action: 'approve', id: row.id })).status, 200);
+    row = await db.purchaseById(row.id);
+    // The month that was paid runs from approval, as for any other card.
+    assert.ok(Math.abs(sponsors.paidEndAt(row) - (Date.now() + 30 * DAY)) < 60_000);
+    mails.length = 0;
+    if (pays) {
+      await deliver('invoice.paid', { ...next, status: 'paid', amount_paid: 100000 });
+      assert.equal((await db.purchaseById(row.id)).paid_through, sec(renewal + 30 * DAY) * 1000);
+      assert.equal(toRob().filter((m) => /sponsor renewed/.test(m.subject)).length, 1);
+    } else {
+      await deliver('invoice.payment_failed', next);
+      assert.equal(toBuyer().filter((m) => /did not go through/.test(m.subject)).length, 1);
+      assert.equal(toRob().filter((m) => /renewal FAILED/.test(m.subject)).length, 1);
+    }
+  }
+  // Nothing paid yet: nothing to attach.
+  await free('L5');
+  addSub('sub_gapnone1', { start: renewal, end: renewal + 30 * DAY });
+  stripe.invoices.get('in_sub_gapnone1_1').status = 'open';
+  const refused = await adminPost({ action: 'attach', subscription: 'sub_gapnone1', slot: 'L5' });
+  assert.equal(refused.status, 409);
+  assert.match((await refused.json()).error, /no paid invoice yet; attach it again once it is paid/);
+  assert.equal(await db.purchaseBySubscription('sub_gapnone1'), null);
+});
+
+test('attached after a change inside the month: the card gets the whole month that was paid', async () => {
+  const at = (days) => Date.now() + days * DAY;
+  const line = (from, to) => ({ period: { start: sec(at(from)), end: sec(at(to)) } });
+  // [the lines of each paid invoice, oldest first, the invoice that counts, days from approval]
+  for (const [i, [invoices, counts, days]] of [
+    // The price changed on day -1 and was charged at once, to the same end.
+    [[[line(-10, 20)], [line(-1, 20), line(-1, 20)]], 1, 30],
+    // The change was billed with the renewal: a line for last month beside the new one.
+    [[[line(-40, -10)], [line(-15, -10), line(-10, 20)]], 2, 30],
+    [[[line(-40, -10)], [line(-10, 20), line(-15, -10)]], 2, 30],
+    // Both.
+    [[[line(-15, -10), line(-10, 20)], [line(-1, 20)]], 1, 30],
+  ].entries()) {
+    await free('L5');
+    const subId = `sub_change${i}`;
+    addSub(subId, { start: at(-10), end: at(20) });
+    stripe.invoices.delete(`in_${subId}_1`);
+    invoices.forEach((data, n) => { invoice(`in_${subId}_${n + 1}`, subId, 0, 0).lines = { data }; });
+    assert.equal((await adminPost({ action: 'attach', subscription: subId, slot: 'L5' })).status, 200);
+    const { id, stripe_invoice_id: paidBy } = await db.purchaseBySubscription(subId);
+    assert.equal(paidBy, `in_${subId}_${counts}`);
+    await db.updatePurchase(id, { status: 'submitted', name: 'Acme', tagline: 'x', url: 'https://acme.test/', submitted_at: Date.now() });
+    assert.equal((await adminPost({ action: 'approve', id })).status, 200);
+    const left = sponsors.paidEndAt(await db.purchaseById(id)) - Date.now();
+    assert.ok(Math.abs(left - days * DAY) < 60_000, `case ${i}: ${(left / DAY).toFixed(2)} days`);
+  }
+});
+
+/* A card awaiting approval whose paid period was never stored: Stripe could not
+   be asked when the checkout completed. `months` are its invoices, one status
+   per month; the last one's period began 20 minutes ago. */
+async function submittedWithoutPeriod(slot, subId, months) {
+  await free(slot);
+  const s = await startCheckout(slot);
+  await deliver('checkout.session.completed', sessionFor(s, subId));
+  const id = s.body.get('metadata[purchase_id]');
+  await sendDetails(id);
+  const renewal = Date.now() - 20 * 60 * 1000;
+  const start = (i) => renewal - (months.length - 1 - i) * 30 * DAY;
+  const sub = addSub(subId, { start: renewal, end: renewal + 30 * DAY });
+  stripe.invoices.delete(`in_${subId}_1`);
+  const invoices = months.map((status, i) => invoice(`in_${subId}_${i + 1}`, subId, start(i), start(i) + 30 * DAY, { status }));
+  sub.latest_invoice = invoices.at(-1).id;
+  await db.updatePurchase(id, { paid_at: start(0) });
+  const row = await db.purchaseById(id);
+  assert.equal(row.status, 'submitted');
+  assert.equal(row.paid_through, null);
+  mails.length = 0;
+  return { id, row, invoices, periodEnd: (i) => sec(start(i) + 30 * DAY) * 1000 };
+}
+const near = (a, b) => assert.ok(Math.abs(a - b) < 60_000, `${new Date(a).toISOString()} is not about ${new Date(b).toISOString()}`);
+
+test('approval without a stored period, in the hour after the renewal date: only months really paid count', async () => {
+  // [invoices, index of the last paid one, days the card gets from approval]
+  for (const [i, [months, last, days]] of [
+    [['paid', 'open'], 0, 30],
+    [['paid', 'uncollectible', 'open'], 0, 30],
+    [['paid', 'paid', 'open'], 1, 60],
+    [['paid', 'paid'], 1, 60],
+  ].entries()) {
+    const c = await submittedWithoutPeriod('L5', `sub_appr${i}`, months);
+    assert.equal((await adminPost({ action: 'approve', id: c.id })).status, 200);
+    const row = await db.purchaseById(c.id);
+    assert.equal(row.status, 'live');
+    assert.equal(row.paid_through, c.periodEnd(last), months.join());
+    near(sponsors.paidEndAt(row), Date.now() + days * DAY);
+    if (months.at(-1) !== 'open') continue;
+    mails.length = 0;
+    await deliver('invoice.payment_failed', c.invoices.at(-1));
+    assert.equal(toBuyer().filter((m) => /did not go through/.test(m.subject)).length, 1);
+    assert.equal(toRob().filter((m) => /renewal FAILED/.test(m.subject)).length, 1);
+  }
+});
+
+test('approval of a card first recorded late still counts from the start of the paid month', async () => {
+  const c = await submittedWithoutPeriod('L5', 'sub_apprlate', ['paid', 'open']);
+  await db.updatePurchase(c.id, { paid_at: Date.now() - DAY });
+  assert.equal((await adminPost({ action: 'approve', id: c.id })).status, 200);
+  near(sponsors.paidEndAt(await db.purchaseById(c.id)), Date.now() + 30 * DAY);
+});
+
+test('no paid invoice at all: no card goes up, and it can be approved as soon as one is paid', async () => {
+  const c = await submittedWithoutPeriod('L5', 'sub_apprnone', ['open']);
+  const res = await adminPost({ action: 'approve', id: c.id });
+  assert.equal(res.status, 409);
+  assert.match((await res.json()).error, /no paid invoice/);
+  assert.deepEqual(await db.purchaseById(c.id), c.row);
+  assert.equal(mails.length, 0);
+  await deliver('invoice.paid', { ...c.invoices[0], status: 'paid', amount_paid: 100000 });
+  assert.equal((await adminPost({ action: 'approve', id: c.id })).status, 200);
+  assert.equal((await db.purchaseById(c.id)).paid_through, c.periodEnd(0));
+});
+
+test('Stripe not answering, or a paid invoice without a period: the month from the checkout stands', async () => {
+  for (const how of ['down', 'no period']) {
+    const c = await submittedWithoutPeriod('L5', `sub_appr${how.replace(' ', '')}`, ['paid', 'open']);
+    if (how === 'down') stripe.onInvoiceList = () => { throw new Error('unreachable'); };
+    else delete c.invoices[0].lines;
+    assert.equal((await adminPost({ action: 'approve', id: c.id })).status, 200);
+    stripe.onInvoiceList = null;
+    const row = await db.purchaseById(c.id);
+    assert.equal(row.status, 'live');
+    near(sponsors.paidEndAt(row), Date.now() + 30 * DAY);
+  }
+});
+
+test('a renewal that lands while the approval is under way is not written over', async () => {
+  const c = await submittedWithoutPeriod('L5', 'sub_apprrace', ['paid', 'open']);
+  let landed = false;
+  stripe.onInvoiceList = async () => {
+    if (landed) return;
+    landed = true;
+    await deliver('invoice.paid', { ...c.invoices[1], status: 'paid', amount_paid: 100000 });
+  };
+  const res = await adminPost({ action: 'approve', id: c.id });
+  assert.equal(res.status, 409);
+  assert.match((await res.json()).error, /try again/);
+  assert.equal((await db.purchaseById(c.id)).status, 'submitted');
+  assert.equal((await adminPost({ action: 'approve', id: c.id })).status, 200);
+  const row = await db.purchaseById(c.id);
+  assert.equal(row.paid_through, c.periodEnd(1));
+  near(sponsors.paidEndAt(row), Date.now() + 60 * DAY);
+});
+
 test('9d: a subscription link carrying a one-off purpose never gets a one-off row', async () => {
   await free('L3');
   addSub('sub_purpose1', { start: Date.now(), end: Date.now() + 30 * DAY });
@@ -928,6 +1098,119 @@ for (const kind of ['payment', 'subscription']) {
     assert.equal(toBuyer().filter((m) => /card details/.test(m.subject)).length, 0);
   });
 }
+
+// A checkout cut off after it was marked paid, before it was settled.
+async function cutOff({ id, session }) {
+  await failUpdatesWhen(`OLD.id = '${id}' AND OLD.status = 'paid'`);
+  try {
+    await deliver('checkout.session.completed', session, { expect: 500 });
+  } finally {
+    await healWrites();
+  }
+}
+async function sendDetails(id) {
+  const res = await details.POST({
+    request: jsonReq('/api/sponsor/details', { t: (await db.purchaseById(id)).details_token, name: 'Acme', tagline: 'Things', url: 'acme.test' }),
+    clientAddress: '10.9.9.9',
+  });
+  assert.equal(res.status, 200);
+}
+
+test('cut off, then the buyer sends the card details: the second payer is still refunded, once', async () => {
+  await free('R4');
+  const first = await heldCheckout('R4', 'payment', 'subm_first');
+  const second = await heldCheckout('R4', 'payment', 'subm_second');
+  await deliver('checkout.session.completed', first.session);
+  await cutOff(second);
+  await sendDetails(second.id);
+  assert.equal((await db.purchaseById(second.id)).status, 'submitted');
+  mails.length = 0;
+  await deliver('checkout.session.completed', second.session);
+  await deliver('checkout.session.completed', second.session);
+  assert.equal((await db.purchaseById(second.id)).status, 'refunded_conflict');
+  assert.equal((await db.purchaseById(first.id)).status, 'paid');
+  assert.deepEqual(stripe.refunds.map((r) => r.payment_intent), ['pi_subm_second']);
+  assert.equal(toBuyer().filter((m) => /refunded/.test(m.subject)).length, 1);
+});
+
+test('cut off, then the buyer sends the card details: settled without asking for them again', async () => {
+  await free('R4');
+  const only = await heldCheckout('R4', 'payment', 'subm_only');
+  await cutOff(only);
+  await sendDetails(only.id);
+  mails.length = 0;
+  await deliver('checkout.session.completed', only.session);
+  const row = await db.purchaseById(only.id);
+  assert.equal(row.status, 'submitted');
+  assert.equal(row.settle_pending, null);
+  assert.equal(toBuyer().length, 0);
+  assert.equal(stripe.refunds.length, 0);
+});
+
+test('cut off: only the session that paid finishes it, another one naming the same purchase changes nothing', async () => {
+  await free('R4');
+  const first = await heldCheckout('R4', 'payment', 'other_first');
+  const second = await heldCheckout('R4', 'payment', 'other_second');
+  await deliver('checkout.session.completed', first.session);
+  await cutOff(second);
+  const cut = await db.purchaseById(second.id);
+  assert.ok(cut.settle_pending);
+  mails.length = 0;
+  await deliver('checkout.session.completed', { ...second.session, id: 'cs_another', payment_intent: 'pi_another' });
+  assert.deepEqual(await db.purchaseById(second.id), cut);
+  assert.equal(stripe.refunds.length, 0);
+  assert.equal(mails.length, 0);
+  await deliver('checkout.session.completed', second.session);
+  assert.deepEqual(stripe.refunds.map((r) => r.payment_intent), ['pi_other_second']);
+});
+
+test('a checkout that completes without being paid: Rob hears once, nothing is recorded', async () => {
+  await free('R1');
+  const own = await heldCheckout('R1', 'payment', 'unsettled_own');
+  const ownSub = await heldCheckout('R1', 'subscription', 'unsettledsub');
+  const link = { mode: 'payment', payment_intent: 'pi_x', amount_total: 250000, customer_details: { email: 'slow@example.test' } };
+  const sessions = [
+    own.session,
+    ownSub.session,
+    { ...link, id: 'cs_unsettled_link', metadata: { purpose: 'sponsor_public_2027_02', slot_id: 'R1' } },
+    { ...link, id: 'cs_unsettled_manual', mode: 'subscription', subscription: 'sub_unsettledlink', metadata: { kind: 'sponsor_subscription_manual', slot_id: 'R1' } },
+  ];
+  const rows = async () => (await db.activePurchases()).filter((p) => p.slot_id === 'R1');
+  const was = await rows();
+  for (const status of ['unpaid', 'no_payment_required']) {
+    for (const session of sessions) {
+      const s = { ...session, id: `${session.id}_${status}`, payment_status: status };
+      mails.length = 0;
+      await Promise.all([deliver('checkout.session.completed', s), deliver('checkout.session.completed', s)]);
+      await deliver('checkout.session.completed', s);
+      assert.equal(mails.length, 1, s.id);
+      assert.equal(mails[0].to, 'rob@example.test');
+      assert.match(mails[0].subject, status === 'unpaid' ? /NOT PAID yet/ : /without a payment/);
+      assert.ok(mails[0].html.includes(s.id));
+    }
+  }
+  assert.deepEqual(await rows(), was);
+  assert.equal(stripe.refunds.length, 0);
+
+  // Another product on the same Stripe account is not reported.
+  mails.length = 0;
+  await deliver('checkout.session.completed', { ...link, id: 'cs_foreign', payment_status: 'unpaid', metadata: { product: 'other' } });
+  await deliver('checkout.session.completed', { ...link, id: 'cs_foreign2', payment_status: 'unpaid' });
+  assert.equal(mails.length, 0);
+
+  // The mail could not go out: the event comes back and tells him then.
+  const late = { ...sessions[2], id: 'cs_unsettled_maildown', payment_status: 'unpaid' };
+  stripe.mailDown = true;
+  await deliver('checkout.session.completed', late, { expect: 500 });
+  stripe.mailDown = false;
+  await deliver('checkout.session.completed', late);
+  await deliver('checkout.session.completed', late);
+  assert.equal(toRob().filter((m) => /NOT PAID yet/.test(m.subject)).length, 1);
+
+  // A paid one still goes through.
+  await deliver('checkout.session.completed', own.session);
+  assert.equal((await db.purchaseById(own.id)).status, 'paid');
+});
 
 /* Rows from before settle_pending: whatever their status, and even with an
    earlier payer on the same slot, a delivery that comes back leaves them alone. */

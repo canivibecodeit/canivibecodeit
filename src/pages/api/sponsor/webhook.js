@@ -14,6 +14,7 @@ import {
   subscriptionFieldsFromSession, withSubLock,
 } from '../../../lib/sponsor-subscriptions.js';
 import { alreadyRefunded, createRefund, verifyStripeSignature } from '../../../lib/stripe.js';
+import { reportUnsettledCheckout } from '../../../lib/unsettled-checkout.js';
 
 const detailsLink = (purchase) =>
   `${siteUrl('/sponsor/details')}?t=${encodeURIComponent(purchase.details_token)}`;
@@ -22,6 +23,10 @@ const detailsLink = (purchase) =>
    and a purpose naming the kind of sale and the month the run starts.
    Their sessions have no purchase row to promote — this creates one. */
 const LINK_PURPOSE_RE = /^sponsor_(renewal|public)_(\d{4})_(\d{2})$/;
+
+// Any checkout for a card: a hand-issued link of either kind, or our own.
+const isCardCheckout = ({ metadata: meta } = {}) =>
+  LINK_PURPOSE_RE.test(meta?.purpose || '') || isSponsorKind(meta?.kind) || !!meta?.purchase_id;
 
 export async function reconcileLinkSession(session) {
   const meta = session?.metadata || {};
@@ -423,7 +428,9 @@ export async function POST({ request }) {
 
   const object = event?.data?.object;
   try {
-    if (event.type === 'checkout.session.completed') {
+    if (event.type === 'checkout.session.completed' && object.payment_status !== 'paid' && isCardCheckout(object)) {
+      await reportUnsettledCheckout(object, { what: 'sponsor', adminUrl: siteUrl('/admin/sponsors') });
+    } else if (event.type === 'checkout.session.completed') {
       // Hand-issued link sessions have no purchase to promote; they get a row
       // of their own instead (one-off links), or wait to be attached to a slot
       // (subscription links). Everything else takes the normal path.

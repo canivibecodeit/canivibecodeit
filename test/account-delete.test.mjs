@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
+import sharp from 'sharp';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'cvci-accdel-'));
 const PG = !!process.env.DATABASE_URL;
@@ -18,6 +19,7 @@ Object.assign(process.env, {
   BETTER_AUTH_URL: 'http://localhost:8095',
   R2_ACCOUNT_ID: 'acc', R2_ACCESS_KEY_ID: 'kid', R2_SECRET_ACCESS_KEY: 'made-up', R2_BUCKET: 'bucket',
   R2_PUBLIC_BASE: 'https://media.example.test',
+  BUILDS_LIVE: '1',
 });
 for (const k of ['R2_JURISDICTION', 'RESEND_API_KEY', 'RESEND_AUDIENCE_ID', 'ORIGIN_VERIFY_SECRET']) delete process.env[k];
 
@@ -25,6 +27,7 @@ const store = new Set();
 const requests = [];
 const logged = [];
 let storage = 'up'; // or 'down', or a key that fails
+let duringPut = null; // what happens while an upload is on its way
 const realFetch = globalThis.fetch;
 const realError = console.error;
 globalThis.fetch = async (url, init) => {
@@ -34,6 +37,11 @@ globalThis.fetch = async (url, init) => {
   requests.push(`${init.method} ${key}${u.search}`);
   if (storage === 'down') throw new Error('storage unreachable');
   if (storage === key) return new Response('no', { status: 500 });
+  if (init.method === 'PUT') {
+    await duringPut?.(key);
+    store.add(key);
+    return new Response(null, { status: 200 });
+  }
   return new Response(null, { status: store.delete(key) ? 204 : 404 });
 };
 
@@ -51,6 +59,7 @@ after(() => {
 });
 beforeEach(() => {
   storage = 'up';
+  duringPut = null;
   requests.length = 0;
   logged.length = 0;
   console.error = (...a) => logged.push(a.join(' '));
@@ -180,4 +189,82 @@ test('storage deletes take one whole key, never a prefix, a folder or nothing', 
     await assert.rejects(() => r2Delete(bad), /not an object key/, String(bad));
   }
   assert.deepEqual(requests, []);
+});
+
+test('the library failing right after the account is gone: the files still go', async () => {
+  const m = await member('eve');
+  const { internalAdapter } = await auth.$context;
+  const real = internalAdapter.deleteUserSessions;
+  internalAdapter.deleteUserSessions = async () => { throw new Error('injected failure'); };
+  try {
+    await remove(m);
+  } finally {
+    internalAdapter.deleteUserSessions = real;
+  }
+  assert.deepEqual(await traces(m), GONE(m));
+  assert.ok(m.files.every((f) => !store.has(f)));
+});
+
+async function upload(m) {
+  const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#0a64c8' } }).png().toBuffer();
+  const body = new FormData();
+  body.set('file', new File([png], 'a.png', { type: 'image/png' }));
+  return (await import('../src/pages/api/build/media.js')).POST({
+    request: new Request('http://localhost:8095/api/build/media', { method: 'POST', headers: { origin: 'http://localhost:8095' }, body }),
+    locals: { user: m.user },
+  });
+}
+
+test('an upload that crosses the deletion leaves no image and no record', async () => {
+  // The account goes while the image is on its way to storage.
+  const stored = store.size;
+  const early = await member('fay');
+  duringPut = async () => assert.equal((await remove(early)).status, 200);
+  const res = await upload(early);
+  assert.equal(res.status, 401);
+  assert.deepEqual(await traces(early), GONE(early));
+  assert.ok(requests.some((r) => r.startsWith('PUT ')));
+  assert.equal(store.size, stored, 'nothing new in storage');
+
+  // The upload finishes after the keys were read, before the account goes.
+  duringPut = null;
+  const late = await member('gil');
+  const { internalAdapter } = await auth.$context;
+  const real = internalAdapter.deleteUser;
+  internalAdapter.deleteUser = async (id) => {
+    assert.equal((await upload(late)).status, 200);
+    return real(id);
+  };
+  try {
+    assert.equal((await remove(late)).status, 200);
+  } finally {
+    internalAdapter.deleteUser = real;
+  }
+  assert.deepEqual(await traces(late), GONE(late));
+  assert.equal(store.size, stored);
+
+  // Without a deletion an upload is kept.
+  const stays = await member('hal');
+  const ok = await upload(stays);
+  assert.equal(ok.status, 200);
+  assert.ok(store.has((await ok.json()).url.replace('https://media.example.test/', '')));
+});
+
+test('a share card drawn while its build is deleted is removed again', async () => {
+  const { generateBuildOg } = await import('../src/lib/build-og.js');
+  const m = await member('ivy');
+  assert.equal(await db.setUserHandle(m.user.id, `ivy${crypto.randomBytes(4).toString('hex')}`), true);
+  const card = `builds/og/${m.builds[0]}.png`;
+  duringPut = async () => assert.equal((await remove(m)).status, 200);
+  await generateBuildOg(m.builds[0]);
+  assert.ok(requests.includes(`PUT ${card}`));
+  assert.equal(requests.at(-1), `DELETE ${card}`);
+  assert.ok(!store.has(card));
+  // A build that is still there keeps its card.
+  duringPut = null;
+  const k = await member('kim');
+  await db.setUserHandle(k.user.id, `kim${crypto.randomBytes(4).toString('hex')}`);
+  await generateBuildOg(k.builds[0]);
+  assert.ok(store.has(`builds/og/${k.builds[0]}.png`));
+  assert.equal((await db.buildById(k.builds[0])).og_image, `https://media.example.test/builds/og/${k.builds[0]}.png`);
 });
