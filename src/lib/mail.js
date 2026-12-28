@@ -54,19 +54,52 @@ export function unmailable(email) {
 
 /* Add an email to the digest audience. Inert until the Resend vars are set:
    the site's waitlist table is the source of truth, the audience is a mirror.
-   Fire-and-forget: never blocks or fails the caller. Callers must only
-   mirror NEW rows so a re-post can't resubscribe someone who unsubscribed
-   on Resend's side. */
-export function mirrorToResend(email) {
+   Fire-and-forget: callers do not await it, and it never rejects. Callers
+   must only mirror NEW rows so a re-post can't resubscribe someone who
+   unsubscribed on Resend's side.
+   A busy or unreachable Resend (429, 5xx, timeout) is tried again after each
+   of `waits`; what still fails is logged, without the address. Someone who
+   changes their digest setting or leaves in between is not added after all. */
+const MIRROR_WAITS_MS = [2_000, 10_000, 30_000];
+const mirroring = new Map(); // address -> the try that is still under way
+
+export async function mirrorToResend(email, { waits = MIRROR_WAITS_MS } = {}) {
   const key = process.env.RESEND_API_KEY;
   const audience = process.env.RESEND_AUDIENCE_ID;
   if (!key || !audience) return;
-  fetch(`https://api.resend.com/audiences/${audience}/contacts`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
-    signal: AbortSignal.timeout(5000),
-  }).catch(() => {});
+  const mine = {};
+  mirroring.set(email, mine);
+  try {
+    await mirrorTries(email, { key, audience, waits, wanted: () => mirroring.get(email) === mine });
+  } finally {
+    if (mirroring.get(email) === mine) mirroring.delete(email);
+  }
+}
+
+async function mirrorTries(email, { key, audience, waits, wanted }) {
+  for (let i = 0; ; i++) {
+    let problem;
+    let retry = true;
+    try {
+      const res = await fetch(`https://api.resend.com/audiences/${audience}/contacts`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) return;
+      problem = `answered ${res.status}`;
+      retry = res.status === 429 || res.status >= 500;
+    } catch (err) {
+      problem = err?.name === 'TimeoutError' ? 'timed out' : 'could not be reached';
+    }
+    if (!retry || i >= waits.length) {
+      console.error(`digest list: a new address was not added after ${i + 1} tries, Resend ${problem}`);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, waits[i]));
+    if (!wanted()) return;
+  }
 }
 
 /* Flip a contact's subscribed state on the Resend audience (the /account
@@ -74,6 +107,7 @@ export function mirrorToResend(email) {
    Resend confirmed; never throws. No-op true when Resend isn't configured so
    local dev behaves. */
 export async function setResendSubscribed(email, subscribed) {
+  mirroring.delete(email);
   const key = process.env.RESEND_API_KEY;
   const audience = process.env.RESEND_AUDIENCE_ID;
   if (!key || !audience) return true;
@@ -108,6 +142,7 @@ export async function setResendSubscribed(email, subscribed) {
    Returns whether Resend confirmed (a 404 counts: already gone); callers
    alert on false so a stray contact never keeps receiving broadcasts. */
 export async function deleteResendContact(email) {
+  mirroring.delete(email);
   const key = process.env.RESEND_API_KEY;
   const audience = process.env.RESEND_AUDIENCE_ID;
   if (!key || !audience) return true;

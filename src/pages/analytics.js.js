@@ -34,10 +34,23 @@ export function GET() {
       // Private pages never load this script on a full load, but a soft
       // navigation carries the already-initialised posthog with it. No
       // token-bearing URL may ever reach analytics, so drop every event
-      // captured on one (list: lib/private-paths.js).
+      // captured on one (list: lib/private-paths.js). Events from other pages
+      // go out without any field that holds such an address or path.
       before_send: function (ev) {
-        var url = (ev && ev.properties && ev.properties.$current_url) || '';
-        if (${PRIVATE_URL}.test(url)) return null;
+        if (!ev) return ev;
+        var isPrivate = ${PRIVATE_URL};
+        if (isPrivate.test((ev.properties && ev.properties.$current_url) || '')) return null;
+        var clean = function (fields) {
+          for (var k in fields) {
+            var v = fields[k];
+            if (typeof v === 'string') {
+              if (isPrivate.test(v)) delete fields[k];
+            } else if (v && typeof v === 'object') clean(v);
+          }
+        };
+        clean(ev.properties);
+        clean(ev.$set);
+        clean(ev.$set_once);
         return ev;
       }
     });

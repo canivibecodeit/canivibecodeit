@@ -13,7 +13,7 @@ import {
   handleManualSubscriptionSession, handleSubscriptionDeleted, isSponsorKind, markCancelling,
   subscriptionFieldsFromSession, withSubLock,
 } from '../../../lib/sponsor-subscriptions.js';
-import { createRefund, verifyStripeSignature } from '../../../lib/stripe.js';
+import { alreadyRefunded, createRefund, verifyStripeSignature } from '../../../lib/stripe.js';
 
 const detailsLink = (purchase) =>
   `${siteUrl('/sponsor/details')}?t=${encodeURIComponent(purchase.details_token)}`;
@@ -119,8 +119,9 @@ export async function reconcileLinkSession(session) {
     await insertPurchase(purchase);
   } catch (err) {
     // Two deliveries racing: whoever lost the unique session id did nothing.
-    console.warn(`link session ${session.id} insert failed: ${err?.message || err}`);
-    return true;
+    // Anything else left no row: throw, so that Stripe sends the event again.
+    if (await purchaseBySession(session.id)) return true;
+    throw err;
   }
   try {
     await updatePurchase(purchase.id, {
@@ -214,7 +215,8 @@ export async function reconcileLinkSession(session) {
 
 /* hold → paid. Called by the webhook and, when the webhook hasn't landed yet,
    by the details page off its own session lookup. The conditional update is
-   what makes that safe: whichever arrives second changes nothing.
+   what makes that safe: whichever arrives second changes nothing, unless the
+   first was cut off half way; then it finishes the job (settle_pending).
 
    `notify` sends the "finish your card" email. The webhook sets it; the details
    page doesn't, because that visitor is already looking at the form. */
@@ -250,6 +252,12 @@ function paidStamp() {
   return lastPaidStamp;
 }
 
+/* settle_pending on the row: what is still to do for a payment just taken.
+   Once the refund is decided a later delivery must not decide again. */
+const SETTLE_OPEN = 1;
+const SETTLE_REFUND = 2;
+const SETTLING = ['paid', 'submitted'];
+
 async function settlePromotion(purchase, session, subscription, notify) {
   const now = paidStamp();
   const changed = await updatePurchase(
@@ -257,6 +265,7 @@ async function settlePromotion(purchase, session, subscription, notify) {
     {
       status: 'paid',
       paid_at: now,
+      settle_pending: SETTLE_OPEN,
       stripe_session_id: session.id,
       stripe_payment_intent: session.payment_intent ?? null,
       email: session.customer_details?.email ?? null,
@@ -264,7 +273,10 @@ async function settlePromotion(purchase, session, subscription, notify) {
     },
     ['hold', 'expired_hold']
   );
-  if (!changed) return purchaseById(purchase.id);
+  const mine = await purchaseById(purchase.id);
+  // Only a row this very session paid, still marked as unfinished, goes on.
+  const unfinished = mine?.settle_pending && SETTLING.includes(mine.status) && mine.stripe_session_id === session.id;
+  if (!changed && !unfinished) return mine;
   clearCache();
 
   const email = session.customer_details?.email ?? purchase.email;
@@ -283,7 +295,6 @@ async function settlePromotion(purchase, session, subscription, notify) {
      A purchase for a future run only rivals purchases whose TERM overlaps its
      own — the placement currently finishing out the slot is not a rival, and
      may spill a few days into the new term. */
-  const mine = await purchaseById(purchase.id);
   const rivalTo = (o, at) => {
     if (mine?.starts_at && mine?.ends_at) {
       if (o.status === 'hold') return false;
@@ -306,17 +317,20 @@ async function settlePromotion(purchase, session, subscription, notify) {
       return theirs < mineAt || (theirs === mineAt && o.id < purchase.id);
     });
   };
+  const refundDecided = mine?.settle_pending === SETTLE_REFUND;
   let rivals = await beatenBy();
   if (rivals.length === 0) rivals = await beatenBy();
 
-  if (rivals.length === 0) {
+  if (rivals.length === 0 && !refundDecided) {
     // A future run just sold: reset the slot's next-run state so the month
     // after doesn't silently inherit "open".
-    if (mine?.starts_at && mine.starts_at > now) {
+    if (mine?.starts_at && mine.starts_at > mineAt) {
       await setSlotNextState(purchase.slot_id, 'pending');
       clearCache();
     }
-    if (notify) {
+    // Settled. Cleared before the email, so a redelivery cannot send it twice.
+    await updatePurchase(purchase.id, { settle_pending: null });
+    if (notify && mine?.status === 'paid') {
       // Fire-and-forget: the details link only otherwise exists in the tab they
       // were redirected to, and tabs get closed.
       await sendMail({
@@ -337,18 +351,19 @@ async function settlePromotion(purchase, session, subscription, notify) {
     return purchaseById(purchase.id);
   }
 
-  const rivalList = rivals.map((r) => `${r.id} (${r.status})`).join(', ');
+  const rivalList = rivals.map((r) => `${r.id} (${r.status})`).join(', ') || 'a purchase that is no longer active';
+  await updatePurchase(purchase.id, { settle_pending: SETTLE_REFUND });
   let refundError = null;
   try {
     // Keyed on the purchase: a retry after a lost response can't refund twice.
     // A subscription is stopped as well, or it would bill again next month.
     if (mine?.stripe_subscription_id) {
       await markCancelling(mine);
-      await cancelAndRefund(mine, { refundKey: `refund-${purchase.id}` });
-    } else {
+      await cancelAndRefund(mine, { refundKey: `refund-${purchase.id}`, retry: refundDecided });
+    } else if (!refundDecided || !(await alreadyRefunded(session.payment_intent))) {
       await createRefund(session.payment_intent, `refund-${purchase.id}`);
     }
-    await updatePurchase(purchase.id, { status: 'refunded_conflict' }, ['paid']);
+    await updatePurchase(purchase.id, { status: 'refunded_conflict', settle_pending: null }, SETTLING);
     await sendMail({
       to: email,
       subject: 'your sponsor slot was taken first · refunded',
@@ -362,7 +377,7 @@ async function settlePromotion(purchase, session, subscription, notify) {
     });
   } catch (err) {
     refundError = err;
-    await updatePurchase(purchase.id, { status: 'reject_failed' }, ['paid']);
+    await updatePurchase(purchase.id, { status: 'reject_failed', settle_pending: null }, SETTLING);
   }
 
   // Rob hears about every double-booking, not just the ones that fail to refund:

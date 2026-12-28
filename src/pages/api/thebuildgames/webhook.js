@@ -11,20 +11,23 @@
      a unique index; a replayed or cross-wired delivery throws and credits
      nothing (clearPayment alerts).
    - H4.3 atomic pending→cleared: one UPDATE, one winner; Stripe's retries and
-     duplicate deliveries are no-ops.
+     duplicate deliveries are no-ops, or finish a clear that was cut off.
    - H4.4 lives in submitBid (ON CONFLICT sponsor insert).
 
    Registered separately from the sponsor-slot webhook; its secret is
    STRIPE_BUILDGAMES_WEBHOOK_SECRET (falls back to STRIPE_WEBHOOK_SECRET when
    one endpoint serves both). Events: checkout.session.completed,
    checkout.session.expired, charge.refunded, charge.dispute.created. */
-import { bgPaymentByProcessorRef, expireBgPaymentAtomic } from '../../../lib/db.js';
+import { bgPaymentByProcessorRef, expireBgPaymentAtomic, rateLimit } from '../../../lib/db.js';
 import { alertRob, esc } from '../../../lib/mail.js';
 import { sendBgReceipt } from '../../../lib/buildgames-mail.js';
 import { json } from '../../../lib/request.js';
 import { verifyStripeSignature } from '../../../lib/stripe.js';
 import { PAYMENT_ID_RE, usd } from '../../../lib/buildgames.js';
 import { clearPayment, reversePayment } from '../../../lib/buildgames-payments.js';
+
+// Partial refunds can carry cents; the board's own amounts are whole dollars.
+const exact = (cents) => `$${(Number(cents) / 100).toFixed(2)}`;
 
 export async function POST({ request }) {
   // Raw bytes, never readBody: parsing first would change what we hash.
@@ -87,7 +90,17 @@ export async function POST({ request }) {
       // Non-buildgames charges simply don't match a processor_ref — no-op.
       const pi = object?.payment_intent;
       const p = pi ? await bgPaymentByProcessorRef(pi) : null;
-      if (p) {
+      // charge.refunded also fires for a part of the amount.
+      const partial = event.type === 'charge.refunded' && object.refunded !== true
+        && Number(object.amount_refunded) < Number(object.amount);
+      if (p && partial) {
+        await alertRob(
+          `[cvci] build games partial refund · ${exact(object.amount_refunded)} of ${exact(object.amount)}`,
+          `<p>Payment <code>${esc(p.id)}</code> (sponsor <code>${esc(p.sponsor_id)}</code>): ${exact(object.amount_refunded)} of ${exact(object.amount)} has been refunded.
+             The placement and the pool still count ${usd(p.amount_cents)}. Nothing was changed.</p>
+           <p><a href="https://canivibecodeit.com/admin/thebuildgames">the queue</a></p>`
+        );
+      } else if (p) {
         const reversed = await reversePayment(p.id);
         await alertRob(
           `[cvci] build games ${event.type === 'charge.refunded' ? 'refund' : 'DISPUTE'} · ${usd(p.amount_cents)}`,
@@ -97,22 +110,27 @@ export async function POST({ request }) {
       }
     }
   } catch (err) {
-    // A verified event we mishandled is our bug — log + acknowledge, or
-    // Stripe retries the same failure for days. But we still acknowledge with
-    // a 200, so this is the one path where money can move while the board does
-    // not: a captured payment whose sponsor never gets listed, with nobody
-    // told. Always raise it — a silent loss becomes a message we can act on.
+    /* A verified event we failed to handle must come back: answer 500 so
+       Stripe redelivers it, which is safe because every step above is
+       idempotent. Rob hears about it at most once per event every six hours. */
     console.error(`buildgames webhook ${event.type} failed: ${err?.message || err}`);
-    await alertRob(
-      'Build Games: webhook event failed',
-      `<p>A signature-verified Stripe event was accepted but could not be processed.
-         Money may have been captured without a placement appearing.</p>
-       <p><b>event:</b> ${esc(event.type)}<br>
-          <b>event id:</b> ${esc(event.id || 'unknown')}<br>
-          <b>error:</b> ${esc(err?.message || String(err))}</p>
-       <p>Stripe will NOT retry (we return 200). Reconcile by hand:
-          <a href="https://canivibecodeit.com/admin/thebuildgames">the queue</a></p>`
-    ).catch((mailErr) => console.error(`bg webhook alert failed: ${mailErr.message}`));
+    let tell = true;
+    try {
+      tell = await rateLimit(`buildgames-webhook-fail:${event.id}`, 1, 6 * 60 * 60 * 1000);
+    } catch {}
+    if (tell) {
+      await alertRob(
+        'Build Games: webhook event failed',
+        `<p>A signature-verified Stripe event could not be processed.
+           Money may have been captured without a placement appearing.</p>
+         <p><b>event:</b> ${esc(event.type)}<br>
+            <b>event id:</b> ${esc(event.id || 'unknown')}<br>
+            <b>error:</b> ${esc(err?.message || String(err))}</p>
+         <p>Stripe will redeliver it for up to three days. If this repeats, check the logs and
+            <a href="https://canivibecodeit.com/admin/thebuildgames">the queue</a>.</p>`
+      ).catch((mailErr) => console.error(`bg webhook alert failed: ${mailErr.message}`));
+    }
+    return json({ error: 'handler failed' }, 500);
   }
 
   return json({ ok: true });
