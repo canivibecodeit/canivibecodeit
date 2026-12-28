@@ -126,7 +126,6 @@ function readState() {
 }
 
 function writeState(state) {
-  mkdirSync(STATE_DIR, { recursive: true });
   const tmp = `${STATE_FILE}.tmp-${process.pid}`;
   writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`);
   renameSync(tmp, STATE_FILE);
@@ -275,7 +274,6 @@ function selectRows(candidates, max) {
     if (picked.length >= max) break;
     if (!taken.has(c.file)) {
       picked.push(c);
-      taken.add(c.file);
     }
   }
   return picked;
@@ -383,14 +381,13 @@ function parseCopy(text, data) {
   } catch {
     return null;
   }
-  if (!parsed || typeof parsed !== 'object') return null;
   if (typeof parsed.subject !== 'string' || !parsed.subject.trim()) return null;
   if (data.rows.length && (!parsed.quips || typeof parsed.quips !== 'object')) return null;
 
   const fb = fallbackCopy(data);
   const quips = {};
   for (const app of data.rows) {
-    const given = parsed.quips && typeof parsed.quips[app.slug] === 'string' ? parsed.quips[app.slug] : '';
+    const given = typeof parsed.quips[app.slug] === 'string' ? parsed.quips[app.slug] : '';
     quips[app.slug] = truncate(deDash(given), MAX_QUIP) || fb.quips[app.slug];
   }
   const breakdown = data.lead === 'changes'
@@ -449,11 +446,10 @@ const PILL_STYLE = {
 };
 
 function pillCell(verdict) {
-  const style = Object.hasOwn(PILL_STYLE, verdict) ? PILL_STYLE[verdict] : PILL_STYLE.kinda;
   return `<td width="84" valign="top" style="width:84px; padding:0 12px 0 0;">`
     + `<span style="display:inline-block; width:84px; ${MONO} font-size:10px; font-weight:700;`
     + ` letter-spacing:.08em; line-height:18px; text-align:center; border-radius:4px;`
-    + ` ${style}">${esc(label(verdict))}</span></td>`;
+    + ` ${PILL_STYLE[verdict]}">${VERDICT_LABEL[verdict]}</span></td>`;
 }
 
 function nameCell(app, icons) {
@@ -530,12 +526,11 @@ function render(data, copy, icons) {
   if (data.wanted.length) {
     let inner = '';
     data.wanted.forEach((w, i) => {
-      const delta = typeof w.delta === 'number' && w.delta > 0 ? `, +${w.delta} this week` : '';
-      const line = `${w.count} votes &middot; verdict: ${esc(label(w.verdict))}${esc(delta)}`;
+      const delta = w.delta > 0 ? `, +${w.delta} this week` : '';
+      const line = `${w.count} votes · verdict: ${label(w.verdict)}${delta}`;
       const rank = `<td width="24" valign="top" style="width:24px; ${MONO} font-size:12px;`
         + ` font-weight:700; line-height:18px; color:#6e6e67;">${String(i + 1).padStart(2, '0')}</td>`;
-      const meta2 = `<td valign="top" style="${MONO} font-size:12px; line-height:18px; color:#6e6e67;">${line}</td>`;
-      inner += verdictRow(rank + nameCell(w, icons) + meta2);
+      inner += verdictRow(rank + nameCell(w, icons) + quipCell(line));
     });
     const aside = copy.most_wanted_aside
       ? `<p style="margin:14px 0 0 0; ${MONO} font-size:12px; line-height:18px; color:#6e6e67;">`
@@ -732,7 +727,7 @@ async function main() {
       process.exit(1);
     }
   }
-  if (MODE === 'send' && lastSentAt && !lastSentBad && isoWeekKey(lastSentAt) === isoWeekKey(sentAt)) {
+  if (MODE === 'send' && lastSentAt && isoWeekKey(lastSentAt) === isoWeekKey(sentAt)) {
     console.error(`refusing: a digest already went out in ${isoWeekKey(sentAt)} (${state.lastSentAt})`);
     process.exit(1);
   }
@@ -742,7 +737,6 @@ async function main() {
 
   const online = fetchOrigin();
   if (!online) console.error('git fetch failed, using the local origin/main ref');
-  git(['rev-parse', '--verify', 'origin/main']);
 
   const since = (lastSentAt && !lastSentBad)
     ? lastSentAt.toISOString()
@@ -770,12 +764,12 @@ async function main() {
   const newCount = candidates.length;
 
   const counts = { yes: 0, kinda: 0, no: 0 };
-  for (const c of candidates) if (Object.hasOwn(counts, c.verdict)) counts[c.verdict]++;
+  for (const c of candidates) counts[c.verdict]++;
 
   const rows = [];
   for (const c of selectRows(candidates, MAX_ROWS)) {
     const app = showJson('origin/main', c.file);
-    if (app?.slug && app?.name && VERDICT_ORDER.includes(c.verdict)) {
+    if (app?.slug && app?.name) {
       rows.push({
         slug: app.slug,
         name: app.name,
@@ -802,7 +796,6 @@ async function main() {
       .split('\n').filter((f) => f.endsWith('.png')).map((f) => path.basename(f, '.png'))
   );
 
-  const snapshot = state.votes && typeof state.votes === 'object' ? state.votes : null;
   const wanted = [];
   let voteRows = [];
   try {
@@ -814,13 +807,12 @@ async function main() {
   for (const v of voteRows) {
     const app = showJson('origin/main', `data/apps/${v.slug}.json`);
     if (!app?.name) continue;
-    const prev = snapshot && typeof snapshot[v.slug] === 'number' ? snapshot[v.slug] : null;
     wanted.push({
       slug: v.slug,
       name: app.name,
       verdict: app.verdict,
       count: v.count,
-      delta: prev === null ? null : v.count - prev,
+      delta: v.count - state.votes?.[v.slug], // NaN without a figure from last week
     });
   }
 
@@ -839,7 +831,6 @@ async function main() {
   const copy = ai || fallbackCopy(data);
   const html = render(data, copy, icons);
 
-  mkdirSync(STATE_DIR, { recursive: true });
   const previewPath = path.join(STATE_DIR, `preview-issue-${issueLabel}.html`);
   writeFileSync(previewPath, html);
 
@@ -882,7 +873,7 @@ async function main() {
       issue,
       lastSentAt: sentAt.toISOString(),
       lastBroadcastId: created.id,
-      votes: voteRows.length ? votes : (snapshot || {}),
+      votes: voteRows.length ? votes : (state.votes ?? {}),
     };
     writeState({
       ...sentState,
