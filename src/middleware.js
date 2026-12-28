@@ -118,9 +118,10 @@ export async function onRequest(context, next) {
         // Every HTML page now varies by session (header avatar, body
         // data-user), so no shared cache may ever store one. Cloudflare
         // treats HTML as DYNAMIC today; this pins the contract against
-        // heuristic caches and future cache rules.
+        // heuristic caches and future cache rules. Accept-Encoding: the
+        // flood guard's copies come compressed or plain.
         res.headers.set('Cache-Control', 'private, no-cache');
-        res.headers.set('Vary', 'Cookie');
+        res.headers.set('Vary', 'Accept-Encoding, Cookie');
       }
     } catch {
       // a route returned a raw fetched Response (immutable headers); serve it

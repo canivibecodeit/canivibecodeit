@@ -3,8 +3,10 @@
    is exercised with a stand-in render; the flood is reproduced against the
    running site. Run: npm test */
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
-import { _reset, copyKey, floodConfig, guardPage, isHotPage, isPageRequest, noteRequest, overLimit, underPressure } from '../src/lib/flood-guard.js';
+import { gunzipSync } from 'node:zlib';
+import { _reset, copyKey, floodConfig, floodStats, guardPage, isHotPage, isPageRequest, noteRequest, overLimit, takesGzip, underPressure } from '../src/lib/flood-guard.js';
 
 const apps = (slug) => ['notion', 'granola', '1password'].includes(slug);
 const cfg = floodConfig();
@@ -113,6 +115,70 @@ test('under a burst: renders stop piling up and the kept copy is served', async 
   assert.ok(renders <= 1 + cfg.busyRequests, `renders stayed bounded: ${renders}`);
   assert.ok(answers.filter((a) => a.copy).length >= 300 - cfg.busyRequests, 'the rest were served the copy');
   assert.ok(answers.every((a) => /^<html>render \d+<\/html>$/.test(a.body)), 'everyone got a whole page');
+});
+
+// Leaves one copy of `/` behind and puts the page under pressure.
+async function underBurst(html, headers) {
+  _reset();
+  await (await guardPage(ctx('/'), async () => page(html))).text();
+  await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < cfg.busyRequests; i++) await guardPage(ctx('/'), async () => page(html));
+  return Promise.all(headers.map((h) => guardPage(ctx('/', h), async () => assert.fail('rendered'))));
+}
+
+test('who takes gzip', () => {
+  for (const yes of ['gzip', 'gzip, br', 'br, gzip', 'deflate,gzip;q=0.5', 'GZIP; q=1 , br']) assert.equal(takesGzip(yes), true, yes);
+  for (const no of [null, '', 'br', 'identity', 'gzip;q=0', 'gzip; q=0.0, br', 'notgzip']) assert.equal(takesGzip(no), false, String(no));
+});
+
+test('a copy is sent compressed to who takes gzip and plain to who does not', async () => {
+  const html = `<html>${'one row of the list · '.repeat(5000)}</html>`;
+  const plainBytes = Buffer.byteLength(html);
+  const [zipped, plain, refused] = await underBurst(html, [{ 'accept-encoding': 'gzip, br' }, {}, { 'accept-encoding': 'gzip;q=0' }]);
+  for (const res of [zipped, plain, refused]) {
+    assert.equal(res.headers.get('X-Served'), 'copy');
+    assert.equal(res.headers.get('Content-Type'), 'text/html');
+  }
+  const sent = Buffer.from(await zipped.arrayBuffer());
+  assert.equal(zipped.headers.get('Content-Encoding'), 'gzip');
+  assert.equal(zipped.headers.get('Content-Length'), String(sent.byteLength));
+  assert.ok(sent.byteLength < plainBytes / 5);
+  assert.equal(gunzipSync(sent).toString(), html);
+  for (const res of [plain, refused]) {
+    assert.equal(res.headers.get('Content-Encoding'), null);
+    assert.equal(res.headers.get('Content-Length'), String(plainBytes));
+    assert.equal(await res.text(), html);
+  }
+  // Both forms are on the books.
+  assert.equal(floodStats().bytes, plainBytes + sent.byteLength);
+});
+
+test('the compressed form counts towards the size limit', async () => {
+  _reset();
+  const html = randomBytes(6000).toString('base64'); // 8,000 bytes that stay about 6,000
+  const visit = async (path) => {
+    await (await guardPage(ctx(path), async () => page(html))).text();
+    await new Promise((r) => setTimeout(r, 20));
+  };
+  await visit('/');
+  const one = floodStats().bytes;
+  assert.ok(one > html.length * 1.5);
+  // Room for five plain forms, but for two copies with both.
+  process.env.FLOOD_MAX_BYTES = String(5 * html.length);
+  try {
+    for (const path of ['/categories', '/alternatives', '/compare']) await visit(path);
+    assert.equal(floodStats().copies, 2);
+    assert.ok(floodStats().bytes <= 5 * html.length);
+  } finally {
+    delete process.env.FLOOD_MAX_BYTES;
+  }
+});
+
+test('an already encoded page is not kept', async () => {
+  _reset();
+  await guardPage(ctx('/'), async () => page('zipped', { 'Content-Encoding': 'gzip' }));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(floodStats().copies, 0);
 });
 
 test('what must always render: signed-in, tokens, forms, other pages, non-HTML', async () => {
