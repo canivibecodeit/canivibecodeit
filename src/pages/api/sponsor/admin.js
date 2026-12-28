@@ -3,15 +3,15 @@ import {
 } from '../../../lib/db.js';
 import { alertRob, brandShell, esc, sendBatch, sendMail, shell, unsubscribedEmails } from '../../../lib/mail.js';
 import { json, readBody } from '../../../lib/request.js';
-import { attachSubscription, cancelAndRefund, markCancelling } from '../../../lib/sponsor-subscriptions.js';
+import { attachSubscription, cancelAndRefund, lastPaidInvoice, markCancelling } from '../../../lib/sponsor-subscriptions.js';
 import {
   approvalTerm, cleanText, cleanTint, cleanUrl, clearCache, getBoard, isAdmin, isLive, isSubscription,
   LIMITS, paidEndAt, RUN_DAYS, RUN_MS, shortDate, siteUrl, SLOT_IDS, SPILL_MS, sponsorPriceCents,
   usd, verifyAction,
 } from '../../../lib/sponsors.js';
 import {
-  alreadyRefunded, cancelSubscriptionNow, createPaymentLink, createRefund, getSubscription,
-  subscriptionPeriod,
+  alreadyRefunded, cancelSubscriptionNow, createPaymentLink, createRefund, invoicePeriodEnd,
+  invoicePeriodStart, listPaidInvoices,
 } from '../../../lib/stripe.js';
 
 const REFUNDABLE = ['submitted', 'paid', 'reject_failed'];
@@ -141,17 +141,30 @@ export async function POST({ request }) {
     const scheduled = purchase.starts_at && purchase.starts_at > now;
     /* A subscription runs from approval for as long as it has been paid
        (approvalTerm). Its period comes from the payment; if that was never
-       recorded, ask Stripe once. */
+       recorded, the last paid invoice has it. Stripe naming no paid invoice
+       at all means no card. Stripe not answering does not hold a sponsor up:
+       a row only gets this far through a checkout that Stripe called paid, so
+       its first month, counted from that payment, stands. */
     const sub = isSubscription(purchase) && !scheduled;
     let subTerm = null;
     if (sub) {
       let row = purchase;
       if (!row.paid_through) {
         try {
-          const period = subscriptionPeriod(await getSubscription(row.stripe_subscription_id));
-          if (period.end) row = { ...row, paid_through: period.end };
+          const invoices = await listPaidInvoices(row.stripe_subscription_id);
+          if (invoices.length === 0) {
+            return fail('stripe shows no paid invoice for this subscription yet; approve it once it is paid', 409);
+          }
+          const paid = lastPaidInvoice(invoices);
+          if (paid) {
+            row = {
+              ...row,
+              paid_through: invoicePeriodEnd(paid),
+              paid_at: Math.min(row.paid_at ?? now, invoicePeriodStart(paid) ?? now),
+            };
+          }
         } catch (err) {
-          console.error(`approve: subscription lookup failed: ${err?.message || err}`);
+          console.error(`approve: paid invoice lookup failed: ${err?.message || err}`);
         }
       }
       subTerm = approvalTerm(row, now);
@@ -179,9 +192,11 @@ export async function POST({ request }) {
     const changed = await updatePurchase(
       purchase.id,
       { status: 'live', approved_at: now, starts_at: startsAt, ends_at: endsAt, ...(subTerm ?? {}) },
-      ['submitted']
+      ['submitted'],
+      // A renewal that landed since the row was read must not be written over.
+      sub ? { below: { paid_through: subTerm.paid_through + 1 } } : undefined
     );
-    if (!changed) return fail('not awaiting approval', 409);
+    if (!changed) return fail('not awaiting approval, or just renewed: reload and try again', 409);
     if (sub) {
       const stats = `${siteUrl('/sponsor/stats')}?t=${encodeURIComponent(purchase.details_token)}`;
       await sendMail({
