@@ -2951,8 +2951,6 @@ export async function stackSlugs(userId) {
   return (await getDriver()).stackSlugs(userId);
 }
 
-// GDPR delete-account cascade. SQLite doesn't enforce FKs by default, so this
-// is the delete path on both drivers rather than trusting ON DELETE CASCADE.
 export async function accountFiles(userId) {
   return (await getDriver()).accountFiles(userId);
 }
@@ -2965,6 +2963,8 @@ export async function unnameContributions(userId) {
   return (await getDriver()).unnameContributions(userId);
 }
 
+// GDPR delete-account cascade. SQLite doesn't enforce FKs by default, so this
+// is the delete path on both drivers rather than trusting ON DELETE CASCADE.
 export async function stackClear(userId) {
   return (await getDriver()).stackClear(userId);
 }
