@@ -93,7 +93,6 @@ test('formatting, plain English', () => {
   assert.equal(fmtDuration(42), '42 s');
   assert.equal(fmtDuration(0), '0 s');
   assert.equal(fmtPct(0.4927), '49%');
-  assert.equal(fmtPct(0.19861, 1), '19.9%');
   assert.equal(countryName('GB'), 'United Kingdom');
   assert.equal(countryName('??'), 'Unknown');
   assert.equal(FALLBACK.live, false);

@@ -10,7 +10,6 @@ import {
   freePlanLabel,
   allApps,
   ALTERNATIVES_PAGE_MIN,
-  CATEGORIES,
   formatLicense,
   isOnSale,
   productPageLink,
@@ -31,7 +30,6 @@ export const GATE = {
   priceMaxDays: 120, // prices, free plans and left-out reasons: older ones are not shown
   minOwnWords: 150, // six-word runs no other hub has
   maxSimilarity: 0.6, // shared part of the runs of two hubs
-  minLinkingPages: 3,
   titleMax: 70,
   maxGroups: 6,
 };
@@ -348,8 +346,6 @@ export function hubProblems(hub, others = []) {
   const { counts: c } = hub;
   if (c.paid < GATE.minPaidApps) bad.push(`${c.paid} paid apps, needs ${GATE.minPaidApps}`);
   if (c.picks < GATE.minPicks) bad.push(`${c.picks} picks with full facts, needs ${GATE.minPicks}`);
-  // every app page links to its category page
-  if (c.paid + c.closed < GATE.minLinkingPages) bad.push('linked from too few pages');
   if (hub.title.length > GATE.titleMax) bad.push(`title is ${hub.title.length} characters`);
   if (hub.sections.length > GATE.maxGroups) bad.push(`${hub.sections.length} groups`);
   const { own, similarity } = hubDifference(hub, others);
@@ -371,7 +367,7 @@ export function hubDifference(hub, others = []) {
 }
 
 export function allHubs(options) {
-  return Object.keys(HUB_GROUPS).filter((c) => c in CATEGORIES).map((c) => buildHub(c, options));
+  return Object.keys(HUB_GROUPS).map((c) => buildHub(c, options));
 }
 
 // The checks depend on the day, so the result is kept for that day only.

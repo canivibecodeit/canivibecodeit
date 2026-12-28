@@ -291,10 +291,10 @@ export function moatsInUse() {
     .sort((a, b) => b.count - a.count);
 }
 
-export function topCategories(n = 11) {
+export function topCategories() {
   return categoriesInUse()
     .sort((a, b) => b.count - a.count)
-    .slice(0, n);
+    .slice(0, 11);
 }
 
 // 3 related apps: the sheet's curated relatedSlugs first, then same category,

@@ -138,8 +138,6 @@ function openDb() {
   });
 }
 
-const num = (v) => (v == null ? null : Number(v));
-
 /* ---------- mail ---------- */
 
 async function resend(body) {
@@ -190,7 +188,7 @@ async function detailsReminders(db, now) {
     [now - 24 * HOUR]
   );
   for (const r of rows) {
-    const hours = Math.round((now - num(r.paid_at)) / HOUR);
+    const hours = Math.round((now - Number(r.paid_at)) / HOUR);
     console.log(`details reminder: ${r.id} (${r.slot_id}, paid ${hours}h ago)`);
     const detailsUrl = `${SITE}/sponsor/details?t=${encodeURIComponent(r.details_token)}`;
     const sent = await send(

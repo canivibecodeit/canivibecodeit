@@ -3,7 +3,7 @@
 import { fitting } from './app-titles.js';
 import { formatLicense, hasLivePrice, isOnSale, isOpenSource, pickLicense, priceLabel, priceRemark } from './apps.js';
 import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from './legacy-heads.js';
-import { listNames, monthlyText, needsPriceClause, priceClause, priceSubject, priceText } from './plan-facts.js';
+import { listNames, monthlyText, needsPriceClause, priceClause, priceSubject } from './plan-facts.js';
 
 /* The name the page leads with: the app's searchName (the shorter name
    the product is commonly known by) when it has one, else its display name (first of a
@@ -15,10 +15,6 @@ export function altSearchName(app) {
 /* ---------- paid alternatives: other apps in the directory ---------- */
 
 export const PAID_PICKS_MAX = 8;
-
-// A paid pick has to be for sale: not gone, closed to new customers, closing or
-// replaced by a different product.
-const listed = (a) => a && isOnSale(a);
 
 /* Is a paid pick the same product as one of the free picks ("Kumospace" next
    to "Kumospace Free")? Decided from names and websites, two ways:
@@ -69,18 +65,13 @@ export function paidAlternatives(app, apps) {
   const seen = new Set([app.slug]);
   for (const slug of slugs) {
     const a = bySlug.get(slug);
-    if (out.length >= PAID_PICKS_MAX || !listed(a) || seen.has(a.slug)) continue;
+    if (out.length >= PAID_PICKS_MAX || !a || !isOnSale(a) || seen.has(a.slug)) continue;
     if (!rivals && a.category !== app.category) continue;
     if ((app.alternatives ?? []).some((f) => sameProduct(a, f, apps))) continue;
     seen.add(a.slug);
     out.push(a);
   }
   return out;
-}
-
-/* Price cell of a paid pick: the price as the app page prints it. */
-export function paidPrice(a) {
-  return priceText(a);
 }
 
 /* ItemList entry for a paid pick: a plain list item pointing at our page

@@ -206,8 +206,8 @@ export function fmtDuration(seconds) {
   return r ? `${m} min ${r} s` : `${m} min`;
 }
 
-export function fmtPct(share, digits = 0) {
-  return `${(100 * (Number(share) || 0)).toFixed(digits)}%`;
+export function fmtPct(share) {
+  return `${(100 * (Number(share) || 0)).toFixed(0)}%`;
 }
 
 const regionNames = new Intl.DisplayNames(['en-GB'], { type: 'region' });

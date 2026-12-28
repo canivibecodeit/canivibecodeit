@@ -56,14 +56,11 @@ const NO_PUBLIC_CHAT = /claude code|codex|cursor|windsurf|copilot|aider|cline|no
 
 export function chatFactLine(build) {
   if (build.chat_url) return null; // the row renders the link instead
-  const t = build.tool || 'this tool';
-  if (!build.tool) return 'no chat link on file';
-  if (NO_PUBLIC_CHAT.test(t)) return `${t} doesn't show chats to outsiders`;
-  return `no chat link on file · ${t} can show one`;
+  if (NO_PUBLIC_CHAT.test(build.tool)) return `${build.tool} doesn't show chats to outsiders`;
+  return `no chat link on file · ${build.tool} can show one`;
 }
 
 export function ago(ts) {
-  if (!ts) return '';
   const s = Math.max(0, (Date.now() - ts) / 1000);
   if (s < 90) return 'just now';
   const m = s / 60;
@@ -80,7 +77,6 @@ export function ago(ts) {
 }
 
 export function shortDate(ts) {
-  if (!ts) return '';
   return new Date(ts).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',

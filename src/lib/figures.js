@@ -24,9 +24,7 @@ async function ratioOf(src) {
   try {
     const { width, height } = await sharp(publicPath(src)).metadata();
     if (width && height) ratio = width / height;
-  } catch {
-    ratio = null;
-  }
+  } catch {} // unreadable file: ratio stays null
   cache.set(src, ratio);
   return ratio;
 }
