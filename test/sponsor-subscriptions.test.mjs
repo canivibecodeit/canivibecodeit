@@ -119,7 +119,7 @@ function addSub(id, { start, end, status = 'active', email = 'buyer@example.test
     ...(newShape ? {} : { current_period_start: sec(start), current_period_end: sec(end) }),
   };
   stripe.subs.set(id, sub);
-  stripe.invoices.set(`in_${id}_1`, { id: `in_${id}_1`, _sub: id, status: 'paid', amount_paid: amount, payment_intent: `pi_${id}_1` });
+  stripe.invoices.set(`in_${id}_1`, { id: `in_${id}_1`, _sub: id, status: 'paid', amount_paid: amount, payment_intent: `pi_${id}_1`, lines: { data: [{ period: { start: sec(start), end: sec(end) } }] } });
   return sub;
 }
 
@@ -657,6 +657,45 @@ test('a hand-issued link with no slot alerts Rob, then attaches from the admin p
   });
   assert.equal(await db.purchaseBySubscription('sub_manual2'), null);
   assert.ok(toRob().some((m) => /attach it/.test(m.subject) && /taken/.test(m.html)));
+});
+
+test('attached between the renewal date and the charge: only the paid month counts, and a charge that then fails is reported', async () => {
+  const renewal = Date.now() - 20 * 60 * 1000;
+  for (const pays of [false, true]) {
+    await free('L5');
+    const subId = `sub_gap${pays ? 'pays' : 'fails'}1`;
+    // Stripe has moved the period on; its invoice is still open.
+    const sub = addSub(subId, { start: renewal - 30 * DAY, end: renewal });
+    setPeriod(subId, renewal, renewal + 30 * DAY);
+    const next = invoice(`in_${subId}_2`, subId, renewal, renewal + 30 * DAY, { status: 'open' });
+    sub.latest_invoice = next.id;
+    assert.equal((await adminPost({ action: 'attach', subscription: subId, slot: 'L5' })).status, 200);
+    let row = await db.purchaseBySubscription(subId);
+    assert.equal(row.paid_through, sec(renewal) * 1000);
+    assert.equal(row.paid_at, sec(renewal - 30 * DAY) * 1000);
+    assert.equal(row.stripe_invoice_id, `in_${subId}_1`, 'the invoice a refund would go to is a paid one');
+    await db.updatePurchase(row.id, { status: 'submitted', name: 'Acme', tagline: 'x', url: 'https://acme.test/', submitted_at: Date.now() });
+    assert.equal((await adminPost({ action: 'approve', id: row.id })).status, 200);
+    row = await db.purchaseById(row.id);
+    // The month that was paid runs from approval, as for any other card.
+    assert.ok(Math.abs(sponsors.paidEndAt(row) - (Date.now() + 30 * DAY)) < 60_000);
+    mails.length = 0;
+    if (pays) {
+      await deliver('invoice.paid', { ...next, status: 'paid', amount_paid: 100000 });
+      assert.equal((await db.purchaseById(row.id)).paid_through, sec(renewal + 30 * DAY) * 1000);
+      assert.equal(toRob().filter((m) => /sponsor renewed/.test(m.subject)).length, 1);
+    } else {
+      await deliver('invoice.payment_failed', next);
+      assert.equal(toBuyer().filter((m) => /did not go through/.test(m.subject)).length, 1);
+      assert.equal(toRob().filter((m) => /renewal FAILED/.test(m.subject)).length, 1);
+    }
+  }
+  // Nothing paid yet: nothing to attach.
+  await free('L5');
+  addSub('sub_gapnone1', { start: renewal, end: renewal + 30 * DAY });
+  stripe.invoices.get('in_sub_gapnone1_1').status = 'open';
+  assert.equal((await adminPost({ action: 'attach', subscription: 'sub_gapnone1', slot: 'L5' })).status, 409);
+  assert.equal(await db.purchaseBySubscription('sub_gapnone1'), null);
 });
 
 test('9d: a subscription link carrying a one-off purpose never gets a one-off row', async () => {

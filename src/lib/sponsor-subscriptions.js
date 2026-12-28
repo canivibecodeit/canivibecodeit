@@ -29,7 +29,7 @@ import {
 } from './sponsors.js';
 import {
   cancelSubscriptionNow, getCustomer, getSession, getSubscription, invoiceAlreadyRefunded,
-  invoicePeriodEnd, invoiceSubscriptionId, invoiceSubscriptionMeta, listPaidInvoices, refundInvoice,
+  invoicePeriodEnd, invoicePeriodStart, invoiceSubscriptionId, invoiceSubscriptionMeta, listPaidInvoices, refundInvoice,
   subscriptionPeriod,
 } from './stripe.js';
 
@@ -146,8 +146,8 @@ async function invoicePaid(inv, subId, promote, now) {
   // The first invoice can beat checkout.session.completed to us.
   if (!row && meta.purchase_id) row = await purchaseById(meta.purchase_id);
   if (!row) {
-    // A hand-issued subscription nobody has attached yet: attaching reads its
-    // current period from Stripe, so nothing is lost by waiting.
+    // A hand-issued subscription nobody has attached yet: attaching reads what
+    // it has paid from Stripe, so nothing is lost by waiting.
     if (isSponsorKind(meta.kind)) console.warn(`invoice ${inv.id}: subscription ${subId} not attached to a slot yet`);
     return false;
   }
@@ -467,6 +467,15 @@ export function attachSubscription({ subscriptionId, slotId }, { now = Date.now(
   return withSubLock(subId, () => attach(subId, slotId, now));
 }
 
+/* The invoice that paid the latest period. The subscription's own current
+   period is no measure: Stripe moves it on at the renewal date, about an hour
+   before it charges for it. */
+function lastPaidInvoice(invoices) {
+  return invoices
+    .filter((inv) => invoicePeriodEnd(inv))
+    .reduce((last, inv) => (last && invoicePeriodEnd(last) >= invoicePeriodEnd(inv) ? last : inv), null);
+}
+
 async function attach(subId, slotId, now) {
   const slot = String(slotId ?? '').trim().toUpperCase();
   if (!/^sub_[A-Za-z0-9]{6,}$/.test(subId)) return { ok: false, message: 'that is not a subscription id (sub_…)' };
@@ -475,14 +484,15 @@ async function attach(subId, slotId, now) {
   if (existing) return { ok: false, message: `already attached to ${existing.slot_id}` };
 
   let sub;
+  let paid;
   try {
     sub = await getSubscription(subId);
+    paid = lastPaidInvoice(await listPaidInvoices(subId));
   } catch (err) {
     return { ok: false, message: `stripe: ${err?.message || err}` };
   }
   if (!['active', 'trialing'].includes(sub.status)) return { ok: false, message: `subscription is ${sub.status}` };
-  const period = subscriptionPeriod(sub);
-  if (!period.end) return { ok: false, message: 'subscription has no current period' };
+  if (!paid) return { ok: false, message: 'subscription has no paid invoice yet' };
 
   const blockers = (await activePurchases()).filter((o) => o.slot_id === slot && blocksSlot(o, now));
   if (blockers.length > 0) return { ok: false, message: `${slot} is taken (${blockers.map((b) => b.status).join(', ')})` };
@@ -515,9 +525,9 @@ async function attach(subId, slotId, now) {
   }
   try {
     await updatePurchase(purchase.id, {
-      stripe_invoice_id: idOf(sub.latest_invoice),
-      paid_through: period.end,
-      paid_at: period.start ?? now,
+      stripe_invoice_id: paid.id,
+      paid_through: invoicePeriodEnd(paid),
+      paid_at: invoicePeriodStart(paid) ?? now,
       email,
       cancel_at: scheduledEnd(sub),
     });
