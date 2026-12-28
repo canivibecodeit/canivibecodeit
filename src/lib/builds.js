@@ -14,6 +14,9 @@ export function newId(prefix) {
 
 export const BUILD_ID_RE = /^b_[a-z2-9]{10}$/;
 
+// Where a build's share card lives in storage.
+export const shareCardKey = (buildId) => `builds/og/${buildId}.png`;
+
 /* ---------- "how many goes?" vocab ---------- */
 
 // Self-declared, disclosed, never judged. The answer decides what the form

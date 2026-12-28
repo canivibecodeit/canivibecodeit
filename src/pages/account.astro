@@ -19,6 +19,14 @@ const myBuilds = buildsLive()
       .filter((b) => b.user_id === user.id)
       .sort((a, b) => b.created_at - a.created_at)
   : [];
+// The builds that go with a deleted account, for the delete dialog. Live and
+// pending ones: '' or "your 2 published builds and 1 in review".
+const published = myBuilds.filter((b) => b.status === 'live').length;
+const inReview = myBuilds.length - published;
+const buildWord = (n) => (n === 1 ? 'build' : 'builds');
+const buildsGoing = published
+  ? `your ${published} published ${buildWord(published)}${inReview ? ` and ${inReview} in review` : ''}`
+  : inReview ? `your ${inReview} ${buildWord(inReview)} in review` : '';
 const myNames = myBuilds.length ? await buildUserNames([user.id]) : new Map();
 
 const slugs = await stackSlugs(user.id);
@@ -151,7 +159,7 @@ const totalApps = allApps().length;
         <button class="btn ghost" data-signout>sign out</button>
         <button class="btn danger" data-delete-account>delete account</button>
       </div>
-      <p class="danger-note">delete wipes your stack and takes your email off the digest. no soft-delete, no exit survey.</p>
+      <p class="danger-note">delete wipes your stack{buildsGoing && `, deletes ${buildsGoing},`} and takes your email off the digest. no soft-delete, no exit survey.</p>
     </section>
 
     <div class="confirm-backdrop" id="delete-modal" hidden>
@@ -164,7 +172,7 @@ const totalApps = allApps().length;
       >
         <h2 id="delete-title">Delete your account?</h2>
         <p class="confirm-sub" id="delete-body">
-          This wipes your stack{apps.length > 0 ? ` (${apps.length} ${apps.length === 1 ? 'app' : 'apps'})` : ''}, takes
+          This wipes your stack{apps.length > 0 ? ` (${apps.length} ${apps.length === 1 ? 'app' : 'apps'})` : ''},{buildsGoing && ` deletes ${buildsGoing},`} takes
           your email off the digest, and deletes the account rows. No soft-delete, no exit survey,
           no undo.
         </p>

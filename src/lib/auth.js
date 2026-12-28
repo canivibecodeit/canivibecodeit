@@ -21,7 +21,8 @@
 
 import { betterAuth } from 'better-auth';
 import { getOAuthState } from 'better-auth/api';
-import { addToWaitlist, authDatabase, removeFromWaitlist, stackClear } from './db.js';
+import { accountFileKeys, deleteAccountFiles } from './account-files.js';
+import { addToWaitlist, authDatabase, removeFromWaitlist, stackClear, unnameContributions } from './db.js';
 import { alertRob, deleteResendContact, esc, mirrorToResend, unmailable } from './mail.js';
 
 const BASE_URL = process.env.BETTER_AUTH_URL || 'http://localhost:8095';
@@ -32,6 +33,9 @@ async function buildAuth() {
     // (not at module scope) so only auth fails, never the site.
     throw new Error('BETTER_AUTH_SECRET is required in production');
   }
+
+  // A leaving member's storage keys, from before their rows go until after.
+  const leaving = new WeakMap();
 
   return betterAuth({
     database: await authDatabase(),
@@ -90,8 +94,12 @@ async function buildAuth() {
         beforeDelete: async (user) => {
           // Our tables don't rely on FK cascades (SQLite doesn't enforce them
           // by default), so cascade by hand. GDPR delete means everywhere:
-          // stack rows, the waitlist row, and the Resend audience contact.
+          // stack rows, the waitlist row, and the Resend audience contact, the
+          // files in storage, and the name on submitted apps and words. The
+          // builds themselves go with the user row (ON DELETE CASCADE).
+          leaving.set(user, await accountFileKeys(user.id));
           await stackClear(user.id);
+          await unnameContributions(user.id);
           if (user.email) {
             const email = user.email.trim().toLowerCase();
             await removeFromWaitlist(email);
@@ -102,6 +110,8 @@ async function buildAuth() {
             }
           }
         },
+        // Only once the account is really gone.
+        afterDelete: (user) => deleteAccountFiles(user.id, leaving.get(user) ?? []),
       },
     },
     databaseHooks: {

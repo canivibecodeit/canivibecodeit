@@ -1950,6 +1950,21 @@ async function pgDriver() {
       );
       return r.rows[0]?.accountId ?? null;
     },
+    // Everything a person put in storage: the upload keys, and the ids of the
+    // builds a share card is drawn for.
+    async accountFiles(userId) {
+      const media = await pool.query('SELECT key FROM build_media WHERE user_id = $1', [userId]);
+      const builds = await pool.query('SELECT id FROM builds WHERE user_id = $1', [userId]);
+      return { mediaKeys: media.rows.map((r) => r.key), buildIds: builds.rows.map((r) => r.id) };
+    },
+    async forgetBuildMedia(userId) {
+      await pool.query('DELETE FROM build_media WHERE user_id = $1', [userId]);
+    },
+    // Submitted apps and words stay; who sent them does not.
+    async unnameContributions(userId) {
+      await pool.query('UPDATE submissions SET user_id = NULL, submitter = NULL WHERE user_id = $1', [userId]);
+      await pool.query('UPDATE abc_words SET user_id = NULL WHERE user_id = $1', [userId]);
+    },
     async insertBuildMedia(m) {
       await pool.query(
         'INSERT INTO build_media (id, user_id, key, created_at) VALUES ($1, $2, $3, $4)',
@@ -2780,6 +2795,19 @@ async function sqliteDriver() {
         ).get(userId)?.accountId ?? null
       );
     },
+    async accountFiles(userId) {
+      return {
+        mediaKeys: db.prepare('SELECT key FROM build_media WHERE user_id = ?').all(userId).map((r) => r.key),
+        buildIds: db.prepare('SELECT id FROM builds WHERE user_id = ?').all(userId).map((r) => r.id),
+      };
+    },
+    async forgetBuildMedia(userId) {
+      db.prepare('DELETE FROM build_media WHERE user_id = ?').run(userId);
+    },
+    async unnameContributions(userId) {
+      db.prepare('UPDATE submissions SET user_id = NULL, submitter = NULL WHERE user_id = ?').run(userId);
+      db.prepare('UPDATE abc_words SET user_id = NULL WHERE user_id = ?').run(userId);
+    },
     async insertBuildMedia(m) {
       db.prepare(
         'INSERT INTO build_media (id, user_id, key, created_at) VALUES (?, ?, ?, ?)'
@@ -2996,6 +3024,18 @@ export async function stackSlugs(userId) {
 
 // GDPR delete-account cascade. SQLite doesn't enforce FKs by default, so this
 // is the delete path on both drivers rather than trusting ON DELETE CASCADE.
+export async function accountFiles(userId) {
+  return (await getDriver()).accountFiles(userId);
+}
+
+export async function forgetBuildMedia(userId) {
+  return (await getDriver()).forgetBuildMedia(userId);
+}
+
+export async function unnameContributions(userId) {
+  return (await getDriver()).unnameContributions(userId);
+}
+
 export async function stackClear(userId) {
   return (await getDriver()).stackClear(userId);
 }
