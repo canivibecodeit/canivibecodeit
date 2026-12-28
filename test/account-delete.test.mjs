@@ -249,3 +249,22 @@ test('an upload that crosses the deletion leaves no image and no record', async 
   assert.equal(ok.status, 200);
   assert.ok(store.has((await ok.json()).url.replace('https://media.example.test/', '')));
 });
+
+test('a share card drawn while its build is deleted is removed again', async () => {
+  const { generateBuildOg } = await import('../src/lib/build-og.js');
+  const m = await member('ivy');
+  assert.equal(await db.setUserHandle(m.user.id, `ivy${crypto.randomBytes(4).toString('hex')}`), true);
+  const card = `builds/og/${m.builds[0]}.png`;
+  duringPut = async () => assert.equal((await remove(m)).status, 200);
+  await generateBuildOg(m.builds[0]);
+  assert.ok(requests.includes(`PUT ${card}`));
+  assert.equal(requests.at(-1), `DELETE ${card}`);
+  assert.ok(!store.has(card));
+  // A build that is still there keeps its card.
+  duringPut = null;
+  const k = await member('kim');
+  await db.setUserHandle(k.user.id, `kim${crypto.randomBytes(4).toString('hex')}`);
+  await generateBuildOg(k.builds[0]);
+  assert.ok(store.has(`builds/og/${k.builds[0]}.png`));
+  assert.equal((await db.buildById(k.builds[0])).og_image, `https://media.example.test/builds/og/${k.builds[0]}.png`);
+});

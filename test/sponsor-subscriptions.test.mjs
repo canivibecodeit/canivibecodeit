@@ -968,6 +968,71 @@ for (const kind of ['payment', 'subscription']) {
   });
 }
 
+// A checkout cut off after it was marked paid, before it was settled.
+async function cutOff({ id, session }) {
+  await failUpdatesWhen(`OLD.id = '${id}' AND OLD.status = 'paid'`);
+  try {
+    await deliver('checkout.session.completed', session, { expect: 500 });
+  } finally {
+    await healWrites();
+  }
+}
+async function sendDetails(id) {
+  const res = await details.POST({
+    request: jsonReq('/api/sponsor/details', { t: (await db.purchaseById(id)).details_token, name: 'Acme', tagline: 'Things', url: 'acme.test' }),
+    clientAddress: '10.9.9.9',
+  });
+  assert.equal(res.status, 200);
+}
+
+test('cut off, then the buyer sends the card details: the second payer is still refunded, once', async () => {
+  await free('R4');
+  const first = await heldCheckout('R4', 'payment', 'subm_first');
+  const second = await heldCheckout('R4', 'payment', 'subm_second');
+  await deliver('checkout.session.completed', first.session);
+  await cutOff(second);
+  await sendDetails(second.id);
+  assert.equal((await db.purchaseById(second.id)).status, 'submitted');
+  mails.length = 0;
+  await deliver('checkout.session.completed', second.session);
+  await deliver('checkout.session.completed', second.session);
+  assert.equal((await db.purchaseById(second.id)).status, 'refunded_conflict');
+  assert.equal((await db.purchaseById(first.id)).status, 'paid');
+  assert.deepEqual(stripe.refunds.map((r) => r.payment_intent), ['pi_subm_second']);
+  assert.equal(toBuyer().filter((m) => /refunded/.test(m.subject)).length, 1);
+});
+
+test('cut off, then the buyer sends the card details: settled without asking for them again', async () => {
+  await free('R4');
+  const only = await heldCheckout('R4', 'payment', 'subm_only');
+  await cutOff(only);
+  await sendDetails(only.id);
+  mails.length = 0;
+  await deliver('checkout.session.completed', only.session);
+  const row = await db.purchaseById(only.id);
+  assert.equal(row.status, 'submitted');
+  assert.equal(row.settle_pending, null);
+  assert.equal(toBuyer().length, 0);
+  assert.equal(stripe.refunds.length, 0);
+});
+
+test('cut off: only the session that paid finishes it, another one naming the same purchase changes nothing', async () => {
+  await free('R4');
+  const first = await heldCheckout('R4', 'payment', 'other_first');
+  const second = await heldCheckout('R4', 'payment', 'other_second');
+  await deliver('checkout.session.completed', first.session);
+  await cutOff(second);
+  const cut = await db.purchaseById(second.id);
+  assert.ok(cut.settle_pending);
+  mails.length = 0;
+  await deliver('checkout.session.completed', { ...second.session, id: 'cs_another', payment_intent: 'pi_another' });
+  assert.deepEqual(await db.purchaseById(second.id), cut);
+  assert.equal(stripe.refunds.length, 0);
+  assert.equal(mails.length, 0);
+  await deliver('checkout.session.completed', second.session);
+  assert.deepEqual(stripe.refunds.map((r) => r.payment_intent), ['pi_other_second']);
+});
+
 /* Rows from before settle_pending: whatever their status, and even with an
    earlier payer on the same slot, a delivery that comes back leaves them alone. */
 test('rows paid before this change are never settled, refunded or mailed again', async () => {
