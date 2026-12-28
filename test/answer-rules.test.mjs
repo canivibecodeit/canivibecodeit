@@ -285,3 +285,12 @@ test('a note is left out when its prices are in the answer already', () => {
   assert.match(costAnswer(make('no free tier', [plan('Team', 29), plan('Big', 490)], { priceNote: note })), /One person pays \$49 a month\.$/);
   assert.match(freeAnswer(getApp('buttondown')), /^Yes, Buttondown has a free plan/);
 });
+
+test('an entry that still carries a dropped field passes the validator', () => {
+  const app = structuredClone(allApps().find((a) => a.priorArt?.length && !limitedLicense(a.priorArt[0])));
+  assert.deepEqual(validateApp(app), []);
+  Object.assign(app, { appURL: `https://${app.domain}`, replacementScope: 'core loop', ongoingBurden: 'Updates.' });
+  app.pricing.kind = 'fixed';
+  app.priorArt[0].status = 'alive';
+  assert.deepEqual(validateApp(app), []);
+});
