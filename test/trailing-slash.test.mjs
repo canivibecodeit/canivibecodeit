@@ -49,7 +49,6 @@ test('left alone: api, provider callbacks, private and token pages', () => {
     '/sponsor/stats/?t=x',
     '/thebuildgames/details/?token=x',
     '/thebuildgames/entry/x/',
-    '/thebuildgames/judging/someone/',
     '/account/',
     '/signin/',
     '/studies/p/token/slug/',

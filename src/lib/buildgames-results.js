@@ -22,8 +22,8 @@ export const RESULTS = {
   // Entries received inside the build window (the figure the game page
   // showed when it closed).
   entryCount: 46,
-  // In the order of CATEGORIES in lib/buildgames.js; `key` matches the
-  // judging tool's SCORE_CATEGORIES.
+  // In the order of CATEGORIES in lib/buildgames.js. `key` names the
+  // category in page anchors and class names.
   winners: [
     {
       key: 'replacement',
