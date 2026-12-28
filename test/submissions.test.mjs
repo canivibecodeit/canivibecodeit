@@ -1,5 +1,5 @@
-/* The submit form's pipeline when GitHub does not take the pull request: the
-   submission is kept, no draft is paid for, one mail goes out a day, and
+/* The submit form's pipeline when GitHub does not take the pull request or
+   the AI gives no draft: the submission is kept, no draft is paid for, one mail goes out a day, and
    /api/submit/admin runs kept rows again. Real endpoints; GitHub, the draft,
    the favicon and the mail are stand-ins behind globalThis.fetch. Throwaway
    SQLite, or Postgres when DATABASE_URL points at a throwaway one.
@@ -32,6 +32,7 @@ const DRAFT = JSON.parse(readFileSync(new URL('../data/apps/calendly.json', impo
 
 let github; // (method, path, headers) => [status, body], or throws
 let draft; // the model's reply as a string
+let ai; // when set: the whole answer of the draft request, as github's
 let calls; // every request: 'github GET /…', 'draft', 'icon', 'mail'
 let mails;
 let openPrs; // slug -> url, as GitHub would list them
@@ -66,6 +67,7 @@ globalThis.fetch = async (url, init = {}) => {
   }
   if (u.host === 'openrouter.ai') {
     calls.push('draft');
+    if (ai) return reply(...ai());
     const slug = body.messages[0].content.match(/must be exactly "([^"]+)"/)[1];
     return reply(200, { choices: [{ message: { content: draft ?? JSON.stringify({ ...DRAFT, slug }) } }] });
   }
@@ -94,12 +96,14 @@ after(() => {
 beforeEach(async () => {
   github = works;
   draft = null;
+  ai = null;
   calls = [];
   mails = [];
   openPrs = new Map();
   logged = [];
   console.error = (...a) => logged.push(a.join(' '));
   await db.consumeRateLimit('submit:github-alert', 48 * 3600e3);
+  await db.consumeRateLimit('submit:ai-alert', 48 * 3600e3);
   // Nothing a test before this one kept may be picked up here.
   for (const r of await db.rerunnableSubmissions()) await db.updateSubmission(r.id, { status: 'rejected' });
 });
@@ -158,7 +162,7 @@ test('a refusal keeps the submission, pays for no draft and tells the visitor so
   assert.ok(!calls.includes('draft'), calls.join('\n'));
   await until(() => mails.length === 1);
   const kept = await db.submissionById(sent.body.id);
-  assert.equal(kept.error, '403 Forbidden for <this> bot');
+  assert.equal(kept.error, 'github: 403 Forbidden for <this> bot');
   assert.equal(kept.take, 'yes');
   assert.equal(kept.submitter, 'Ann');
 
@@ -185,13 +189,13 @@ test('no answer from GitHub counts the same, and its error text goes nowhere', a
   };
   const id = await row();
   assert.equal(await submissions.processSubmission(id, { name: 'x', url: 'https://x.example.test', slug: 'x' }), 'saved');
-  assert.equal((await db.submissionById(id)).error, 'no answer (TypeError)');
+  assert.equal((await db.submissionById(id)).error, 'github: no answer (TypeError)');
   assert.ok(!JSON.stringify([mails, logged]).includes(TOKEN));
 
   // An answer that is no JSON (a gateway's error page) is no answer either.
   github = () => [502, '<html>bad gateway</html>'];
   assert.equal(await submissions.processSubmission(id, { name: 'x', url: 'https://x.example.test', slug: 'x' }), 'saved');
-  assert.equal((await db.submissionById(id)).error, '502');
+  assert.equal((await db.submissionById(id)).error, 'github: 502');
 });
 
 test('a refusal after the draft keeps the submission too', async () => {
@@ -201,7 +205,50 @@ test('a refusal after the draft keeps the submission too', async () => {
   assert.ok(calls.includes('draft'));
 });
 
-test('a draft that fails is a failure of its own: no mail, not up for a rerun', async () => {
+test('no draft to be had keeps the submission, with a mail of its own', async () => {
+  const run = async () => {
+    const id = await row();
+    assert.equal(await submissions.processSubmission(id, { name: 'x', url: 'https://x.example.test', slug: 'x' }), 'saved');
+    return (await db.submissionById(id)).error;
+  };
+  ai = () => [402, { error: { message: 'Insufficient credits' } }];
+  assert.equal(await run(), 'ai: 402 Insufficient credits');
+  ai = () => [200, { error: { message: 'Upstream fault' } }];
+  assert.equal(await run(), 'ai: 200 Upstream fault');
+  ai = () => [200, { choices: [{ error: { message: 'Cut off' }, message: { content: '' } }] }];
+  assert.equal(await run(), 'ai: 200 Cut off');
+  ai = () => [502, '<html>bad gateway</html>'];
+  assert.equal(await run(), 'ai: 502');
+  ai = () => {
+    throw new DOMException(`timed out with ${process.env.OPENROUTER_API_KEY}`, 'TimeoutError');
+  };
+  assert.equal(await run(), 'ai: no answer (TimeoutError)');
+  assert.equal(mails.length, 1);
+  assert.match(mails[0].subject, /no AI draft/);
+  assert.match(mails[0].html, /402 Insufficient credits/);
+  assert.equal((await db.rerunnableSubmissions()).length, 5);
+
+  // GitHub's daily mail is not used up by it.
+  github = refuses;
+  await run();
+  assert.equal(mails.length, 2);
+  assert.match(mails[1].subject, /GitHub/);
+  assert.ok(!logged.join().includes('timed out with'));
+});
+
+test('a rerun without a draft to be had stops at the first row, loses none and sends one mail', async () => {
+  const ids = [await row({ status: 'failed', error: 'the pipeline hit an error, nothing you did wrong' })];
+  for (let i = 0; i < 4; i += 1) ids.push(await row({ status: 'saved' }));
+  ai = () => [402, { error: { message: 'Insufficient credits' } }];
+  for (let click = 1; click <= 3; click += 1) {
+    await (await submissions.rerunSubmissions()).finished;
+    assert.equal(calls.filter((c) => c === 'draft').length, click);
+    assert.deepEqual(new Set((await db.rerunnableSubmissions()).map((r) => r.id)), new Set(ids));
+  }
+  assert.equal(mails.length, 1);
+});
+
+test('a draft that arrives but fails is a failure of its own: no mail, not up for a rerun', async () => {
   draft = 'no json at all';
   const id = await row();
   assert.equal(await submissions.processSubmission(id, { name: 'x', url: 'https://x.example.test', slug: 'x' }), 'failed');

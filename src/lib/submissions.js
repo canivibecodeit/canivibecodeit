@@ -10,10 +10,10 @@
      OPENROUTER_API_KEY — already present (weekly digest uses it)
 
    Runs as a fire-and-forget promise behind POST /api/submit; every step
-   updates the submissions row so the page can poll. When GitHub refuses or
-   cannot be reached the row is kept as 'saved', and Rob gets one mail a day
-   while that lasts. /admin/submissions runs saved rows again, and rows a
-   restart left half way. */
+   updates the submissions row so the page can poll. When GitHub or the AI
+   refuses or cannot be reached the row is kept as 'saved', and Rob gets one
+   mail a day for each while that lasts. /admin/submissions runs saved rows
+   again, and rows a restart left half way. */
 import { CATEGORIES, MOAT_TAGS, allApps, formatUsd, getApp } from './apps.js';
 import { validateApp, SLUG_RE } from './validate-app.js';
 import {
@@ -55,6 +55,21 @@ export function appByDomain(hostname) {
 export function githubConfigured() {
   return Boolean(process.env.GITHUB_BOT_TOKEN && process.env.GITHUB_BOT_USER);
 }
+
+// A service said no or did not answer, so the submission waits. `reason` is
+// safe to store and to mail: the service's status and own message, or the
+// name of the network error. Never the text of a fetch error, which can quote
+// the request's headers.
+class ServiceError extends Error {
+  constructor(service, step, reason) {
+    super(`${service} ${step} → ${reason}`);
+    this.service = service;
+    this.reason = reason;
+  }
+}
+
+const noAnswer = (err) => `no answer (${err.cause?.code || err.name})`;
+const refusal = (status, message) => `${status} ${message ?? ''}`.trim().slice(0, 300);
 
 /* ---------- AI draft ---------- */
 
@@ -140,18 +155,10 @@ function parseDraft(raw) {
   }
 }
 
-// Returns {entry} | {reject} — throws on infrastructure failure. Exported so
-// the draft stage can be exercised on its own without touching GitHub.
-export async function draftEntry(input) {
-  const key = process.env.OPENROUTER_API_KEY;
-  if (!key) throw new Error('OPENROUTER_API_KEY not set');
-  const prompt = buildPrompt(input);
-  let feedback = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const content = feedback
-      ? `${prompt}\n\nYour previous draft failed validation:\n${feedback}\nReply again with the corrected JSON object and nothing else.`
-      : prompt;
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+async function askModel(key, content) {
+  let res, data;
+  try {
+    res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -161,9 +168,31 @@ export async function draftEntry(input) {
       }),
       signal: AbortSignal.timeout(180000),
     });
-    if (!res.ok) throw new Error(`openrouter HTTP ${res.status}`);
-    const body = await res.json();
-    const parsed = parseDraft(body?.choices?.[0]?.message?.content);
+    data = parseJson(await res.text());
+  } catch (err) {
+    throw new ServiceError('ai', 'draft', noAnswer(err));
+  }
+  // A fault on the model's side can also come as a 200 with an error in it.
+  const choice = data?.choices?.[0];
+  if (!res.ok || !choice || choice.error) {
+    throw new ServiceError('ai', 'draft', refusal(res.status, (data?.error ?? choice?.error)?.message));
+  }
+  return choice.message?.content;
+}
+
+// Returns {entry} | {reject}. Throws a ServiceError when no draft could be
+// had, a plain error when the draft is no good. Exported so the draft stage
+// can be exercised on its own without touching GitHub.
+export async function draftEntry(input) {
+  const key = process.env.OPENROUTER_API_KEY;
+  if (!key) throw new ServiceError('ai', 'draft', 'OPENROUTER_API_KEY not set');
+  const prompt = buildPrompt(input);
+  let feedback = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const content = feedback
+      ? `${prompt}\n\nYour previous draft failed validation:\n${feedback}\nReply again with the corrected JSON object and nothing else.`
+      : prompt;
+    const parsed = parseDraft(await askModel(key, content));
     if (!parsed) {
       feedback = '- reply was not a parseable JSON object';
       continue;
@@ -215,16 +244,6 @@ async function fetchIcon(domain) {
 
 /* ---------- GitHub (bot fork) ---------- */
 
-// GitHub said no or did not answer. `reason` is safe to store and to mail:
-// GitHub's status and own message, or the name of the network error. Never
-// the text of a fetch error, which can quote the request's headers.
-class GithubError extends Error {
-  constructor(step, reason) {
-    super(`github ${step} → ${reason}`);
-    this.reason = reason;
-  }
-}
-
 async function gh(path, { method = 'GET', body, ok } = {}) {
   const step = `${method} ${path}`;
   let res, data;
@@ -243,10 +262,10 @@ async function gh(path, { method = 'GET', body, ok } = {}) {
     });
     data = parseJson(await res.text());
   } catch (err) {
-    throw new GithubError(step, `no answer (${err.cause?.code || err.name})`);
+    throw new ServiceError('github', step, noAnswer(err));
   }
   if (!data || (ok && !ok.includes(res.status))) {
-    throw new GithubError(step, `${res.status} ${data?.message ?? ''}`.trim().slice(0, 300));
+    throw new ServiceError('github', step, refusal(res.status, data?.message));
   }
   return { status: res.status, data };
 }
@@ -369,12 +388,23 @@ async function openPr({ entry, icon, submitter, take }) {
 
 /* ---------- the state machine ---------- */
 
-function alertGithub(reason) {
+const WAITING = {
+  github: {
+    subject: '[cvci] submissions are waiting: GitHub is not taking them',
+    line: "The submission bot could not open a pull request. GitHub's answer:",
+  },
+  ai: {
+    subject: '[cvci] submissions are waiting: no AI draft',
+    line: "The AI draft for a submission could not be had. OpenRouter's answer:",
+  },
+};
+
+function alertWaiting({ service, reason }) {
   return alertRob(
-    '[cvci] submissions are waiting: GitHub is not taking them',
-    `<p>The submission bot could not open a pull request. GitHub's answer:</p>
+    WAITING[service].subject,
+    `<p>${WAITING[service].line}</p>
      <p><b>${esc(reason)}</b></p>
-     <p>Submissions are saved in the meantime. Once the bot works again, run them from
+     <p>Submissions are saved in the meantime. Once it works again, run them from
      <a href="https://canivibecodeit.com/admin/submissions">/admin/submissions</a> (paste your token).</p>`
   );
 }
@@ -429,18 +459,18 @@ export async function processSubmission(id, input) {
     return 'done';
   } catch (err) {
     console.error(`submit ${id} (${slug}): ${err.message}`);
-    const held = err instanceof GithubError;
+    const held = err instanceof ServiceError;
     // Not the wording of older failed rows: rerunnableSubmissions (db.js)
     // tells the two apart by it.
     const end = held
-      ? { status: 'saved', error: err.reason }
+      ? { status: 'saved', error: `${err.service}: ${err.reason}` }
       : { status: 'failed', error: 'the draft did not work out, nothing you did wrong' };
     await updateSubmission(id, end).catch(() => {});
     if (held) {
       try {
-        if (await rateLimit('submit:github-alert', 1, 24 * 60 * 60 * 1000)) await alertGithub(err.reason);
+        if (await rateLimit(`submit:${err.service}-alert`, 1, 24 * 60 * 60 * 1000)) await alertWaiting(err);
       } catch (e) {
-        console.error(`submit github alert failed: ${e.message}`);
+        console.error(`submit waiting alert failed: ${e.message}`);
       }
     }
     return end.status;
@@ -468,7 +498,7 @@ async function rerun(row) {
 /* One row by id, or the RERUN_STEP that have waited longest. Answers
    {refused} with GitHub's reason, {busy}, or {names} of the rows it started;
    the runs go on in the background (`finished` settles with the last one) and
-   stop at the first row GitHub does not take. */
+   stop at the first row that has to wait again. */
 export async function rerunSubmissions(id = null) {
   if (rerunning) return { busy: true };
   rerunning = true;
@@ -479,7 +509,7 @@ export async function rerunSubmissions(id = null) {
     rows = id ? all.filter((r) => r.id === id) : all.slice(0, RERUN_STEP);
   } catch (err) {
     rerunning = false;
-    if (err instanceof GithubError) return { refused: err.reason };
+    if (err instanceof ServiceError) return { refused: err.reason };
     throw err;
   }
   const finished = (async () => {
