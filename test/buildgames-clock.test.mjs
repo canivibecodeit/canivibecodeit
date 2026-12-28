@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { entriesOpen, gameClock, gamesEndAt, gamesEnded, gamesStartAt, gamesStarted } from '../src/lib/buildgames.js';
+import { gamesSummary } from '../src/lib/buildgames-results.js';
 
 test('phases: before the start, inside the window, after the close', () => {
   const start = gamesStartAt();
@@ -35,6 +36,24 @@ test('ended agrees with entries being locked', () => {
     assert.equal(gamesEnded(now), gamesStarted(now) && !entriesOpen(now));
     assert.equal(gameClock(now).phase === 'ended', gamesEnded(now));
   }
+});
+
+test('the home strip and the page description invite people only while entries are open', () => {
+  const start = gamesStartAt();
+  const end = gamesEndAt();
+  const invites = (s) => /enter the games|free to enter\. /i.test(`${s.strip.cta} ${s.description}`);
+  for (const now of [start - 1, start, end - 1, end, end + 1e9]) {
+    for (const announced of [false, true]) {
+      assert.equal(invites(gamesSummary(now, announced)), entriesOpen(now), `${now - end} ms from the close, announced: ${announced}`);
+    }
+  }
+  const done = gamesSummary(end, true);
+  assert.equal(done.strip.href, '/thebuildgames/results');
+  assert.match(done.strip.line, /winners are in/);
+  assert.match(done.description, /winners are in/);
+  // Closed but undecided: nothing points at results that do not exist yet.
+  assert.equal(gamesSummary(end, false).strip.href, '/thebuildgames');
+  assert.doesNotMatch(JSON.stringify(gamesSummary(end, false)), /winners are in/);
 });
 
 /* A stub page: one countdown element, a clock the test moves, and timers
