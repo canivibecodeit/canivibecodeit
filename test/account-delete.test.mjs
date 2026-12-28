@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
+import sharp from 'sharp';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'cvci-accdel-'));
 const PG = !!process.env.DATABASE_URL;
@@ -18,6 +19,7 @@ Object.assign(process.env, {
   BETTER_AUTH_URL: 'http://localhost:8095',
   R2_ACCOUNT_ID: 'acc', R2_ACCESS_KEY_ID: 'kid', R2_SECRET_ACCESS_KEY: 'made-up', R2_BUCKET: 'bucket',
   R2_PUBLIC_BASE: 'https://media.example.test',
+  BUILDS_LIVE: '1',
 });
 for (const k of ['R2_JURISDICTION', 'RESEND_API_KEY', 'RESEND_AUDIENCE_ID', 'ORIGIN_VERIFY_SECRET']) delete process.env[k];
 
@@ -25,6 +27,7 @@ const store = new Set();
 const requests = [];
 const logged = [];
 let storage = 'up'; // or 'down', or a key that fails
+let duringPut = null; // what happens while an upload is on its way
 const realFetch = globalThis.fetch;
 const realError = console.error;
 globalThis.fetch = async (url, init) => {
@@ -34,6 +37,11 @@ globalThis.fetch = async (url, init) => {
   requests.push(`${init.method} ${key}${u.search}`);
   if (storage === 'down') throw new Error('storage unreachable');
   if (storage === key) return new Response('no', { status: 500 });
+  if (init.method === 'PUT') {
+    await duringPut?.(key);
+    store.add(key);
+    return new Response(null, { status: 200 });
+  }
   return new Response(null, { status: store.delete(key) ? 204 : 404 });
 };
 
@@ -51,6 +59,7 @@ after(() => {
 });
 beforeEach(() => {
   storage = 'up';
+  duringPut = null;
   requests.length = 0;
   logged.length = 0;
   console.error = (...a) => logged.push(a.join(' '));
@@ -180,4 +189,18 @@ test('storage deletes take one whole key, never a prefix, a folder or nothing', 
     await assert.rejects(() => r2Delete(bad), /not an object key/, String(bad));
   }
   assert.deepEqual(requests, []);
+});
+
+test('the library failing right after the account is gone: the files still go', async () => {
+  const m = await member('eve');
+  const { internalAdapter } = await auth.$context;
+  const real = internalAdapter.deleteUserSessions;
+  internalAdapter.deleteUserSessions = async () => { throw new Error('injected failure'); };
+  try {
+    await remove(m);
+  } finally {
+    internalAdapter.deleteUserSessions = real;
+  }
+  assert.deepEqual(await traces(m), GONE(m));
+  assert.ok(m.files.every((f) => !store.has(f)));
 });
