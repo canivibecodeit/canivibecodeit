@@ -24,7 +24,7 @@ One 3840 x 2160 px 16:9 high-quality 4K presentation image; fixed 40% page mocku
 All text in the image must be correctly spelled real English — no invented gibberish words anywhere. Keep badge glow minimal (flat fills, no bloom).
 ---
 
-## OG background template (og-background.png, 2026-07-29, gemini-3-pro-image-preview 2K 16:9)
+## OG background template (scripts/og-background.png, 2026-07-29, gemini-3-pro-image-preview 2K 16:9)
 
 See og-background.prompt.txt — abstract CRT-black circuit-trace background, no text.
 Text is overlaid programmatically at build time by scripts/generate-og.mjs.
