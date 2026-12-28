@@ -258,7 +258,6 @@
 
     sortBtn?.addEventListener('click', () => {
       sortMode = sortMode === 'votes' ? 'spend' : 'votes';
-      sortBtn.dataset.sort = sortMode;
       sortBtn.textContent = `sort: ${sortMode}`;
       sortBtn.classList.toggle('active', sortMode === 'spend');
       applySort();
@@ -1257,8 +1256,5 @@
     initPage();
   };
   document.addEventListener('astro:page-load', boot);
-  const bootFallback = () => setTimeout(boot, 20);
-  document.readyState === 'loading'
-    ? addEventListener('DOMContentLoaded', bootFallback)
-    : bootFallback();
+  setTimeout(boot, 20);
 })();

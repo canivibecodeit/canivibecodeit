@@ -5,10 +5,7 @@
 (() => {
   let pollTimer = null;
 
-  const stopPolling = () => {
-    if (pollTimer) clearTimeout(pollTimer);
-    pollTimer = null;
-  };
+  const stopPolling = () => clearTimeout(pollTimer);
 
   const STATUS_LINES = {
     queued: 'queued · the bot picks it up in a second',
@@ -55,7 +52,6 @@
     // All strings land via textContent; the one attribute (href) only accepts
     // URLs on the repo itself, however trusted the API response looks.
     const finish = ({ line, tone = 'ok', prUrl = null, appSlug = null }) => {
-      stopPolling();
       status.hidden = true;
       result.hidden = false;
       result.dataset.tone = tone;

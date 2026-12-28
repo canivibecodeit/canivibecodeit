@@ -21,7 +21,6 @@
     muted: cssVar('--muted'),
     grid: cssVar('--border'),
     data: cssVar('--primary'),
-    surface: cssVar('--surface'),
   });
 
   const hexRgb = (hex) => {
@@ -410,7 +409,7 @@
       if (mouse) {
         const i = Math.round(((mouse.x - PAD.l) / iw) * (points.length - 1));
         if (i >= 0 && i < points.length) {
-          // t, not theme(): theme() is 5 getComputedStyle reads, per frame here
+          // t, not theme(): theme() is 4 getComputedStyle reads, per frame here
           ctx.strokeStyle = t.muted;
           ctx.setLineDash([3, 3]);
           ctx.beginPath();
@@ -659,9 +658,7 @@
     resizeCtl = null;
     clearTimeout(rt);
   });
-  // astro:page-load also fires on the initial load; the fallback only matters
-  // if the router ever goes away.
-  document.readyState === 'loading'
-    ? addEventListener('DOMContentLoaded', () => setTimeout(boot, 20))
-    : setTimeout(boot, 20);
+  // The router's first page-load waits for every image; this starts sooner. It
+  // needs the tag's defer.
+  setTimeout(boot, 20);
 })();

@@ -109,7 +109,7 @@
     const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
     let theme = {};
     const readTheme = () => {
-      theme = { land: cssVar('--primary'), pin: cssVar('--kinda-bg'), rim: cssVar('--border'), ink: cssVar('--fg') };
+      theme = { land: cssVar('--primary'), pin: cssVar('--kinda-bg'), rim: cssVar('--border') };
     };
     readTheme();
 
@@ -520,9 +520,7 @@
     if (teardown) teardown();
     teardown = null;
   });
-  // astro:page-load also fires on the initial load; the fallback only matters
-  // if the router ever goes away.
-  document.readyState === 'loading'
-    ? addEventListener('DOMContentLoaded', () => setTimeout(boot, 20))
-    : setTimeout(boot, 20);
+  // The router's first page-load waits for every image; this starts sooner. It
+  // needs the tag's defer.
+  setTimeout(boot, 20);
 })();

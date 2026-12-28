@@ -69,7 +69,6 @@
     const amountEl = claim($('[data-pot-amount]'));
     if (amountEl) {
       const stage = $('[data-pot]');
-      const fillEls = [$('.bg-fill'), $('.bg-fill-top')].filter(Boolean);
       const drops = stage ? $('.bg-drops', stage) : null;
       // The server computes the asymptotic fill level (uncapped, never 100%);
       // the JS just applies it and re-applies on poll. No goal math here.
@@ -77,10 +76,7 @@
       let fillTarget = Number(stage?.dataset.fill) || 0;
 
       const setFill = (frac) => {
-        if (!stage) return;
-        const f = Math.max(0, Math.min(1, frac));
-        stage.style.setProperty('--fill', f.toFixed(4));
-        fillEls.forEach((el) => el.style.setProperty('--fill', f.toFixed(4)));
+        if (stage) stage.style.setProperty('--fill', frac.toFixed(4));
       };
       setFill(fillTarget);
 
@@ -242,11 +238,8 @@
             window.location.href = out.url;
             return;
           }
-          toast(out.message || 'bid placed');
+          toast('bid placed');
           bidForm.reset();
-          // Only the collapsible full form folds away again; the claim bar is
-          // permanent furniture and has to stay on screen.
-          if (bidForm.dataset.collapsible) bidForm.hidden = true;
         } catch {
           err.textContent = 'network hiccup — try again';
           err.hidden = false;
@@ -350,7 +343,7 @@
       const MIN = Number(claimBar.dataset.min) || 50000;
       const MAX = Number(claimBar.dataset.max) || 1500000;
       // The first unclaimed spot: everything above it is someone else's to beat.
-      const OPEN = Math.max(1, Number(claimBar.dataset.openRank) || totals.length + 1);
+      const OPEN = totals.length + 1;
 
       const rankEl = $('[data-claim-rank]', claimBar);
       const amtEl = $('[data-claim-amt]', claimBar);
@@ -436,11 +429,10 @@
 
     /* ---------- back from Stripe: say what happened, once ---------- */
     const paid = new URLSearchParams(location.search).get('paid');
-    if (paid !== null && !document.body.dataset.bgPaidToast) {
+    if (paid === '0' && !document.body.dataset.bgPaidToast) {
       document.body.dataset.bgPaidToast = '1';
-      toast(paid === '1' ? 'payment received · your placement lists in a moment' : 'checkout cancelled — nothing was charged');
+      toast('checkout cancelled — nothing was charged');
       history.replaceState(null, '', location.pathname);
-      if (paid === '1') setTimeout(() => location.reload(), 4000);
     }
   };
 
