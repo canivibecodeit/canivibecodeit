@@ -3,8 +3,9 @@
    Substack subscribe page with the email prefilled (Location header only,
    NEVER stored) and utm_campaign = the surface, so clicks can be reported
    per surface per week from rec_clicks. Unknown surfaces are rejected. */
-import { recClick, recImpression, rateLimit } from './db.js';
+import { recClick, rateLimit } from './db.js';
 import { clientIp, validEmail } from './request.js';
+import { countView } from './view-counts.js';
 
 export const REC_TARGET = 'https://rubenhassid.substack.com/subscribe';
 
@@ -65,14 +66,14 @@ export async function redirectToRec({ request, clientAddress, src, email }) {
    awaited by a render. */
 export function countImpression(src) {
   if (!REC_SOURCES.has(src)) return;
-  recImpression(src, dayKey()).catch(() => {});
+  countView(src);
 }
 
 export async function impressionBeacon({ request, clientAddress, src }) {
   if (!REC_SOURCES.has(src)) return new Response(null, { status: 400 });
   try {
     if (await rateLimit(`recimp:${clientIp(request, clientAddress)}`, 60, 60 * 60 * 1000)) {
-      await recImpression(src, dayKey());
+      countView(src);
     }
   } catch {
     /* best-effort */

@@ -1645,10 +1645,10 @@ async function pgDriver() {
       const r = await pool.query('SELECT src, day, count FROM rec_clicks WHERE day >= $1 ORDER BY day, src', [sinceDay]);
       return r.rows.map((x) => ({ ...x, count: Number(x.count) }));
     },
-    async recImpression(src, day) {
+    async recImpression(src, day, count) {
       await pool.query(
-        'INSERT INTO rec_impressions (src, day, count) VALUES ($1, $2, 1) ON CONFLICT (src, day) DO UPDATE SET count = rec_impressions.count + 1',
-        [src, day]
+        'INSERT INTO rec_impressions (src, day, count) VALUES ($1, $2, $3) ON CONFLICT (src, day) DO UPDATE SET count = rec_impressions.count + EXCLUDED.count',
+        [src, day, count]
       );
     },
     async recImpressionRows(sinceDay) {
@@ -2421,10 +2421,10 @@ async function sqliteDriver() {
     async recClickRows(sinceDay) {
       return db.prepare('SELECT src, day, count FROM rec_clicks WHERE day >= ? ORDER BY day, src').all(sinceDay);
     },
-    async recImpression(src, day) {
+    async recImpression(src, day, count) {
       db.prepare(
-        'INSERT INTO rec_impressions (src, day, count) VALUES (?, ?, 1) ON CONFLICT(src, day) DO UPDATE SET count = count + 1'
-      ).run(src, day);
+        'INSERT INTO rec_impressions (src, day, count) VALUES (?, ?, ?) ON CONFLICT(src, day) DO UPDATE SET count = count + excluded.count'
+      ).run(src, day, count);
     },
     async recImpressionRows(sinceDay) {
       return db.prepare('SELECT src, day, count FROM rec_impressions WHERE day >= ? ORDER BY day, src').all(sinceDay);
@@ -2786,7 +2786,7 @@ export async function bgRecClick(rec) { return (await getDriver()).bgRecClick(re
 
 export async function recClick(src, day) { return (await getDriver()).recClick(src, day); }
 export async function recClickRows(sinceDay = '0000-00-00') { return (await getDriver()).recClickRows(sinceDay); }
-export async function recImpression(src, day) { return (await getDriver()).recImpression(src, day); }
+export async function recImpression(src, day, count) { return (await getDriver()).recImpression(src, day, count); }
 export async function recImpressionRows(sinceDay = '0000-00-00') { return (await getDriver()).recImpressionRows(sinceDay); }
 export async function recClickClass(src, day, cls) { return (await getDriver()).recClickClass(src, day, cls); }
 export async function recClickClassRows(sinceDay = '0000-00-00') { return (await getDriver()).recClickClassRows(sinceDay); }
