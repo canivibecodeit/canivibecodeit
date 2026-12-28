@@ -3,8 +3,6 @@
    in one place: no "verified", ever — a build is what the maker told us). */
 import { randomBytes } from 'node:crypto';
 
-/* ---------- ids ---------- */
-
 const ID_ALPHABET = 'abcdefghjkmnpqrstvwxyz23456789';
 
 export function newId(prefix) {
@@ -17,10 +15,8 @@ export const BUILD_ID_RE = /^b_[a-z2-9]{10}$/;
 // Where a build's share card lives in storage.
 export const shareCardKey = (buildId) => `builds/og/${buildId}.png`;
 
-/* ---------- "how many goes?" vocab ---------- */
-
-// Self-declared, disclosed, never judged. The answer decides what the form
-// asks for next: near one-shot the prompt IS the content; weeks in, the
+// "How many goes?" is self-declared, disclosed, never judged. The answer decides
+// what the form asks for next: near one-shot the prompt IS the content; weeks in, the
 // story of what actually got it done is; a failure only owes "where it broke".
 export const GOES = {
   one: 'one shot',
@@ -60,16 +56,11 @@ const NO_PUBLIC_CHAT = /claude code|codex|cursor|windsurf|copilot|aider|cline|no
 
 export function chatFactLine(build) {
   if (build.chat_url) return null; // the row renders the link instead
-  const t = build.tool || 'this tool';
-  if (!build.tool) return 'no chat link on file';
-  if (NO_PUBLIC_CHAT.test(t)) return `${t} doesn't show chats to outsiders`;
-  return `no chat link on file · ${t} can show one`;
+  if (NO_PUBLIC_CHAT.test(build.tool)) return `${build.tool} doesn't show chats to outsiders`;
+  return `no chat link on file · ${build.tool} can show one`;
 }
 
-/* ---------- display helpers ---------- */
-
 export function ago(ts) {
-  if (!ts) return '';
   const s = Math.max(0, (Date.now() - ts) / 1000);
   if (s < 90) return 'just now';
   const m = s / 60;
@@ -86,7 +77,6 @@ export function ago(ts) {
 }
 
 export function shortDate(ts) {
-  if (!ts) return '';
   return new Date(ts).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -108,8 +98,6 @@ export function buildHref(names, build) {
   const u = names.get(build.user_id);
   return u?.handle && build.slug ? `/builds/${u.handle}/${build.slug}` : `/builds/${build.id}`;
 }
-
-/* ---------- maker handles ---------- */
 
 // Claimed once, unique case-insensitive, lives in URLs: keep it URL-plain.
 export const HANDLE_RE = /^[a-z0-9][a-z0-9_-]{2,19}$/i;

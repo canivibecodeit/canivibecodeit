@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsWithAlternativesPage } from '../src/lib/apps.js';
-import { PAID_PICKS_MAX, paidAlternatives, paidListItem, paidPrice, sameProduct } from '../src/lib/alt-page.js';
+import { PAID_PICKS_MAX, paidAlternatives, paidListItem, sameProduct } from '../src/lib/alt-page.js';
+import { priceText } from '../src/lib/plan-facts.js';
 
 const mk = (slug, extra = {}) => ({ slug, name: slug, category: 'cat', subcategory: null, priceMonthly: 10, pagePriority: 3, ...extra });
 
@@ -75,11 +76,11 @@ test('a paid pick that is already a free pick is left out, and the next rival mo
 });
 
 test('price cell: the monthly price, or what is known without one', () => {
-  assert.equal(paidPrice({ priceMonthly: 139 }), '$139/mo');
-  assert.equal(paidPrice({ priceMonthly: 0.83 }), '$0.83/mo');
-  assert.equal(paidPrice({ priceMonthly: 12.5 }), '$12.50/mo');
-  assert.equal(paidPrice({ priceMonthly: null }), 'not confirmed');
-  assert.equal(paidPrice({ priceMonthly: null, pricing: { unit: 'one-time', once: 9 } }), '$9 once');
+  assert.equal(priceText({ priceMonthly: 139 }), '$139/mo');
+  assert.equal(priceText({ priceMonthly: 0.83 }), '$0.83/mo');
+  assert.equal(priceText({ priceMonthly: 12.5 }), '$12.50/mo');
+  assert.equal(priceText({ priceMonthly: null }), 'not confirmed');
+  assert.equal(priceText({ priceMonthly: null, pricing: { unit: 'one-time', once: 9 } }), '$9 once');
 });
 
 test('real data: every pick is a listed rival, and no new pages appear', () => {

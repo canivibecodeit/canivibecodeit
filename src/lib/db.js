@@ -254,10 +254,9 @@ const SCHEMA_SQLITE = `
     reason TEXT,
     created_at INTEGER NOT NULL
   );
-  /* Build Games ENTRIES (the builders, not the sponsors). Not publicly
-     listed yet — judging renders them later. edit_token authorises edits
-     token-only (same mechanic as the payment details token), UNIQUE so the
-     lookup is indexed and two entries can never share a token. */
+  /* Build Games ENTRIES (the builders, not the sponsors). edit_token alone
+     authorises edits (like the payment details token), UNIQUE so the lookup
+     is indexed and two entries can never share a token. */
   CREATE TABLE IF NOT EXISTS buildgames_entries (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -802,9 +801,6 @@ function buildParts(fields) {
   return keys;
 }
 
-// Postgres hands BIGINT back as strings; the pages do date maths on these.
-const BUILD_NUMERIC = ['created_at', 'updated_at'];
-
 function numericRow(cols) {
   return (row) => {
     if (!row) return null;
@@ -814,11 +810,9 @@ function numericRow(cols) {
   };
 }
 
-const buildRow = numericRow(BUILD_NUMERIC);
+const buildRow = numericRow(['created_at', 'updated_at']);
 
-/* Build Games sponsors: writable fields for admin/moderation updates, and the
-   BIGINT columns for the PG string→number fix. cleared_total/pending_total are
-   query-computed and coerced here too when present. */
+// Build Games sponsors: writable fields for admin/moderation updates.
 const BG_SPONSOR_FIELDS = ['status', 'held_reason', 'tagline', 'icon_url', 'first_cleared_at', 'last_checked_at', 'check_result', 'name'];
 
 function bgSponsorParts(fields) {
@@ -827,6 +821,7 @@ function bgSponsorParts(fields) {
   return keys;
 }
 
+// cleared_total and pending_total are there only when the query computes them.
 function bgSponsorRow(row) {
   if (!row) return null;
   const out = { ...row };
@@ -836,9 +831,8 @@ function bgSponsorRow(row) {
   return out;
 }
 
-/* Build Games entries: writable fields for the token-authorised edit path,
-   and the BIGINT columns for the PG string→number fix. Same rule as
-   PURCHASE_FIELDS: names reach SQL as identifiers, never from a request. */
+/* Build Games entries: writable fields for the token-authorised edit path. Same
+   rule as PURCHASE_FIELDS: names reach SQL as identifiers, never from a request. */
 const BG_ENTRY_FIELDS = ['name', 'handle', 'demo_url', 'repo_url', 'blurb', 'newsletter_optin', 'status', 'updated_at'];
 
 function bgEntryParts(fields) {
@@ -849,7 +843,7 @@ function bgEntryParts(fields) {
 
 const bgEntryRow = numericRow(['created_at', 'updated_at', 'newsletter_optin']);
 
-/* Model demos: writable fields for the curation API, BIGINT coercion. */
+// Model demos: writable fields for the curation API.
 const MD_FIELDS = [
   'author_handle', 'author_name', 'author_avatar_url', 'text', 'media_kind', 'media_url',
   'poster_url', 'width', 'height', 'featured_order', 'status', 'fetched_at', 'updated_at',
@@ -932,14 +926,6 @@ async function pgDriver() {
   await pool.query('ALTER TABLE votes ADD COLUMN IF NOT EXISTS pinned INTEGER NOT NULL DEFAULT 0');
   // Build Games columns added after the tables first shipped (N1): a table
   // created by an earlier schema is missing them and every bid would 500.
-  await pool.query('ALTER TABLE buildgames_sponsors ADD COLUMN IF NOT EXISTS last_checked_at BIGINT');
-  await pool.query('ALTER TABLE buildgames_sponsors ADD COLUMN IF NOT EXISTS check_result TEXT');
-  await pool.query('ALTER TABLE buildgames_sponsors ADD COLUMN IF NOT EXISTS contact_email TEXT');
-  await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS proposed_tagline TEXT');
-  await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS proposed_icon_src TEXT');
-  await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS proposed_status TEXT');
-  await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS proposed_reason TEXT');
-  await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS contact_email TEXT');
   await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS details_token TEXT');
   // Set in the write that clears a processor payment, taken off when
   // clearPayment is through with it. NULL on every older row: nothing to do.
@@ -950,9 +936,7 @@ async function pgDriver() {
   await pool.query('ALTER TABLE buildgames_sponsors ADD COLUMN IF NOT EXISTS click_count INTEGER NOT NULL DEFAULT 0');
   // H4.2: one processor capture clears exactly one payment — a replayed or
   // cross-wired webhook citing an already-used ref must fail loudly, not
-  // double-credit. Legacy 'admin' refs are first made unique so the index can
-  // build; NULL refs (pending rows) stay exempt.
-  await pool.query("UPDATE buildgames_payments SET processor_ref = 'admin:' || id WHERE processor_ref = 'admin'");
+  // double-credit. NULL refs (pending rows) stay exempt.
   await pool.query(
     'CREATE UNIQUE INDEX IF NOT EXISTS buildgames_payments_ref ON buildgames_payments (processor_ref) WHERE processor_ref IS NOT NULL'
   );
@@ -1791,14 +1775,6 @@ async function sqliteDriver() {
       if (!/duplicate column/i.test(err.message)) throw err;
     }
   };
-  addBgColumn('ALTER TABLE buildgames_sponsors ADD COLUMN last_checked_at INTEGER');
-  addBgColumn('ALTER TABLE buildgames_sponsors ADD COLUMN check_result TEXT');
-  addBgColumn('ALTER TABLE buildgames_sponsors ADD COLUMN contact_email TEXT');
-  addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN proposed_tagline TEXT');
-  addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN proposed_icon_src TEXT');
-  addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN proposed_status TEXT');
-  addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN proposed_reason TEXT');
-  addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN contact_email TEXT');
   addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN details_token TEXT');
   // Set in the write that clears a processor payment, taken off when
   // clearPayment is through with it. NULL on every older row: nothing to do.
@@ -1809,9 +1785,7 @@ async function sqliteDriver() {
   addBgColumn('ALTER TABLE buildgames_sponsors ADD COLUMN click_count INTEGER NOT NULL DEFAULT 0');
   // H4.2: one processor capture clears exactly one payment — a replayed or
   // cross-wired webhook citing an already-used ref must fail loudly, not
-  // double-credit. Legacy 'admin' refs are first made unique so the index can
-  // build; NULL refs (pending rows) stay exempt.
-  db.exec("UPDATE buildgames_payments SET processor_ref = 'admin:' || id WHERE processor_ref = 'admin'");
+  // double-credit. NULL refs (pending rows) stay exempt.
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS buildgames_payments_ref ON buildgames_payments (processor_ref) WHERE processor_ref IS NOT NULL'
   );

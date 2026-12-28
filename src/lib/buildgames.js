@@ -16,7 +16,7 @@
    Payments are behind an interface (buildgames-payments.js): admin-entry is
    the launch impl; a processor webhook slots in later. Checkout stays dark
    until the entity/processor decision lands. */
-import { randomBytes } from 'node:crypto';
+import { newId } from './builds.js';
 import { canonicalUrl, registrableHost } from './url-identity.js';
 
 /* ---------- config ---------- */
@@ -165,11 +165,9 @@ export function fillLevel(potCents) {
 
 /* ---------- ids ---------- */
 
-const ID_ALPHABET = 'abcdefghjkmnpqrstvwxyz23456789';
-const mkId = (prefix) => `${prefix}_${[...randomBytes(10)].map((b) => ID_ALPHABET[b % ID_ALPHABET.length]).join('')}`;
-export const newSponsorId = () => mkId('bgs');
-export const newPaymentId = () => mkId('bgp');
-export const newEntryId = () => mkId('bge');
+export const newSponsorId = () => newId('bgs');
+export const newPaymentId = () => newId('bgp');
+export const newEntryId = () => newId('bge');
 export const SPONSOR_ID_RE = /^bgs_[a-z2-9]{10}$/;
 export const PAYMENT_ID_RE = /^bgp_[a-z2-9]{10}$/;
 

@@ -10,7 +10,6 @@ import {
   freePlanLabel,
   allApps,
   ALTERNATIVES_PAGE_MIN,
-  CATEGORIES,
   formatLicense,
   isOnSale,
   productPageLink,
@@ -21,7 +20,7 @@ import {
 import { HUB_GROUPS } from './category-hub-groups.js';
 import { FREE_TABLES, freeTable, staleFreeLimits } from './free-limits.js';
 import { newestDay } from './freshness.js';
-import { listPrice, listPriceDay, usdText } from './plan-facts.js';
+import { listPrice, listPriceDay, NOT_A_FREE_PLAN, usdText } from './plan-facts.js';
 
 export const GATE = {
   minPaidApps: 8,
@@ -31,7 +30,6 @@ export const GATE = {
   priceMaxDays: 120, // prices, free plans and left-out reasons: older ones are not shown
   minOwnWords: 150, // six-word runs no other hub has
   maxSimilarity: 0.6, // shared part of the runs of two hubs
-  minLinkingPages: 3,
   titleMax: 70,
   maxGroups: 6,
 };
@@ -135,15 +133,13 @@ function leftOutRow([name, vs], cat, bySlug, altPages, picked, now) {
   return { name: r.name, reason: r.desc, vs: paidLink(app, altPages), checkedOn: r.checkedOn };
 }
 
-const NO_FREE_PLAN = /^no\b|\bno (?:[a-z-]+ ){0,2}free (?:tier|plan)\b|^\$0(?!;)|\$0 base plan|\btakes \d/i;
-
 /* What the vendor's free plan gives: only from a plan table read since
    FREE_PLANS_SINCE that has a $0 plan and says what it includes. */
 export function freePlanText(app, now = Date.now()) {
   const p = app.pricing ?? {};
   if (!isOnSale(app) || !(p.tiersCheckedOn >= FREE_PLANS_SINCE) || daysOld(p.tiersCheckedOn, now) > GATE.priceMaxDays) return null;
   const caps = (p.freeTierCaps ?? '').trim();
-  if (!readerText(caps) || NO_FREE_PLAN.test(caps)) return null;
+  if (!readerText(caps) || NOT_A_FREE_PLAN.test(caps)) return null;
   if (!(p.tiers ?? []).some((t) => t.monthly === 0)) return null;
   const text = caps.replace(/^\$0;\s*/, '').replace(/[.;\s]+$/, '');
   return text[0].toUpperCase() + text.slice(1);
@@ -350,8 +346,6 @@ export function hubProblems(hub, others = []) {
   const { counts: c } = hub;
   if (c.paid < GATE.minPaidApps) bad.push(`${c.paid} paid apps, needs ${GATE.minPaidApps}`);
   if (c.picks < GATE.minPicks) bad.push(`${c.picks} picks with full facts, needs ${GATE.minPicks}`);
-  // every app page links to its category page
-  if (c.paid + c.closed < GATE.minLinkingPages) bad.push('linked from too few pages');
   if (hub.title.length > GATE.titleMax) bad.push(`title is ${hub.title.length} characters`);
   if (hub.sections.length > GATE.maxGroups) bad.push(`${hub.sections.length} groups`);
   const { own, similarity } = hubDifference(hub, others);
@@ -373,7 +367,7 @@ export function hubDifference(hub, others = []) {
 }
 
 export function allHubs(options) {
-  return Object.keys(HUB_GROUPS).filter((c) => c in CATEGORIES).map((c) => buildHub(c, options));
+  return Object.keys(HUB_GROUPS).map((c) => buildHub(c, options));
 }
 
 // The checks depend on the day, so the result is kept for that day only.

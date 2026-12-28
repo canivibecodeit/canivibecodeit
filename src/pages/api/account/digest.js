@@ -26,8 +26,7 @@ export async function POST({ request, locals }) {
     return json({ error: 'bad request' }, 400);
   }
   const on = body.on === true || body.on === 'true';
-  const email = locals.user.email?.trim().toLowerCase();
-  if (!email) return json({ error: 'no email on account' }, 400);
+  const email = locals.user.email.trim().toLowerCase();
   if (on && unmailable(email)) {
     return json({ error: 'your sign-in email cannot receive mail (GitHub no-reply address)' }, 400);
   }

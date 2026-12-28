@@ -1,6 +1,6 @@
 // Submit a Build Games entry: builder name + public demo URL + GitHub repo.
-// Free, no account, no uploads. The entry is NOT publicly listed yet (judging
-// renders entries later) — so links are validated for shape, not screened.
+// Free, no account, no uploads. Links are validated for shape, not screened:
+// screen them before an entry is listed anywhere.
 // Authorisation for later edits is a minted edit_token (same token-only
 // mechanic as the sponsor details token), emailed to the entrant.
 // Same open-submission protections as the bid form: honeypot, per-IP +

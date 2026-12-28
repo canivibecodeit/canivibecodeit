@@ -1,11 +1,6 @@
-// Save the tagline for a Build Games placement, post-checkout. Authorisation
-// is the details TOKEN alone — an unguessable per-payment secret revealed only
-// in the payer's success redirect. No sponsor_id/payment_id is ever accepted
-// from the request: the token resolves the payment, the payment resolves the
-// sponsor, and the edit is allowed only when that payment CLEARED and WON the
-// sponsor's identity claim (earliest cleared screened payment). Same
-// sanitisation as every other tagline path: cleanTagline + TAGLINE_MAX.
-// Writes go live immediately — no approval step, per Rob.
+// Save the tagline for a Build Games placement, post-checkout. The details
+// TOKEN alone authorises (lib/buildgames-details.js); no id is ever accepted
+// from the request. Writes go live immediately, no approval step.
 import { rateLimit, updateBgSponsor } from '../../../lib/db.js';
 import { bgEditableByToken } from '../../../lib/buildgames-details.js';
 import { buildGamesLive } from '../../../lib/flags.js';

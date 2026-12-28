@@ -1,7 +1,7 @@
 /* CSP violation reports, browser-POSTed. Private by design: one truncated
    line into the server log (Railway, token-gated), nothing stored, nothing
    rendered anywhere. Every field is attacker-suppliable (anyone can POST
-   here), so: URLs are logged as pathname only (admin/sponsor/signed-action
+   here), so: page and script URLs are logged as pathname only (admin/sponsor/signed-action
    URLs carry secret tokens in the query string, and browsers put the full
    query in reports), everything is control-stripped and length-capped, and
    the endpoint never echoes anything back.
@@ -18,8 +18,7 @@
 import { rateLimit } from '../../lib/db.js';
 import { clientIp } from '../../lib/request.js';
 
-// [kebab report-uri key, camel Reporting-API key] pairs; URL-ish fields get
-// reduced to a pathname.
+// [report-uri key, Reporting-API key, log the pathname only]
 const FIELDS = [
   ['violated-directive', 'effectiveDirective', false],
   ['blocked-uri', 'blockedURL', false],

@@ -1,8 +1,7 @@
 /* scripts/indexnow.mjs: a list of changed pages, sent by hand only.
    No request leaves these tests. Run: npm test */
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import path from 'node:path';
+import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ENDPOINT, findKey, MAX_URLS, payload, readUrls, SITE, submit } from '../scripts/indexnow.mjs';
 
@@ -49,7 +48,6 @@ test('sends nothing when the key file is not live or a page does not answer 200'
 });
 
 test('nothing in the app calls it', () => {
-  const walk = (dir) => readdirSync(dir).flatMap((f) => (statSync(path.join(dir, f)).isDirectory() ? walk(path.join(dir, f)) : [path.join(dir, f)]));
-  for (const f of walk('src').filter((x) => /\.(astro|js|mjs)$/.test(x))) assert.doesNotMatch(readFileSync(f, 'utf8'), /indexnow/i, f);
+  for (const f of globSync('src/**/*.{astro,js,mjs}')) assert.doesNotMatch(readFileSync(f, 'utf8'), /indexnow/i, f);
   assert.doesNotMatch(readFileSync('package.json', 'utf8'), /indexnow/i);
 });

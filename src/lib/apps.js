@@ -95,11 +95,9 @@ export const MOAT_TAGS = {
 };
 
 // Category-page title phrase (lib/category-titles.js: "{N} paid {phrase}
-// ranked: …"). Head nouns are measured, not guessed: the right one is category-
-// specific and the wrong one costs an
-// order of magnitude, so: phrases with measured volume are marked, labels that
-// already read as plural nouns stand alone, and everything else defaults to
-// "<label> tools" until a per-category volume pull replaces the guess.
+// ranked: …"). The head nouns come from measured search volume (Ahrefs, August
+// 2026) and a wrong one costs an order of magnitude, so never change them by
+// taste. No entry means "<label> tools".
 const CATEGORY_PHRASES = {
   'notes-knowledge': 'note taking apps', // measured: "app" beats "tools" 20x
   'dev-tools': 'dev tools',
@@ -293,10 +291,10 @@ export function moatsInUse() {
     .sort((a, b) => b.count - a.count);
 }
 
-export function topCategories(n = 11) {
+export function topCategories() {
   return categoriesInUse()
     .sort((a, b) => b.count - a.count)
-    .slice(0, n);
+    .slice(0, 11);
 }
 
 // 3 related apps: the sheet's curated relatedSlugs first, then same category,

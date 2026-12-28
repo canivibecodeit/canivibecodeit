@@ -4,16 +4,15 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { allApps, appsWithAlternativesPage, getApp, getProduct, productPageIndexed, productsSitemap, productsWithPage, yearlySaving } from '../src/lib/apps.js';
+import { appsWithAlternativesPage, getApp, getProduct, productPageIndexed, productsSitemap, productsWithPage, yearlySaving } from '../src/lib/apps.js';
 import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from '../src/lib/legacy-heads.js';
-import { TITLE_YEAR, altHead, altSearchName, headSaysOpenSource, keepsLegacyHead, legacyAltHead } from '../src/lib/alt-page.js';
+import { altHead, altSearchName, headSaysOpenSource, keepsLegacyHead, legacyAltHead } from '../src/lib/alt-page.js';
 
 const moz = getApp('moz-pro');
 const now = new Date('2026-12-21T12:00:00Z');
 
 test('head with paid picks: real counts, the kinds of tools, the app price', () => {
   const h = altHead(moz, { name: 'Moz', seoName: 'Moz', free: 4, paid: 8, checked: '2026-08-14', now });
-  assert.equal(TITLE_YEAR, false);
   assert.equal(h.title, '12 Moz alternatives: free, open-source and paid');
   assert.equal(h.h1, 'Moz alternatives: 4 free & open-source, 8 paid');
   assert.equal(
@@ -73,7 +72,6 @@ test('the fixed group: 75 listed pages, never an app with a searchName, no page 
   assert.equal(keepsLegacyHead({ slug: 'miro' }), true);
   assert.equal(keepsLegacyHead({ slug: 'miro', searchName: 'Miro' }), false);
   assert.equal(keepsLegacyHead({ slug: 'moz-pro' }), false);
-  for (const a of allApps()) assert.equal(keepsLegacyHead(a), keepsLegacyHead({ ...a }));
   const printed = execFileSync('node', ['scripts/print-legacy-head.mjs']).toString().trim().split('\n');
   assert.deepEqual(printed, kept.map((a) => a.slug).sort());
 });

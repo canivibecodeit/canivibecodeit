@@ -138,8 +138,6 @@ function openDb() {
   });
 }
 
-const num = (v) => (v == null ? null : Number(v));
-
 /* ---------- mail ---------- */
 
 async function resend(body) {
@@ -190,7 +188,7 @@ async function detailsReminders(db, now) {
     [now - 24 * HOUR]
   );
   for (const r of rows) {
-    const hours = Math.round((now - num(r.paid_at)) / HOUR);
+    const hours = Math.round((now - Number(r.paid_at)) / HOUR);
     console.log(`details reminder: ${r.id} (${r.slot_id}, paid ${hours}h ago)`);
     const detailsUrl = `${SITE}/sponsor/details?t=${encodeURIComponent(r.details_token)}`;
     const sent = await send(
@@ -210,9 +208,8 @@ async function detailsReminders(db, now) {
   }
 }
 
-/* End-of-term reminders, automated next-run offers and the weekly stats email
-   were removed 2026-08-05: sponsors get transactional email only. Renewals are
-   Rob, personally, by DM. */
+/* Sponsors get transactional email only: no end-of-term reminders, offers or
+   stats mails from here. Renewals run in src/lib/sponsor-subscriptions.js. */
 
 async function robNudges(db, now) {
   const stale = await db.all(

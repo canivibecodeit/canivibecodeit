@@ -265,7 +265,6 @@ export function checkAgainstTables(pair, pricing) {
 /* What `npm run validate` says about a reviewed pair without failing: plan
    tables that are getting old. `day` is the older of the two check dates. */
 export function pairWarnings(pair, day, now = new Date()) {
-  if (!pair.reviewedOn || pair.removedOn) return [];
   if (!day) return ['has no check date on a plan table, so the page is off'];
   const age = daysSince(day, now);
   return age > WARN_TABLE_DAYS ? [`its older plan table was checked ${age} days ago (${day})`] : [];
