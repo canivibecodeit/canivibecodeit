@@ -16,6 +16,7 @@
 import {
   bgLeaderboard,
   bgPaymentById,
+  bgPaymentSettled,
   bgSponsorById,
   bgSponsorByLink,
   claimFirstClear,
@@ -28,6 +29,7 @@ import {
   updateBgSponsor,
 } from './db.js';
 import { alertRob, esc } from './mail.js';
+import { withSubLock } from './sponsor-subscriptions.js';
 import { sendSponsorMail } from './buildgames-mail.js';
 import { displayName, newPaymentId, newSponsorId, rankSponsors, registrableHost, sponsorIdentity, usd } from './buildgames.js';
 import { newToken } from './sponsors.js';
@@ -117,8 +119,19 @@ export async function submitBid({ screen, tagline, amountCents, contactEmail, ic
    2. If this is the sponsor's first clear, atomically claim the identity:
       freeze tagline + status (from THIS payment's screen) + first_cleared_at,
       but only if not already frozen. Exactly one concurrent clear wins the
-      claim; the icon is self-hosted only after winning it. */
-export async function clearPayment(paymentId, capture = null) {
+      claim; the icon is self-hosted only after winning it.
+   A processor clear that was cut off in between is still marked
+   settle_pending: the next delivery of the same capture finishes it and
+   returns true, so the receipt goes out then. One payment at a time, so a
+   second caller never takes a clear in progress for one that was cut off. */
+export function clearPayment(paymentId, capture = null) {
+  return withSubLock(`bgpay:${paymentId}`, () => clear(paymentId, capture));
+}
+
+// The unique index on processor_ref, on either driver.
+const isDuplicateRef = (err) => err?.code === '23505' || err?.code === 'SQLITE_CONSTRAINT_UNIQUE';
+
+async function clear(paymentId, capture) {
   // Who leads before this clear counts — for the outbid nudge below.
   let prevLeader = null;
   try { prevLeader = rankSponsors(await bgLeaderboard())[0] ?? null; } catch { /* best-effort */ }
@@ -128,8 +141,8 @@ export async function clearPayment(paymentId, capture = null) {
     try {
       cleared = await clearBgPaymentCaptured(paymentId, capture.capturedCents, capture.processorRef);
     } catch (err) {
-      // Almost certainly the unique processor_ref index: this capture already
-      // cleared some payment. Money moved somewhere — a human must look.
+      if (!isDuplicateRef(err)) throw err; // nothing was written: the caller may try again
+      // This capture already cleared some payment. A human must look.
       alertRob(
         '[cvci] build games: processor ref REUSED — payment not cleared',
         `<p>Clearing payment <code>${esc(paymentId)}</code> with ref <code>${esc(String(capture.processorRef))}</code> failed: ${esc(err.message)}.</p>
@@ -140,8 +153,10 @@ export async function clearPayment(paymentId, capture = null) {
   } else {
     cleared = await clearBgPaymentAtomic(paymentId);
   }
-  if (!cleared) return false; // already cleared / not pending
   const p = await bgPaymentById(paymentId);
+  // Already cleared, or not pending: done, unless this capture's own clear was cut off.
+  const cutOff = !cleared && capture && p?.settle_pending && p.status === 'cleared' && p.processor_ref === capture.processorRef;
+  if (!cleared && !cutOff) return false;
 
   // N6 — the identity guard lives HERE, on the payment interface itself, not
   // at any route: a payment that carries NO screening result (proposed_status
@@ -150,7 +165,7 @@ export async function clearPayment(paymentId, capture = null) {
   // counts; the identity stays unclaimed for a future SCREENED payment. Every
   // path (admin, webhook, anything later) inherits this by construction.
   const carriesScreen = p.proposed_status != null;
-  const won = carriesScreen
+  const claimed = carriesScreen
     ? await claimFirstClear(
         p.sponsor_id,
         p.proposed_tagline ?? null,
@@ -161,7 +176,11 @@ export async function clearPayment(paymentId, capture = null) {
         p.id // recorded as claimed_by: the payment that actually won
       )
     : 0;
-  if (won && p.proposed_icon_src) {
+  // Cut off after the claim: it is this payment's already. An icon that is
+  // there by now stays.
+  const resumed = cutOff ? await bgSponsorById(p.sponsor_id) : null;
+  const won = claimed || resumed?.claimed_by === p.id;
+  if (won && p.proposed_icon_src && !resumed?.icon_url) {
     // Icon fetched/re-encoded ONLY after this payment won the identity — never
     // for bids that never clear, and never racing a competing clear's icon.
     const iconUrl = await selfHostSponsorIcon(p.proposed_icon_src, p.sponsor_id);
@@ -237,6 +256,7 @@ export async function clearPayment(paymentId, capture = null) {
   } catch (err) {
     console.error(`outbid check failed: ${err.message}`);
   }
+  if (capture) await bgPaymentSettled(paymentId);
   return true;
 }
 
