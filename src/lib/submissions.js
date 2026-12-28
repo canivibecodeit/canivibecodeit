@@ -10,13 +10,20 @@
      OPENROUTER_API_KEY — already present (weekly digest uses it)
 
    Runs as a fire-and-forget promise behind POST /api/submit; every step
-   updates the submissions row so the page can poll. If the process restarts
-   mid-run the row stays in a non-terminal status and the visitor sees a
-   "taking too long" message — acceptable for v1, nothing is lost but one
-   retry. */
-import { CATEGORIES, MOAT_TAGS, allApps, formatUsd } from './apps.js';
+   updates the submissions row so the page can poll. When GitHub refuses or
+   cannot be reached the row is kept as 'saved', and Rob gets one mail a day
+   while that lasts. /admin/submissions runs saved rows again, and rows a
+   restart left half way. */
+import { CATEGORIES, MOAT_TAGS, allApps, formatUsd, getApp } from './apps.js';
 import { validateApp, SLUG_RE } from './validate-app.js';
-import { updateSubmission } from './db.js';
+import {
+  claimSubmission,
+  openSubmissionBySlug,
+  rateLimit,
+  rerunnableSubmissions,
+  submissionById,
+  updateSubmission,
+} from './db.js';
 import { alertRob, esc } from './mail.js';
 
 const MODEL = 'anthropic/claude-opus-5';
@@ -208,24 +215,54 @@ async function fetchIcon(domain) {
 
 /* ---------- GitHub (bot fork) ---------- */
 
-async function gh(path, { method = 'GET', body, ok } = {}) {
-  const res = await fetch(`${GH}${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${process.env.GITHUB_BOT_TOKEN}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'canivibecodeit-submit-bot',
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(30000),
-  });
-  if (ok && !ok.includes(res.status)) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`github ${method} ${path} → ${res.status} ${text.slice(0, 300)}`);
+// GitHub said no or did not answer. `reason` is safe to store and to mail:
+// GitHub's status and own message, or the name of the network error. Never
+// the text of a fetch error, which can quote the request's headers.
+class GithubError extends Error {
+  constructor(step, reason) {
+    super(`github ${step} → ${reason}`);
+    this.reason = reason;
   }
-  return res;
+}
+
+async function gh(path, { method = 'GET', body, ok } = {}) {
+  const step = `${method} ${path}`;
+  let res, data;
+  try {
+    res = await fetch(`${GH}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${process.env.GITHUB_BOT_TOKEN}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'canivibecodeit-submit-bot',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30000),
+    });
+    data = parseJson(await res.text());
+  } catch (err) {
+    throw new GithubError(step, `no answer (${err.cause?.code || err.name})`);
+  }
+  if (!data || (ok && !ok.includes(res.status))) {
+    throw new GithubError(step, `${res.status} ${data?.message ?? ''}`.trim().slice(0, 300));
+  }
+  return { status: res.status, data };
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+// One cheap call that needs both the token and the fork: a no here means a
+// draft could not be turned into a PR.
+function checkBot() {
+  return gh(`/repos/${process.env.GITHUB_BOT_USER}/canivibecodeit`, { ok: [200] });
 }
 
 // Strips anything that could break out of the PR body's formatting or ping
@@ -241,9 +278,8 @@ function prSafe(text, max) {
 
 export async function findOpenPr(slug) {
   const bot = process.env.GITHUB_BOT_USER;
-  const res = await gh(`/repos/${UPSTREAM}/pulls?state=open&head=${bot}:submit-${slug}`, { ok: [200] });
-  const prs = await res.json();
-  return prs[0]?.html_url ?? null;
+  const prs = await gh(`/repos/${UPSTREAM}/pulls?state=open&head=${bot}:submit-${slug}`, { ok: [200] });
+  return prs.data[0]?.html_url ?? null;
 }
 
 async function openPr({ entry, icon, submitter, take }) {
@@ -256,11 +292,12 @@ async function openPr({ entry, icon, submitter, take }) {
   await gh(`/repos/${fork}/merge-upstream`, { method: 'POST', body: { branch: 'main' }, ok: [200, 409] });
 
   const refRes = await gh(`/repos/${fork}/git/ref/heads/main`, { ok: [200] });
-  const sha = (await refRes.json()).object.sha;
+  const sha = refRes.data.object.sha;
 
   const create = await gh(`/repos/${fork}/git/refs`, {
     method: 'POST',
     body: { ref: `refs/heads/${branch}`, sha },
+    ok: [201, 422],
   });
   if (create.status === 422) {
     // Left over from an earlier failed run: point it back at fresh main.
@@ -269,8 +306,6 @@ async function openPr({ entry, icon, submitter, take }) {
       body: { sha, force: true },
       ok: [200],
     });
-  } else if (create.status !== 201) {
-    throw new Error(`github create ref → ${create.status}`);
   }
 
   const json = `${JSON.stringify(entry, null, 2)}\n`;
@@ -329,19 +364,40 @@ async function openPr({ entry, icon, submitter, take }) {
     },
     ok: [201],
   });
-  return (await prRes.json()).html_url;
+  return prRes.data.html_url;
 }
 
 /* ---------- the state machine ---------- */
 
+function alertGithub(reason) {
+  return alertRob(
+    '[cvci] submissions are waiting: GitHub is not taking them',
+    `<p>The submission bot could not open a pull request. GitHub's answer:</p>
+     <p><b>${esc(reason)}</b></p>
+     <p>Submissions are saved in the meantime. Once the bot works again, run them from
+     <a href="https://canivibecodeit.com/admin/submissions">/admin/submissions</a> (paste your token).</p>`
+  );
+}
+
+// Resolves to the status the row ended on, and never rejects.
 export async function processSubmission(id, input) {
   const { name, url, take, submitter, slug } = input;
+  // Someone (or an earlier run) may have opened this PR already.
+  const inReview = async () => {
+    const existing = await findOpenPr(slug);
+    if (existing) await updateSubmission(id, { status: 'duplicate', pr_url: existing });
+    return Boolean(existing);
+  };
   try {
+    // Before the draft, which costs money, and again after it.
+    await checkBot();
+    if (await inReview()) return 'duplicate';
+
     await updateSubmission(id, { status: 'drafting' });
     const drafted = await draftEntry({ name, url, take, slug });
     if (drafted.reject) {
       await updateSubmission(id, { status: 'rejected', error: drafted.reject });
-      return;
+      return 'rejected';
     }
     const entry = drafted.entry;
 
@@ -356,13 +412,7 @@ export async function processSubmission(id, input) {
     }
 
     await updateSubmission(id, { status: 'opening' });
-
-    // Someone (or an earlier run) may have opened this PR while we drafted.
-    const existing = await findOpenPr(slug).catch(() => null);
-    if (existing) {
-      await updateSubmission(id, { status: 'duplicate', pr_url: existing });
-      return;
-    }
+    if (await inReview()) return 'duplicate';
 
     const icon = await fetchIcon(entry.domain);
     const prUrl = await openPr({ entry, icon, submitter, take });
@@ -376,11 +426,70 @@ export async function processSubmission(id, input) {
     //    <p><a href="${esc(prUrl)}">${esc(prUrl)}</a></p>
     //    <p>${esc(entry.name)} · ${esc(entry.category)} · verdict ${esc(entry.verdict)} (${esc(entry.verdictConfidence)})${submitter ? ` · submitted by ${esc(submitter)}` : ''}</p>`
     // ).catch((err) => console.error(`submit: alert mail failed: ${err.message}`));
+    return 'done';
   } catch (err) {
     console.error(`submit ${id} (${slug}): ${err.message}`);
-    await updateSubmission(id, {
-      status: 'failed',
-      error: 'the pipeline hit an error, nothing you did wrong',
-    }).catch(() => {});
+    const held = err instanceof GithubError;
+    // Not the wording of older failed rows: rerunnableSubmissions (db.js)
+    // tells the two apart by it.
+    const end = held
+      ? { status: 'saved', error: err.reason }
+      : { status: 'failed', error: 'the draft did not work out, nothing you did wrong' };
+    await updateSubmission(id, end).catch(() => {});
+    if (held) {
+      try {
+        if (await rateLimit('submit:github-alert', 1, 24 * 60 * 60 * 1000)) await alertGithub(err.reason);
+      } catch (e) {
+        console.error(`submit github alert failed: ${e.message}`);
+      }
+    }
+    return end.status;
   }
+}
+
+/* ---------- running saved rows again ---------- */
+
+// Rows per click on /admin/submissions. They run one after the other, about
+// a minute each.
+export const RERUN_STEP = 3;
+let rerunning = false;
+
+async function rerun(row) {
+  if (await openSubmissionBySlug(row.slug)) return null; // being worked right now
+  if (!(await claimSubmission(row))) return null; // another run has it
+  const { id, app_name: name, app_url: url, slug, take, submitter } = await submissionById(row.id);
+  if (getApp(slug) || appByDomain(new URL(url).hostname)) {
+    await updateSubmission(id, { status: 'duplicate' });
+    return 'duplicate';
+  }
+  return processSubmission(id, { name, url, take: take ?? '', submitter: submitter ?? '', slug });
+}
+
+/* One row by id, or the RERUN_STEP that have waited longest. Answers
+   {refused} with GitHub's reason, {busy}, or {names} of the rows it started;
+   the runs go on in the background (`finished` settles with the last one) and
+   stop at the first row GitHub does not take. */
+export async function rerunSubmissions(id = null) {
+  if (rerunning) return { busy: true };
+  rerunning = true;
+  let rows;
+  try {
+    await checkBot();
+    const all = await rerunnableSubmissions();
+    rows = id ? all.filter((r) => r.id === id) : all.slice(0, RERUN_STEP);
+  } catch (err) {
+    rerunning = false;
+    if (err instanceof GithubError) return { refused: err.reason };
+    throw err;
+  }
+  const finished = (async () => {
+    try {
+      for (const row of rows) if ((await rerun(row)) === 'saved') break;
+    } catch (err) {
+      console.error(`submissions rerun: ${err.message}`);
+    } finally {
+      rerunning = false;
+    }
+  })();
+  return { names: rows.map((r) => r.app_name), finished };
 }

@@ -799,6 +799,13 @@ function submissionParts(fields) {
 const SUBMISSION_OPEN_STATUSES = ['queued', 'drafting', 'opening'];
 const SUBMISSION_STALL_MS = 10 * 60 * 1000;
 
+// What /admin/submissions may run again: rows kept as 'saved', and since the
+// date below also rows a restart left half way and failed ones. Failed rows
+// count only with the old wording, which every failure got, GitHub's too. A
+// draft that fails now is stored with its own wording and stays failed.
+const SUBMISSION_RERUN_SINCE = Date.UTC(2026, 9, 28);
+const SUBMISSION_OLD_ERROR = 'the pipeline hit an error, nothing you did wrong';
+
 function lookupCol(column) {
   if (!PURCHASE_LOOKUP_COLS.includes(column)) {
     throw new Error(`purchaseBy: invalid column: ${column}`);
@@ -1339,6 +1346,25 @@ async function pgDriver() {
         [slug, SUBMISSION_OPEN_STATUSES, Date.now() - SUBMISSION_STALL_MS]
       );
       return r.rows[0] ?? null;
+    },
+    // Longest untouched first, so a row that is refused again goes to the back.
+    async rerunnableSubmissions() {
+      const r = await pool.query(
+        `SELECT * FROM submissions WHERE status = 'saved' OR (created_at >= $1 AND (
+           (status = 'failed' AND error = $2) OR (status = ANY($3) AND updated_at <= $4)))
+         ORDER BY updated_at, id`,
+        [SUBMISSION_RERUN_SINCE, SUBMISSION_OLD_ERROR, SUBMISSION_OPEN_STATUSES, Date.now() - SUBMISSION_STALL_MS]
+      );
+      return r.rows;
+    },
+    // Only if the row is still as it was read: two clicks cannot both take it.
+    async claimSubmission(row) {
+      const r = await pool.query(
+        `UPDATE submissions SET status = 'queued', error = NULL, updated_at = $1
+         WHERE id = $2 AND status = $3 AND updated_at = $4`,
+        [Date.now(), row.id, row.status, row.updated_at]
+      );
+      return r.rowCount > 0;
     },
     async insertBuild(b) {
       await pool.query(
@@ -2171,6 +2197,25 @@ async function sqliteDriver() {
           .get(slug, ...SUBMISSION_OPEN_STATUSES, Date.now() - SUBMISSION_STALL_MS) ?? null
       );
     },
+    async rerunnableSubmissions() {
+      const marks = SUBMISSION_OPEN_STATUSES.map(() => '?').join(', ');
+      return db
+        .prepare(
+          `SELECT * FROM submissions WHERE status = 'saved' OR (created_at >= ? AND (
+             (status = 'failed' AND error = ?) OR (status IN (${marks}) AND updated_at <= ?)))
+           ORDER BY updated_at, id`
+        )
+        .all(SUBMISSION_RERUN_SINCE, SUBMISSION_OLD_ERROR, ...SUBMISSION_OPEN_STATUSES, Date.now() - SUBMISSION_STALL_MS);
+    },
+    async claimSubmission(row) {
+      const r = db
+        .prepare(
+          `UPDATE submissions SET status = 'queued', error = NULL, updated_at = ?
+           WHERE id = ? AND status = ? AND updated_at = ?`
+        )
+        .run(Date.now(), row.id, row.status, row.updated_at);
+      return r.changes > 0;
+    },
     async insertBuild(b) {
       db.prepare(
         `INSERT INTO builds
@@ -2738,6 +2783,14 @@ export async function submissionById(id) {
 
 export async function openSubmissionBySlug(slug) {
   return (await getDriver()).openSubmissionBySlug(slug);
+}
+
+export async function rerunnableSubmissions() {
+  return (await getDriver()).rerunnableSubmissions();
+}
+
+export async function claimSubmission(row) {
+  return (await getDriver()).claimSubmission(row);
 }
 
 /* ---------- builds ---------- */

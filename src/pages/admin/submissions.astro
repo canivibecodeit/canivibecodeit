@@ -1,0 +1,67 @@
+---
+// /admin/submissions: submissions that wait for a pull request, and the
+// buttons that run them again, a few at a time. Token-gated exactly like
+// /admin/tap-ad: a one-time ?token= sets the HttpOnly cookie and redirects to
+// the bare path; thereafter the cookie alone authenticates.
+import Base from '../../layouts/Base.astro';
+import { ago } from '../../lib/builds.js';
+import { rerunnableSubmissions } from '../../lib/db.js';
+import { isAdmin } from '../../lib/sponsors.js';
+import { RERUN_STEP } from '../../lib/submissions.js';
+
+const urlToken = Astro.url.searchParams.get('token');
+if (urlToken && isAdmin(urlToken)) {
+  Astro.cookies.set('bg_admin', urlToken, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'strict',
+    path: '/',
+    maxAge: 60 * 60 * 8,
+  });
+  return Astro.redirect('/admin/submissions');
+}
+const token = Astro.cookies.get('bg_admin')?.value || '';
+if (!isAdmin(token)) return new Response(null, { status: 404 });
+
+const waiting = await rerunnableSubmissions();
+const SHOWN = 50;
+const msg = Astro.url.searchParams.get('msg') || '';
+---
+
+<Base title="submissions admin" description="" ogImage="/og/home.png">
+  <main class="wrap admin">
+    <div class="list-head">
+      <h2>Submissions</h2>
+      <span class="note">{waiting.length} waiting{waiting.length > SHOWN && ` · first ${SHOWN} shown`}</span>
+    </div>
+
+    {msg && <p class="admin-msg">{msg}</p>}
+
+    {waiting.length === 0 ? (
+      <p class="note" style="padding-top: 14px;">nothing waiting.</p>
+    ) : (
+      <form method="post" action="/api/submit/admin" data-astro-reload style="padding-top: 16px;">
+        <button class="btn primary" type="submit">run the first {Math.min(RERUN_STEP, waiting.length)}</button>
+      </form>
+    )}
+
+    <div class="admin-rows">
+      {waiting.slice(0, SHOWN).map((s) => (
+        <div class="admin-card">
+          <span class="admin-strong">{s.app_name}</span>
+          <p class="admin-sub">
+            {s.app_url} · {ago(Number(s.created_at))}{s.submitter && ` · by ${s.submitter}`}
+          </p>
+          {s.take && <p class="admin-sub">{s.take}</p>}
+          <p class="admin-sub">{s.status}{s.error && ` · ${s.error}`}</p>
+          <div class="admin-actions">
+            <form method="post" action="/api/submit/admin" data-astro-reload>
+              <input type="hidden" name="id" value={s.id} />
+              <button class="btn ghost" type="submit">run</button>
+            </form>
+          </div>
+        </div>
+      ))}
+    </div>
+  </main>
+</Base>
