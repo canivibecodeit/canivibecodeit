@@ -59,20 +59,32 @@ export function unmailable(email) {
    unsubscribed on Resend's side.
    A busy or unreachable Resend (429, 5xx, timeout) is tried again after each
    of `waits`; what still fails is logged, without the address. Someone who
-   changes their digest setting or leaves in between is not added after all. */
+   changes their digest setting or leaves in between is not added after all;
+   if they left while a request was already out, the contact is removed again,
+   unless they are back by then. */
 const MIRROR_WAITS_MS = [2_000, 10_000, 30_000];
-const mirroring = new Map(); // address -> the try that is still under way
+// address -> { out, latest, left } while requests for it are out: how many, the
+// one that may still be tried again, and whether the person has left since.
+const mirroring = new Map();
 
 export async function mirrorToResend(email, { waits = MIRROR_WAITS_MS } = {}) {
   const key = process.env.RESEND_API_KEY;
   const audience = process.env.RESEND_AUDIENCE_ID;
   if (!key || !audience) return;
   const mine = {};
-  mirroring.set(email, mine);
+  const person = mirroring.get(email) ?? { out: 0 };
+  mirroring.set(email, person);
+  person.out += 1;
+  person.latest = mine;
+  person.left = false;
   try {
-    await mirrorTries(email, { key, audience, waits, wanted: () => mirroring.get(email) === mine });
+    await mirrorTries(email, { key, audience, waits, wanted: () => person.latest === mine });
   } finally {
-    if (mirroring.get(email) === mine) mirroring.delete(email);
+    person.out -= 1;
+    if (person.out === 0) mirroring.delete(email);
+  }
+  if (person.left && !(await deleteResendContact(email))) {
+    alertRob('account delete: Resend contact removal failed', `<p>${esc(email)}</p>`);
   }
 }
 
@@ -107,7 +119,11 @@ async function mirrorTries(email, { key, audience, waits, wanted }) {
    Resend confirmed; never throws. No-op true when Resend isn't configured so
    local dev behaves. */
 export async function setResendSubscribed(email, subscribed) {
-  mirroring.delete(email);
+  const person = mirroring.get(email);
+  if (person) {
+    person.latest = null;
+    if (subscribed) person.left = false;
+  }
   const key = process.env.RESEND_API_KEY;
   const audience = process.env.RESEND_AUDIENCE_ID;
   if (!key || !audience) return true;
@@ -142,7 +158,11 @@ export async function setResendSubscribed(email, subscribed) {
    Returns whether Resend confirmed (a 404 counts: already gone); callers
    alert on false so a stray contact never keeps receiving broadcasts. */
 export async function deleteResendContact(email) {
-  mirroring.delete(email);
+  const person = mirroring.get(email);
+  if (person) {
+    person.latest = null;
+    person.left = true;
+  }
   const key = process.env.RESEND_API_KEY;
   const audience = process.env.RESEND_AUDIENCE_ID;
   if (!key || !audience) return true;

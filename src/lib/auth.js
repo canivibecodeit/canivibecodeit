@@ -35,7 +35,7 @@ async function buildAuth() {
   }
 
   // A leaving member's storage keys, from before their rows go until after.
-  const leaving = new WeakMap();
+  const leaving = new Map();
 
   return betterAuth({
     database: await authDatabase(),
@@ -97,7 +97,7 @@ async function buildAuth() {
           // stack rows, the waitlist row, and the Resend audience contact, the
           // files in storage, and the name on submitted apps and words. The
           // builds themselves go with the user row (ON DELETE CASCADE).
-          leaving.set(user, await accountFileKeys(user.id));
+          leaving.set(user.id, await accountFileKeys(user.id));
           await stackClear(user.id);
           await unnameContributions(user.id);
           if (user.email) {
@@ -110,12 +110,19 @@ async function buildAuth() {
             }
           }
         },
-        // Only once the account is really gone.
-        afterDelete: (user) => deleteAccountFiles(user.id, leaving.get(user) ?? []),
       },
     },
     databaseHooks: {
       user: {
+        delete: {
+          // Right after the user row is gone. deleteUser.afterDelete comes later
+          // and is skipped when the library's own clean-up fails in between.
+          after: async (user) => {
+            const keys = leaving.get(user.id) ?? [];
+            leaving.delete(user.id);
+            await deleteAccountFiles(user.id, keys);
+          },
+        },
         create: {
           before: async (user) => {
             // The signup surface's checkbox rides in the signed OAuth state

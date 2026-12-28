@@ -23,6 +23,7 @@ import { alertRob, esc } from '../../../lib/mail.js';
 import { sendBgReceipt } from '../../../lib/buildgames-mail.js';
 import { json } from '../../../lib/request.js';
 import { verifyStripeSignature } from '../../../lib/stripe.js';
+import { reportUnsettledCheckout } from '../../../lib/unsettled-checkout.js';
 import { PAYMENT_ID_RE, usd } from '../../../lib/buildgames.js';
 import { clearPayment, reversePayment } from '../../../lib/buildgames-payments.js';
 
@@ -61,7 +62,7 @@ export async function POST({ request }) {
         return json({ ok: true });
       }
       if (object.payment_status !== 'paid') {
-        console.warn(`bg session ${object.id} completed with payment_status=${object.payment_status}, not clearing`);
+        await reportUnsettledCheckout(object, { what: 'Build Games', adminUrl: 'https://canivibecodeit.com/admin/thebuildgames' });
         return json({ ok: true });
       }
       const captured = Math.round(Number(object.amount_total));

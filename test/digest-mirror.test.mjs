@@ -72,9 +72,63 @@ test('someone who opts out or leaves between two tries is not added after all', 
   }
 });
 
-test('the caller is not held up', () => {
+test('someone who leaves while the request is out is taken off again; a changed setting is not', async () => {
+  const list = new Set();
+  const flaky = globalThis.fetch;
+  for (const [change, onList] of [[() => deleteResendContact(EMAIL), false], [() => setResendSubscribed(EMAIL, true), true]]) {
+    list.clear();
+    let arrive;
+    globalThis.fetch = async (url, init) => {
+      if (init.method === 'POST') {
+        await new Promise((r) => { arrive = r; });
+        list.add(EMAIL);
+      } else if (init.method === 'DELETE') list.delete(EMAIL);
+      return new Response('{}');
+    };
+    const adding = mirrorToResend(EMAIL, { waits });
+    await change();
+    arrive();
+    await adding;
+    assert.equal(list.has(EMAIL), onList);
+  }
+  globalThis.fetch = flaky;
+});
+
+test('someone who leaves and comes back stays on the list, whichever request is answered last', async () => {
+  const list = new Set();
+  const flaky = globalThis.fetch;
+  // [what they do after leaving, are they on the list in the end]
+  for (const [again, onList] of [
+    [() => mirrorToResend(EMAIL, { waits }), true],
+    [() => setResendSubscribed(EMAIL, true), true],
+    [() => setResendSubscribed(EMAIL, false), false],
+    [() => mirrorToResend(EMAIL, { waits }).then(() => deleteResendContact(EMAIL)), false],
+  ]) {
+    list.clear();
+    let first;
+    globalThis.fetch = async (url, init) => {
+      if (init.method === 'POST' && !first) await new Promise((r) => { first = r; });
+      if (init.method === 'POST' || (init.method === 'PATCH' && list.has(EMAIL))) {
+        if (JSON.parse(init.body).unsubscribed) list.delete(EMAIL);
+        else list.add(EMAIL);
+      } else if (init.method === 'DELETE') list.delete(EMAIL);
+      else return new Response('{}', { status: 404 });
+      return new Response('{}');
+    };
+    const adding = mirrorToResend(EMAIL, { waits });
+    await deleteResendContact(EMAIL);
+    await again();
+    first();
+    await adding;
+    assert.equal(list.has(EMAIL), onList, String(again));
+  }
+  globalThis.fetch = flaky;
+});
+
+test('the caller is not held up', async () => {
   answers = [500];
   const t = Date.now();
-  mirrorToResend(EMAIL, { waits });
+  const adding = mirrorToResend(EMAIL, { waits });
   assert.ok(Date.now() - t < 50);
+  await adding; // before the real fetch is back
 });
