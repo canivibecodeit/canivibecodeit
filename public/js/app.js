@@ -1083,8 +1083,9 @@
             : 'banner';
         track('sponsor_slot_click', { slot, state: el.dataset.state, surface });
         // First-party copy of live-placement clicks (slot + surface + country),
-        // logged server-side for the private admin stats.
-        if (el.classList.contains('live') && navigator.sendBeacon) {
+        // logged server-side. Our own house card looks live but is nobody's
+        // paid placement, so its clicks are not sponsor clicks.
+        if (el.classList.contains('live') && el.dataset.state !== 'house' && navigator.sendBeacon) {
           navigator.sendBeacon('/api/spot', JSON.stringify({ slot, surface }));
         }
       })

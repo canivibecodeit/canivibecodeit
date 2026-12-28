@@ -773,3 +773,21 @@ test('a one-off payment session still follows the old path', async () => {
   assert.equal(row.stripe_payment_intent, 'pi_oneoff');
   assert.equal(row.stripe_subscription_id, null);
 });
+
+test('clicks: counted for a slot with a sponsor running, never for our own house card', async () => {
+  const spot = await import('../src/pages/api/spot.js');
+  const click = (slot, surface) => spot.POST({
+    request: new Request('https://example.test/api/spot', { method: 'POST', headers: { 'x-forwarded-for': freshIp() }, body: JSON.stringify({ slot, surface }) }),
+  });
+  const count = async (slot) => (await db.sponsorClickRows(0)).filter((r) => r.slot_id === slot).length;
+  const house = sponsors.HOUSE_CARDS[0].slot;
+  await free(house);
+  await subscribeAndApprove('R5', 'sub_clicks');
+  sponsors.clearCache();
+  for (const surface of ['rail', 'tape']) {
+    assert.equal((await click(house, surface)).status, 204);
+    assert.equal((await click('R5', surface)).status, 204);
+  }
+  assert.equal(await count(house), 0);
+  assert.equal(await count('R5'), 2);
+});
