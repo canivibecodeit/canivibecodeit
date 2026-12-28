@@ -689,7 +689,6 @@ const plural = (words) => /\band\b|\bapps$/.test(words);
 export const partIsOpen = (o, of = '') =>
   `${o.part}${of} ${plural(o.part) ? 'are' : 'is'} open source${o.license ? ` under ${o.license}` : ''}${o.closed ? `; ${o.closed} ${plural(o.closed) ? 'are' : 'is'} not` : ''}`;
 export function openCodeText(o) {
-  if (!o) return '';
   if (licenseKind(o.license) === 'limited') return `Hosted; its code is public under ${o.license}, which limits how it may be used.`;
   if (!o.part) return `Hosted; its code is open under ${o.license}.`;
   const text = `${partIsOpen(o)}.`;

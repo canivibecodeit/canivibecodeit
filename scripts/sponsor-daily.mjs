@@ -309,11 +309,7 @@ try {
   const message = err?.message || String(err);
   console.error(`sponsor-daily failed: ${message}`);
   if (!DRY) {
-    try {
-      await alert('canivibecodeit sponsor-daily FAILED', `Daily sponsor run failed: ${message}`);
-    } catch (alertErr) {
-      console.error(`alert failed: ${alertErr?.message || alertErr}`);
-    }
+    await alert('canivibecodeit sponsor-daily FAILED', `Daily sponsor run failed: ${message}`);
   }
   process.exit(1);
 }
