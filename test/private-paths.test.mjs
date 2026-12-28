@@ -46,3 +46,35 @@ test('no event leaves the browser from a private page, every other page is unaff
     assert.equal(isPrivateUrl(new URL(p, SITE)), false, p);
   }
 });
+
+test('an event from a public page carries no private address or path in any field', async () => {
+  const send = await beforeSend();
+  for (const p of PRIVATE) {
+    const ev = {
+      event: '$pageview',
+      properties: {
+        $current_url: `${SITE}/notion`, $pathname: '/notion', $host: 'canivibecodeit.com', count: 3, none: null,
+        full: SITE + p, bare: p, $set: { full: SITE + p, kept: 'yes' }, $set_once: { bare: p },
+      },
+      $set: { bare: p, kept: `${SITE}/sponsor` },
+      $set_once: { full: SITE + p },
+    };
+    const out = send(ev);
+    assert.deepEqual(JSON.parse(JSON.stringify(out)), {
+      event: '$pageview',
+      properties: {
+        $current_url: `${SITE}/notion`, $pathname: '/notion', $host: 'canivibecodeit.com', count: 3, none: null,
+        $set: { kept: 'yes' }, $set_once: {},
+      },
+      $set: { kept: `${SITE}/sponsor` },
+      $set_once: {},
+    }, p);
+  }
+  for (const p of PUBLIC) {
+    const ev = { properties: { $current_url: `${SITE}/`, full: SITE + p, bare: p }, $set_once: { full: SITE + p } };
+    assert.deepEqual(send(structuredClone(ev)), ev, p);
+  }
+  // What the click events carry is text, not an address.
+  const click = { properties: { $current_url: `${SITE}/`, placement: 'account', slot: 'L3', app: 'admin-kit' } };
+  assert.deepEqual(send(structuredClone(click)), click);
+});

@@ -21,8 +21,9 @@
   };
 
   /* Once the sponsor picks a colour it is theirs: editing the URL afterwards
-     must not silently overwrite it with whatever the new icon samples to. */
-  let userPicked = false;
+     must not silently overwrite it with whatever the new icon samples to. A
+     colour saved on an earlier visit counts as picked. */
+  let userPicked = 'tintSaved' in form.dataset;
   tintEl.addEventListener('input', () => {
     userPicked = true;
     card.style.setProperty('--tint', channels(tintEl.value));

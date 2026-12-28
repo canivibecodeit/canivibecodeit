@@ -8,6 +8,7 @@
    SUBS_TEST_DATABASE_URL points at a throwaway one, and a fake Stripe (and a
    fake mail API) behind globalThis.fetch. Run: npm test */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -376,6 +377,23 @@ test('a failed renewal holds the card and the slot for 7 days, emails once, and 
   const back = await db.purchaseById(row.id);
   assert.equal(back.paid_through, row.paid_through + 30 * DAY);
   assert.equal(back.ends_at, back.paid_through + row.shift_ms + sponsors.RENEWAL_GRACE_MS);
+});
+
+test('a failed-payment event for a period paid since changes nothing and mails nobody; the next real failure does', async () => {
+  const row = await subscribeAndApprove('L3', 'sub_latefail1');
+  const inv = invoice('in_latefail1_2', 'sub_latefail1', row.paid_through, row.paid_through + 30 * DAY);
+  await deliver('invoice.paid', inv);
+  const paid = await db.purchaseById(row.id);
+  mails.length = 0;
+  await deliver('invoice.payment_failed', { ...inv, status: 'open', amount_paid: 0 });
+  await deliver('invoice.payment_failed', { ...inv, status: 'open', amount_paid: 0 });
+  assert.deepEqual(await db.purchaseById(row.id), paid, 'the row is untouched');
+  assert.equal(mails.length, 0);
+  // The month after really fails.
+  await deliver('invoice.payment_failed', invoice('in_latefail1_3', 'sub_latefail1', paid.paid_through, paid.paid_through + 30 * DAY, { status: 'open' }));
+  assert.equal((await db.purchaseById(row.id)).ends_at, paid.paid_through + paid.shift_ms + sponsors.FAILED_HOLD_MS);
+  assert.equal(toBuyer().length, 1);
+  assert.equal(toRob().length, 1);
 });
 
 test('3: a failed renewal still emails when past_due arrives before invoice.payment_failed', async () => {
@@ -758,6 +776,204 @@ test('6 residual: a first invoice whose session cannot be looked up alerts Rob',
   mails.length = 0;
   await deliver('invoice.paid', invoice('in_nolookup1_1', 'sub_nolookup1', Date.now(), Date.now() + 30 * DAY, { reason: 'subscription_create', meta: { purchase_id: pid } }));
   assert.ok(toRob().some((m) => /never checked in/.test(m.subject)));
+});
+
+/* ---------- failures half way ---------- */
+
+// A database fault on every new row.
+async function failInserts() {
+  const raw = await db.authDatabase();
+  if (PG) {
+    await raw.query(`CREATE OR REPLACE FUNCTION cvci_test_noinsert() RETURNS trigger AS $$
+      BEGIN RAISE EXCEPTION 'injected failure'; END $$ LANGUAGE plpgsql`);
+    await raw.query('CREATE TRIGGER cvci_test_noinsert BEFORE INSERT ON sponsor_purchases FOR EACH ROW EXECUTE FUNCTION cvci_test_noinsert()');
+  } else {
+    raw.exec("CREATE TRIGGER cvci_test_noinsert BEFORE INSERT ON sponsor_purchases BEGIN SELECT RAISE(ABORT, 'injected failure'); END");
+  }
+}
+async function healInserts() {
+  const raw = await db.authDatabase();
+  if (PG) await raw.query('DROP TRIGGER IF EXISTS cvci_test_noinsert ON sponsor_purchases');
+  else raw.exec('DROP TRIGGER IF EXISTS cvci_test_noinsert');
+}
+
+test('a hand-issued link whose row cannot be written answers 500 and Rob hears; the redelivery records it once', async () => {
+  await free('R3');
+  const d = new Date();
+  const session = {
+    id: 'cs_link_fault', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_link_fault', amount_total: 250000,
+    metadata: { purpose: `sponsor_public_${d.getUTCFullYear()}_${String(d.getUTCMonth() + 1).padStart(2, '0')}`, slot_id: 'R3', sponsor: 'Acme' },
+    customer_details: { email: 'link@example.test' },
+  };
+  const id = `evt_${crypto.randomUUID()}`;
+  await failInserts();
+  try {
+    await deliver('checkout.session.completed', session, { expect: 500, id });
+    await deliver('checkout.session.completed', session, { expect: 500, id });
+  } finally {
+    await healInserts();
+  }
+  assert.equal(await db.purchaseBySession(session.id), null);
+  assert.equal(toRob().filter((m) => /webhook FAILED/.test(m.subject)).length, 1);
+  assert.equal(toBuyer().length, 0);
+
+  // The redeliveries, two at once: one row, one mail, both answered 200.
+  await Promise.all([
+    deliver('checkout.session.completed', session, { id }),
+    deliver('checkout.session.completed', session, { id }),
+  ]);
+  const row = await db.purchaseBySession(session.id);
+  assert.equal(row.status, 'paid');
+  assert.equal(row.stripe_payment_intent, 'pi_link_fault');
+  assert.equal((await db.activePurchases()).filter((p) => p.slot_id === 'R3').length, 1);
+  assert.equal(toBuyer().length, 1);
+});
+
+// A database fault on updates that match a condition, on either driver.
+async function failUpdatesWhen(cond) {
+  const raw = await db.authDatabase();
+  if (PG) {
+    await raw.query(`CREATE OR REPLACE FUNCTION cvci_test_fail() RETURNS trigger AS $$
+      BEGIN IF ${cond} THEN RAISE EXCEPTION 'injected failure'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+    await raw.query('DROP TRIGGER IF EXISTS cvci_test_fail ON sponsor_purchases');
+    await raw.query('CREATE TRIGGER cvci_test_fail BEFORE UPDATE ON sponsor_purchases FOR EACH ROW EXECUTE FUNCTION cvci_test_fail()');
+  } else {
+    raw.exec(`CREATE TRIGGER cvci_test_fail BEFORE UPDATE ON sponsor_purchases WHEN ${cond}
+      BEGIN SELECT RAISE(ABORT, 'injected failure'); END`);
+  }
+}
+
+// Two ways to pay, one shape: a hold for `slot` and the session that pays it.
+async function heldCheckout(slot, kind, tag) {
+  if (kind === 'subscription') {
+    const s = await startCheckout(slot);
+    addSub(`sub_${tag}`, { start: Date.now(), end: Date.now() + 30 * DAY });
+    return { id: s.body.get('metadata[purchase_id]'), session: sessionFor(s, `sub_${tag}`) };
+  }
+  const id = crypto.randomUUID();
+  await db.insertPurchase({ id, slot_id: slot, status: 'hold', amount_cents: 250000, months: 1, details_token: sponsors.newToken(), created_at: Date.now(), hold_expires_at: Date.now() + DAY });
+  return {
+    id,
+    session: {
+      id: `cs_${tag}`, mode: 'payment', payment_status: 'paid', payment_intent: `pi_${tag}`, amount_total: 250000,
+      metadata: { purchase_id: id }, customer_details: { email: `${tag}@example.test` },
+    },
+  };
+}
+
+for (const kind of ['payment', 'subscription']) {
+  test(`settling cut off before the buyer was mailed (${kind}): the redelivery finishes it, once`, async () => {
+    await free('R4');
+    const { id, session } = await heldCheckout('R4', kind, `cutwin_${kind}`);
+    await failUpdatesWhen(`OLD.id = '${id}' AND OLD.status = 'paid'`);
+    try {
+      await deliver('checkout.session.completed', session, { expect: 500 });
+    } finally {
+      await healWrites();
+    }
+    const cut = await db.purchaseById(id);
+    assert.equal(cut.status, 'paid');
+    assert.equal(toBuyer().length, 0);
+    await deliver('checkout.session.completed', session);
+    await deliver('checkout.session.completed', session);
+    const row = await db.purchaseById(id);
+    assert.deepEqual(row, { ...cut, settle_pending: null }, 'same row, same paid_at, nothing left to do');
+    assert.equal(toBuyer().filter((m) => /card details/.test(m.subject)).length, 1);
+    assert.equal(stripe.refunds.length, 0);
+  });
+
+  test(`settling cut off before a refund (${kind}): the redelivery refunds, once`, async () => {
+    await free('R4');
+    const first = await heldCheckout('R4', kind, `cutfirst_${kind}`);
+    const second = await heldCheckout('R4', kind, `cutsecond_${kind}`);
+    await deliver('checkout.session.completed', first.session);
+    mails.length = 0;
+    await failUpdatesWhen(`OLD.id = '${second.id}' AND OLD.status = 'paid'`);
+    try {
+      await deliver('checkout.session.completed', second.session, { expect: 500 });
+    } finally {
+      await healWrites();
+    }
+    assert.equal(stripe.refunds.length, 0);
+    assert.equal((await db.purchaseById(second.id)).status, 'paid');
+    await deliver('checkout.session.completed', second.session);
+    await deliver('checkout.session.completed', second.session);
+    assert.equal((await db.purchaseById(second.id)).status, 'refunded_conflict');
+    assert.equal((await db.purchaseById(second.id)).settle_pending, null);
+    assert.equal((await db.purchaseById(first.id)).status, 'paid');
+    assert.equal(stripe.refunds.length, 1);
+    assert.equal(toBuyer().filter((m) => /refunded/.test(m.subject)).length, 1);
+    assert.equal(toRob().filter((m) => /double-booked/.test(m.subject)).length, 1);
+  });
+
+  test(`settling cut off after the refund (${kind}): no second refund, and the slot is not handed over later`, async () => {
+    await free('R4');
+    const first = await heldCheckout('R4', kind, `cutgone_${kind}`);
+    const second = await heldCheckout('R4', kind, `cutdone_${kind}`);
+    await deliver('checkout.session.completed', first.session);
+    mails.length = 0;
+    await failUpdatesWhen(`OLD.id = '${second.id}' AND NEW.status IN ('refunded_conflict', 'reject_failed')`);
+    try {
+      await deliver('checkout.session.completed', second.session, { expect: 500 });
+    } finally {
+      await healWrites();
+    }
+    assert.equal(stripe.refunds.length, 1);
+    // The other buyer is gone by the time the event comes back.
+    await db.updatePurchase(first.id, { status: 'rejected' });
+    await deliver('checkout.session.completed', second.session);
+    assert.equal((await db.purchaseById(second.id)).status, 'refunded_conflict');
+    assert.equal(stripe.refunds.length, 1);
+    assert.equal(toBuyer().filter((m) => /refunded/.test(m.subject)).length, 1);
+    assert.equal(toBuyer().filter((m) => /card details/.test(m.subject)).length, 0);
+  });
+}
+
+/* Rows from before settle_pending: whatever their status, and even with an
+   earlier payer on the same slot, a delivery that comes back leaves them alone. */
+test('rows paid before this change are never settled, refunded or mailed again', async () => {
+  const raw = await db.authDatabase();
+  const run = (sql) => (PG ? raw.query(sql) : raw.exec(sql));
+  const all = async () => (PG
+    ? (await raw.query('SELECT * FROM sponsor_purchases ORDER BY id')).rows
+    : raw.prepare('SELECT * FROM sponsor_purchases ORDER BY id').all());
+  await free('R4');
+  const rival = await heldCheckout('R4', 'payment', 'old_rival');
+  await db.updatePurchase(rival.id, { status: 'paid', paid_at: Date.now() - 20 * DAY, stripe_session_id: rival.session.id });
+  const old = [];
+  for (const status of ['paid', 'submitted', 'live', 'expired', 'rejected', 'reject_failed', 'refunded_conflict']) {
+    for (const kind of ['payment', 'subscription']) {
+      const c = await heldCheckout('R4', 'payment', `old_${status}_${kind}`);
+      const subId = `sub_old_${status}_${kind}`;
+      if (kind === 'subscription') addSub(subId, { start: Date.now() - 10 * DAY, end: Date.now() + 20 * DAY });
+      await db.updatePurchase(c.id, {
+        status, paid_at: Date.now() - 10 * DAY, stripe_session_id: c.session.id, email: 'old@example.test',
+        ...(kind === 'subscription' ? { stripe_subscription_id: subId } : { stripe_payment_intent: c.session.payment_intent }),
+        ...(status === 'live' ? { ends_at: Date.now() + 20 * DAY } : {}),
+      });
+      old.push(kind === 'subscription' ? { ...c.session, mode: 'subscription', payment_intent: null, subscription: subId } : c.session);
+    }
+  }
+  // The table as it was, then a boot of the new code, which adds the column.
+  await run('ALTER TABLE sponsor_purchases DROP COLUMN settle_pending');
+  const before1 = await all();
+  execFileSync(process.execPath, ['--input-type=module', '-e', "await (await import('./src/lib/db.js')).activePurchases(); process.exit(0)"], {
+    cwd: new URL('..', import.meta.url), env: process.env,
+  });
+  const booted = await all();
+  assert.deepEqual(booted.map(({ settle_pending, ...r }) => r), before1, 'the new column touches no old row');
+  assert.ok(booted.every((r) => r.settle_pending === null));
+
+  stripe.calls.length = 0;
+  mails.length = 0;
+  for (const session of old) {
+    await Promise.all([deliver('checkout.session.completed', session), deliver('checkout.session.completed', session)]);
+    await webhook.promoteFromSession(session); // the details page
+  }
+  assert.deepEqual(await all(), booted, 'no row changed');
+  assert.equal(stripe.calls.length, 0, 'nothing refunded or cancelled');
+  assert.equal(mails.length, 0);
+  for (const session of old) await db.updatePurchase(session.metadata.purchase_id, { status: 'expired', ends_at: 1 });
 });
 
 test('a one-off payment session still follows the old path', async () => {

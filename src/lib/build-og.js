@@ -15,8 +15,8 @@ import sharp from 'sharp';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { buildById, buildUserNames, updateBuild } from './db.js';
-import { GOES } from './builds.js';
-import { r2Configured, r2Put, r2PublicUrl } from './r2.js';
+import { GOES, shareCardKey } from './builds.js';
+import { r2Configured, r2Delete, r2Put, r2PublicUrl } from './r2.js';
 
 const COLORS = {
   fg: '#e8e6e0',
@@ -163,9 +163,10 @@ export async function generateBuildOg(id) {
     // reasonable compression instead of the batch script's 64 colors.
     const png = await sharp(raw).png({ compressionLevel: 9 }).toBuffer();
 
-    const key = `builds/og/${id}.png`;
+    const key = shareCardKey(id);
     await r2Put(key, png, 'image/png');
-    await updateBuild(id, { og_image: r2PublicUrl(key) });
+    // Deleted while the card was being drawn: the card goes too.
+    if (!(await updateBuild(id, { og_image: r2PublicUrl(key) }))) await r2Delete(key);
   } catch (err) {
     console.error(`build og ${id}: ${err.message}`);
   }

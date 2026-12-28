@@ -721,14 +721,14 @@ const PURCHASE_FIELDS = [
   'reminder_renew_at', 'reminder_offer_at', 'months',
   // Monthly subscriptions (see lib/sponsors.js, "subscriptions").
   'stripe_subscription_id', 'stripe_invoice_id', 'paid_through', 'shift_ms', 'cancel_at',
-  'canceled_at', 'payment_failed_for',
+  'canceled_at', 'payment_failed_for', 'settle_pending',
 ];
 
 const NUMERIC_COLUMNS = [
   'amount_cents', 'created_at', 'hold_expires_at', 'paid_at', 'submitted_at',
   'approved_at', 'starts_at', 'ends_at', 'reminder_details_at', 'reminder_renew_at',
   'reminder_offer_at', 'months', 'paid_through', 'shift_ms', 'cancel_at', 'canceled_at',
-  'payment_failed_for',
+  'payment_failed_for', 'settle_pending',
 ];
 
 /* Subscription columns, added to sponsor_purchases on boot by both drivers:
@@ -744,6 +744,10 @@ const SUB_COLUMNS = [
   ['canceled_at', 'INTEGER', 'BIGINT'],
   // The paid_through a failed renewal was already reported for (one email per period).
   ['payment_failed_for', 'INTEGER', 'BIGINT'],
+  /* Set in the same write that marks a checkout paid, cleared when that
+     payment is settled (see settlePromotion). NULL, as on every row from
+     before this column, means there is nothing left to do. */
+  ['settle_pending', 'INTEGER', 'BIGINT'],
 ];
 // One row per subscription. Partial, so every one-off purchase (NULL) is exempt.
 const SUB_INDEX =
@@ -953,6 +957,9 @@ async function pgDriver() {
   await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS proposed_reason TEXT');
   await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS contact_email TEXT');
   await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS details_token TEXT');
+  // Set in the write that clears a processor payment, taken off when
+  // clearPayment is through with it. NULL on every older row: nothing to do.
+  await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS settle_pending INTEGER');
   await pool.query('ALTER TABLE buildgames_sponsors ADD COLUMN IF NOT EXISTS name TEXT');
   await pool.query('ALTER TABLE buildgames_sponsors ADD COLUMN IF NOT EXISTS claimed_by TEXT');
   // Public click counter for board rows (social proof for buyers).
@@ -1478,10 +1485,13 @@ async function pgDriver() {
     // unique index makes a reused ref THROW rather than double-credit.
     async clearBgPaymentCaptured(id, capturedCents, processorRef) {
       const r = await pool.query(
-        "UPDATE buildgames_payments SET status = 'cleared', amount_cents = $2, processor_ref = $3 WHERE id = $1 AND status = 'pending'",
+        "UPDATE buildgames_payments SET status = 'cleared', amount_cents = $2, processor_ref = $3, settle_pending = 1 WHERE id = $1 AND status = 'pending'",
         [id, capturedCents, processorRef]
       );
       return r.rowCount;
+    },
+    async bgPaymentSettled(id) {
+      await pool.query('UPDATE buildgames_payments SET settle_pending = NULL WHERE id = $1', [id]);
     },
     // Expired/abandoned checkout: retire a PENDING payment only — an expired
     // event must never touch a payment that has already cleared.
@@ -1703,6 +1713,21 @@ async function pgDriver() {
       );
       return r.rows[0]?.accountId ?? null;
     },
+    // Everything a person put in storage: the upload keys, and the ids of the
+    // builds a share card is drawn for.
+    async accountFiles(userId) {
+      const media = await pool.query('SELECT key FROM build_media WHERE user_id = $1', [userId]);
+      const builds = await pool.query('SELECT id FROM builds WHERE user_id = $1', [userId]);
+      return { mediaKeys: media.rows.map((r) => r.key), buildIds: builds.rows.map((r) => r.id) };
+    },
+    async forgetBuildMedia(userId) {
+      await pool.query('DELETE FROM build_media WHERE user_id = $1', [userId]);
+    },
+    // Submitted apps and words stay; who sent them does not.
+    async unnameContributions(userId) {
+      await pool.query('UPDATE submissions SET user_id = NULL, submitter = NULL WHERE user_id = $1', [userId]);
+      await pool.query('UPDATE abc_words SET user_id = NULL WHERE user_id = $1', [userId]);
+    },
     async insertBuildMedia(m) {
       await pool.query(
         'INSERT INTO build_media (id, user_id, key, created_at) VALUES ($1, $2, $3, $4)',
@@ -1807,6 +1832,9 @@ async function sqliteDriver() {
   addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN proposed_reason TEXT');
   addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN contact_email TEXT');
   addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN details_token TEXT');
+  // Set in the write that clears a processor payment, taken off when
+  // clearPayment is through with it. NULL on every older row: nothing to do.
+  addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN settle_pending INTEGER');
   addBgColumn('ALTER TABLE buildgames_sponsors ADD COLUMN name TEXT');
   addBgColumn('ALTER TABLE buildgames_sponsors ADD COLUMN claimed_by TEXT');
   // Public click counter for board rows (social proof for buyers).
@@ -2272,8 +2300,11 @@ async function sqliteDriver() {
     // The partial unique index makes a reused ref THROW, never double-credit.
     async clearBgPaymentCaptured(id, capturedCents, processorRef) {
       return db
-        .prepare("UPDATE buildgames_payments SET status = 'cleared', amount_cents = ?, processor_ref = ? WHERE id = ? AND status = 'pending'")
+        .prepare("UPDATE buildgames_payments SET status = 'cleared', amount_cents = ?, processor_ref = ?, settle_pending = 1 WHERE id = ? AND status = 'pending'")
         .run(capturedCents, processorRef, id).changes;
+    },
+    async bgPaymentSettled(id) {
+      db.prepare('UPDATE buildgames_payments SET settle_pending = NULL WHERE id = ?').run(id);
     },
     // Expired/abandoned checkout: retire a PENDING payment only.
     async expireBgPaymentAtomic(id) {
@@ -2439,6 +2470,19 @@ async function sqliteDriver() {
           `SELECT "accountId" FROM "account" WHERE "userId" = ? AND "providerId" = 'github' LIMIT 1`
         ).get(userId)?.accountId ?? null
       );
+    },
+    async accountFiles(userId) {
+      return {
+        mediaKeys: db.prepare('SELECT key FROM build_media WHERE user_id = ?').all(userId).map((r) => r.key),
+        buildIds: db.prepare('SELECT id FROM builds WHERE user_id = ?').all(userId).map((r) => r.id),
+      };
+    },
+    async forgetBuildMedia(userId) {
+      db.prepare('DELETE FROM build_media WHERE user_id = ?').run(userId);
+    },
+    async unnameContributions(userId) {
+      db.prepare('UPDATE submissions SET user_id = NULL, submitter = NULL WHERE user_id = ?').run(userId);
+      db.prepare('UPDATE abc_words SET user_id = NULL WHERE user_id = ?').run(userId);
     },
     async insertBuildMedia(m) {
       db.prepare(
@@ -2654,6 +2698,18 @@ export async function stackSlugs(userId) {
   return (await getDriver()).stackSlugs(userId);
 }
 
+export async function accountFiles(userId) {
+  return (await getDriver()).accountFiles(userId);
+}
+
+export async function forgetBuildMedia(userId) {
+  return (await getDriver()).forgetBuildMedia(userId);
+}
+
+export async function unnameContributions(userId) {
+  return (await getDriver()).unnameContributions(userId);
+}
+
 // GDPR delete-account cascade. SQLite doesn't enforce FKs by default, so this
 // is the delete path on both drivers rather than trusting ON DELETE CASCADE.
 export async function stackClear(userId) {
@@ -2701,6 +2757,7 @@ export async function bgPaymentByDetailsToken(token) { return (await getDriver()
 export async function bgFirstClearedScreenedPayment(sponsorId) { return (await getDriver()).bgFirstClearedScreenedPayment(sponsorId); }
 export async function clearBgPaymentAtomic(id) { return (await getDriver()).clearBgPaymentAtomic(id); }
 export async function clearBgPaymentCaptured(id, capturedCents, processorRef) { return (await getDriver()).clearBgPaymentCaptured(id, capturedCents, processorRef); }
+export async function bgPaymentSettled(id) { return (await getDriver()).bgPaymentSettled(id); }
 export async function expireBgPaymentAtomic(id) { return (await getDriver()).expireBgPaymentAtomic(id); }
 export async function bgPaymentByProcessorRef(ref) { return (await getDriver()).bgPaymentByProcessorRef(ref); }
 export async function bgIncrementClicks(id) { return (await getDriver()).bgIncrementClicks(id); }
