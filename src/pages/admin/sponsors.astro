@@ -1,11 +1,11 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { adminGate } from '../../lib/admin-cookie.js';
 import { purchasesForAdmin, sponsorClickRows, waitlistEmails } from '../../lib/db.js';
-import { getBoard, isAdmin, paidEndAt, shortDate, sponsorPriceCents, usd } from '../../lib/sponsors.js';
+import { getBoard, paidEndAt, shortDate, sponsorPriceCents, usd } from '../../lib/sponsors.js';
 
-const token = Astro.url.searchParams.get('token') || '';
-// Wrong or missing token looks exactly like a page that doesn't exist.
-if (!isAdmin(token)) return new Response(null, { status: 404 });
+const denied = adminGate(Astro, '/admin/sponsors');
+if (denied) return denied;
 
 const [board, purchases, clicks, queue] = await Promise.all([
   getBoard(),
@@ -31,7 +31,7 @@ const topCountries = (m, n) =>
   [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n)
     .map(([co, k]) => `${co} ${k}`).join(' · ');
 const msg = Astro.url.searchParams.get('msg') || '';
-const returnTo = `/admin/sponsors?token=${encodeURIComponent(token)}`;
+const returnTo = '/admin/sponsors';
 
 // Default term for a minted link: the first of next month.
 const nowD = new Date();
@@ -96,7 +96,6 @@ const ACTIONS = {
       <span class="note">paid through a hand-issued link · the card follows it from here</span>
     </div>
     <form method="post" action="/api/sponsor/admin" class="admin-mint" data-astro-reload>
-      <input type="hidden" name="token" value={token} />
       <input type="hidden" name="return_to" value={returnTo} />
       <input type="hidden" name="action" value="attach" />
       <input type="text" name="subscription" placeholder="sub_…" pattern="sub_[A-Za-z0-9]+" aria-label="Stripe subscription id" required />
@@ -121,7 +120,6 @@ const ACTIONS = {
       data-astro-reload
       data-confirm={`Email all ${queue.length} people in the queue?`}
     >
-      <input type="hidden" name="token" value={token} />
       <input type="hidden" name="return_to" value={returnTo} />
       <input type="hidden" name="action" value="queue_blast" />
       <button class="btn primary" type="submit">email the queue: slots are open</button>
@@ -132,7 +130,6 @@ const ACTIONS = {
       <span class="note">a single 30-day run, not a subscription · paste the result into a DM</span>
     </div>
     <form method="post" action="/api/sponsor/admin" class="admin-mint" data-astro-reload>
-      <input type="hidden" name="token" value={token} />
       <input type="hidden" name="return_to" value={returnTo} />
       <input type="hidden" name="action" value="payment_link" />
       <select name="slot" aria-label="Slot">
@@ -183,7 +180,6 @@ const ACTIONS = {
             <div class="admin-actions">
               {(ACTIONS[p.status] ?? []).map(([action, label]) => (
                 <form method="post" action="/api/sponsor/admin" data-astro-reload>
-                  <input type="hidden" name="token" value={token} />
                   <input type="hidden" name="return_to" value={returnTo} />
                   <input type="hidden" name="id" value={p.id} />
                   <input type="hidden" name="action" value={action} />
@@ -197,7 +193,6 @@ const ACTIONS = {
             {
               (p.status === 'submitted' || p.status === 'live') && (
                 <form method="post" action="/api/sponsor/admin" class="admin-edit" data-astro-reload>
-                  <input type="hidden" name="token" value={token} />
                   <input type="hidden" name="return_to" value={returnTo} />
                   <input type="hidden" name="id" value={p.id} />
                   <input type="hidden" name="action" value="edit" />
