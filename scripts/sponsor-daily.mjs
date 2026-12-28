@@ -18,6 +18,7 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brandShell, button } from '../src/lib/mail.js';
+import { openPool } from '../src/lib/pg-pool.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Overridable so a supervised test run can keep its lock and log out of the
@@ -124,8 +125,7 @@ function openDb() {
       };
     });
   }
-  return import('pg').then(({ default: pg }) => {
-    const pool = new pg.Pool({ connectionString: need('DATABASE_PUBLIC_URL'), max: 2 });
+  return openPool({ connectionString: need('DATABASE_PUBLIC_URL'), max: 2 }).then((pool) => {
     const renumber = (sql) => {
       let i = 0;
       return sql.replace(/\?/g, () => `$${++i}`);

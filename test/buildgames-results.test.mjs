@@ -3,15 +3,13 @@
    three in the game's order, and the honourable mentions never include the
    winner of their own category. No database is touched. Run: npm test */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { CATEGORIES } from '../src/lib/buildgames.js';
-import { SCORE_CATEGORIES, normaliseShortlist } from '../src/lib/buildgames-judging.js';
 import { FUND_NOTE, RESULTS, resultsView, usd, winnersAnnounced } from '../src/lib/buildgames-results.js';
+import { entryKey, normaliseShortlist, shortlist as finalists } from '../src/lib/buildgames-shortlist.js';
 
-const shortlist = normaliseShortlist(
-  JSON.parse(readFileSync(new URL('../src/data/buildgames-shortlist.json', import.meta.url), 'utf8'))
-);
+const shortlist = finalists();
 
 test('the results are announced and resolve against the shortlist file', () => {
   assert.equal(winnersAnnounced(), true);
@@ -25,14 +23,14 @@ test('the results are announced and resolve against the shortlist file', () => {
   }
 });
 
-test('the categories are the game page’s three, in its order, under the judging tool’s keys', () => {
+test('the categories are the game page’s three, in its order, under their fixed keys', () => {
   assert.deepEqual(
     RESULTS.winners.map((w) => w.category),
     CATEGORIES.map((c) => c.name)
   );
   assert.deepEqual(
     RESULTS.winners.map((w) => w.key),
-    SCORE_CATEGORIES.map((c) => c.key)
+    ['replacement', 'creative', 'polished']
   );
 });
 
@@ -108,4 +106,35 @@ test('every finalist has its screenshot set (1440, 1080 and 720 WebP, 720 JPEG f
       assert.ok(existsSync(new URL(f, dir)), `${e.product}: ${f}`);
     }
   }
+});
+
+const RAW = [
+  { rank: 2, name: 'Inkwell', handle: '@mira', demoUrl: 'https://inkwell.example/', oneLine: 'notes' },
+  { rank: 1, entryId: 'E-01', product: ' Penny <b>Wise</b> ', name: 'Pennywise', handle: 'alex', demoUrl: 'https://penny.example/', oneLine: 'money <b>x</b>' },
+  { name: 'Shot list', demoUrl: 'https://shot.example/', oneLine: 'a\u0000b​c' },
+];
+
+test('shortlist: keys are stable, order by rank, urls checked, control characters dropped', () => {
+  const list = normaliseShortlist(RAW);
+  assert.deepEqual(
+    list.map((e) => [e.rank, e.key, e.name]),
+    [
+      [1, 'e-01', 'Pennywise'],
+      [2, 'inkwell', 'Inkwell'],
+      [3, 'shot-list', 'Shot list'],
+    ]
+  );
+  assert.equal(list[1].handle, 'mira');
+  assert.equal(list[0].product, 'Penny <b>Wise</b>', 'product as text; the page escapes it');
+  assert.equal(list[1].product, 'Inkwell', 'no product: the entrant name stands in');
+  assert.equal(list[0].oneLine, 'money <b>x</b>', 'text is kept as text; the page escapes it');
+  assert.equal(list[2].oneLine, 'abc');
+  assert.equal(entryKey({ entryId: ' E 01 ' }), 'e-01');
+  assert.equal(entryKey({ entryId: 'bge_b9ysh6kzac' }), 'bge_b9ysh6kzac', 'production entry ids keep their underscore');
+  assert.equal(entryKey({ name: 'Café Noir!' }), 'cafe-noir');
+  assert.throws(() => normaliseShortlist({}), /array/);
+  assert.throws(() => normaliseShortlist([{ name: 'x' }]), /demo url/);
+  assert.throws(() => normaliseShortlist([{ name: 'x', demoUrl: 'javascript:alert(1)' }]), /demo url/);
+  assert.throws(() => normaliseShortlist([{ demoUrl: 'https://a.example/' }]), /name/);
+  assert.throws(() => normaliseShortlist([RAW[0], { ...RAW[0], rank: 9 }]), /duplicate/);
 });
