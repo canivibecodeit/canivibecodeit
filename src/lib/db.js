@@ -926,14 +926,6 @@ async function pgDriver() {
   await pool.query('ALTER TABLE votes ADD COLUMN IF NOT EXISTS pinned INTEGER NOT NULL DEFAULT 0');
   // Build Games columns added after the tables first shipped (N1): a table
   // created by an earlier schema is missing them and every bid would 500.
-  await pool.query('ALTER TABLE buildgames_sponsors ADD COLUMN IF NOT EXISTS last_checked_at BIGINT');
-  await pool.query('ALTER TABLE buildgames_sponsors ADD COLUMN IF NOT EXISTS check_result TEXT');
-  await pool.query('ALTER TABLE buildgames_sponsors ADD COLUMN IF NOT EXISTS contact_email TEXT');
-  await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS proposed_tagline TEXT');
-  await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS proposed_icon_src TEXT');
-  await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS proposed_status TEXT');
-  await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS proposed_reason TEXT');
-  await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS contact_email TEXT');
   await pool.query('ALTER TABLE buildgames_payments ADD COLUMN IF NOT EXISTS details_token TEXT');
   // Set in the write that clears a processor payment, taken off when
   // clearPayment is through with it. NULL on every older row: nothing to do.
@@ -944,9 +936,7 @@ async function pgDriver() {
   await pool.query('ALTER TABLE buildgames_sponsors ADD COLUMN IF NOT EXISTS click_count INTEGER NOT NULL DEFAULT 0');
   // H4.2: one processor capture clears exactly one payment — a replayed or
   // cross-wired webhook citing an already-used ref must fail loudly, not
-  // double-credit. Legacy 'admin' refs are first made unique so the index can
-  // build; NULL refs (pending rows) stay exempt.
-  await pool.query("UPDATE buildgames_payments SET processor_ref = 'admin:' || id WHERE processor_ref = 'admin'");
+  // double-credit. NULL refs (pending rows) stay exempt.
   await pool.query(
     'CREATE UNIQUE INDEX IF NOT EXISTS buildgames_payments_ref ON buildgames_payments (processor_ref) WHERE processor_ref IS NOT NULL'
   );
@@ -1785,14 +1775,6 @@ async function sqliteDriver() {
       if (!/duplicate column/i.test(err.message)) throw err;
     }
   };
-  addBgColumn('ALTER TABLE buildgames_sponsors ADD COLUMN last_checked_at INTEGER');
-  addBgColumn('ALTER TABLE buildgames_sponsors ADD COLUMN check_result TEXT');
-  addBgColumn('ALTER TABLE buildgames_sponsors ADD COLUMN contact_email TEXT');
-  addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN proposed_tagline TEXT');
-  addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN proposed_icon_src TEXT');
-  addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN proposed_status TEXT');
-  addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN proposed_reason TEXT');
-  addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN contact_email TEXT');
   addBgColumn('ALTER TABLE buildgames_payments ADD COLUMN details_token TEXT');
   // Set in the write that clears a processor payment, taken off when
   // clearPayment is through with it. NULL on every older row: nothing to do.
@@ -1803,9 +1785,7 @@ async function sqliteDriver() {
   addBgColumn('ALTER TABLE buildgames_sponsors ADD COLUMN click_count INTEGER NOT NULL DEFAULT 0');
   // H4.2: one processor capture clears exactly one payment — a replayed or
   // cross-wired webhook citing an already-used ref must fail loudly, not
-  // double-credit. Legacy 'admin' refs are first made unique so the index can
-  // build; NULL refs (pending rows) stay exempt.
-  db.exec("UPDATE buildgames_payments SET processor_ref = 'admin:' || id WHERE processor_ref = 'admin'");
+  // double-credit. NULL refs (pending rows) stay exempt.
   db.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS buildgames_payments_ref ON buildgames_payments (processor_ref) WHERE processor_ref IS NOT NULL'
   );
