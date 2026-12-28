@@ -37,7 +37,6 @@ const DRY = process.argv.includes('--dry');
 const USE_SQLITE = process.argv.includes('--sqlite');
 
 const HOUR = 60 * 60 * 1000;
-const DAY = 24 * HOUR;
 
 /* ---------- env ---------- */
 
@@ -209,7 +208,6 @@ async function detailsReminders(db, now) {
       await db.run('UPDATE sponsor_purchases SET reminder_details_at = ? WHERE id = ?', [now, r.id]);
     }
   }
-  return rows.length;
 }
 
 /* End-of-term reminders, automated next-run offers and the weekly stats email
@@ -231,7 +229,7 @@ async function robNudges(db, now) {
     "SELECT id, slot_id, email FROM sponsor_purchases WHERE status = 'reject_failed'",
     []
   );
-  if (stale.length === 0 && waiting.length === 0 && failed.length === 0) return 0;
+  if (stale.length === 0 && waiting.length === 0 && failed.length === 0) return;
 
   const lines = [];
   for (const r of stale) {
@@ -248,7 +246,6 @@ async function robNudges(db, now) {
     `canivibecodeit sponsors need you (${lines.length})`,
     `${lines.join('\n')}\n\nAdmin: ${SITE}/admin/sponsors?token=...`
   );
-  return lines.length;
 }
 
 async function bookkeeping(db, now) {
@@ -262,7 +259,7 @@ async function bookkeeping(db, now) {
       [now]
     );
     console.log(`would expire ${Number(ended.n)} live and ${Number(lapsed.n)} lapsed holds`);
-    return 0;
+    return;
   }
   const ended = await db.run(
     "UPDATE sponsor_purchases SET status = 'expired' WHERE status = 'live' AND ends_at <= ?",
@@ -273,7 +270,6 @@ async function bookkeeping(db, now) {
     [now]
   );
   console.log(`expired ${ended} finished placements and ${lapsed} lapsed holds`);
-  return ended + lapsed;
 }
 
 /* ---------- main ---------- */

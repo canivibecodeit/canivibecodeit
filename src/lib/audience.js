@@ -173,7 +173,6 @@ export function createAudienceCache({ read, now = Date.now, ttlMs = TTL_MS, wait
       if (!inflight) return null;
       return Promise.race([inflight, new Promise((r) => setTimeout(r, waitMs, null))]);
     },
-    peek: () => cache,
   };
 }
 

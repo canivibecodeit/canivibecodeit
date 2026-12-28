@@ -3,7 +3,6 @@
 // pattern as the sponsor board. Form posts bounce back to /admin/thebuildgames.
 import {
   bgBlockHost,
-  bgPaymentById,
   bgSponsorById,
   bgUnblockHost,
   insertBgPayment,

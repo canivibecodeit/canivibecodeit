@@ -21,7 +21,6 @@ warmAudience();
 
 export async function onRequest(context, next) {
   context.locals.user = null;
-  context.locals.session = null;
 
   const path = context.url.pathname;
 
@@ -83,7 +82,6 @@ export async function onRequest(context, next) {
         const auth = await getAuth();
         const session = await auth.api.getSession({ headers: context.request.headers });
         context.locals.user = session?.user ?? null;
-        context.locals.session = session?.session ?? null;
       }
     } catch {
       // logged-out render; the visitor can sign in again

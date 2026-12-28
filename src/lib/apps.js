@@ -718,12 +718,6 @@ export const limitedLicense = (p) =>
 export const projectText = (p) =>
   limitedLicense(p) ? `${(p.desc ?? '').replace(/\.$/, '')}; ${limitedLicense(p)} limits how it may be used.` : p.desc;
 
-// Sitemap stage 2 (2026-08-15): the launch staging (top 30 by editorial
-// weight, decided 2026-08-06) is over; every alternatives page is listed.
-export function alternativesSitemapApps() {
-  return appsWithAlternativesPage();
-}
-
 export function formatStars(n) {
   if (n == null) return null;
   return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n);
