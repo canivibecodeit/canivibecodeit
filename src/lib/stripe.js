@@ -181,8 +181,13 @@ export function invoicePeriodEnd(inv) {
   return end > 0 ? end * 1000 : null;
 }
 
+// Where that same period starts. An invoice can carry lines for an earlier one.
 export function invoicePeriodStart(inv) {
-  const starts = (inv?.lines?.data ?? []).map((l) => Number(l?.period?.start) || 0).filter(Boolean);
+  const end = invoicePeriodEnd(inv);
+  const starts = (inv?.lines?.data ?? [])
+    .filter((l) => Number(l?.period?.end) * 1000 === end)
+    .map((l) => Number(l?.period?.start) || 0)
+    .filter(Boolean);
   return starts.length ? Math.min(...starts) * 1000 : null;
 }
 

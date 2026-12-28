@@ -698,6 +698,34 @@ test('attached between the renewal date and the charge: only the paid month coun
   assert.equal(await db.purchaseBySubscription('sub_gapnone1'), null);
 });
 
+test('attached after a change inside the month: the card gets the whole month that was paid', async () => {
+  const at = (days) => Date.now() + days * DAY;
+  const line = (from, to) => ({ period: { start: sec(at(from)), end: sec(at(to)) } });
+  // [the lines of each paid invoice, oldest first, the invoice that counts, days from approval]
+  for (const [i, [invoices, counts, days]] of [
+    // The price changed on day -1 and was charged at once, to the same end.
+    [[[line(-10, 20)], [line(-1, 20), line(-1, 20)]], 1, 30],
+    // The change was billed with the renewal: a line for last month beside the new one.
+    [[[line(-40, -10)], [line(-15, -10), line(-10, 20)]], 2, 30],
+    [[[line(-40, -10)], [line(-10, 20), line(-15, -10)]], 2, 30],
+    // Both.
+    [[[line(-15, -10), line(-10, 20)], [line(-1, 20)]], 1, 30],
+  ].entries()) {
+    await free('L5');
+    const subId = `sub_change${i}`;
+    addSub(subId, { start: at(-10), end: at(20) });
+    stripe.invoices.delete(`in_${subId}_1`);
+    invoices.forEach((data, n) => { invoice(`in_${subId}_${n + 1}`, subId, 0, 0).lines = { data }; });
+    assert.equal((await adminPost({ action: 'attach', subscription: subId, slot: 'L5' })).status, 200);
+    const { id, stripe_invoice_id: paidBy } = await db.purchaseBySubscription(subId);
+    assert.equal(paidBy, `in_${subId}_${counts}`);
+    await db.updatePurchase(id, { status: 'submitted', name: 'Acme', tagline: 'x', url: 'https://acme.test/', submitted_at: Date.now() });
+    assert.equal((await adminPost({ action: 'approve', id })).status, 200);
+    const left = sponsors.paidEndAt(await db.purchaseById(id)) - Date.now();
+    assert.ok(Math.abs(left - days * DAY) < 60_000, `case ${i}: ${(left / DAY).toFixed(2)} days`);
+  }
+});
+
 test('9d: a subscription link carrying a one-off purpose never gets a one-off row', async () => {
   await free('L3');
   addSub('sub_purpose1', { start: Date.now(), end: Date.now() + 30 * DAY });
