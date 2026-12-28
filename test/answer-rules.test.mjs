@@ -111,7 +111,7 @@ test('rule E: a tool whose licence limits use is never called open source, and s
     for (const p of app.priorArt ?? []) {
       if (!limitedLicense(p)) continue;
       n += 1;
-      assert.doesNotMatch(`${p.desc} ${p.status ?? ''}`, /open[- ]source/i, `${app.slug}: ${p.name}`);
+      assert.doesNotMatch(p.desc ?? '', /open[- ]source/i, `${app.slug}: ${p.name}`);
     }
     // the same tool as a pick has a licence that limits use too
     for (const p of app.alternatives ?? []) if (limitedLicense({ url: p.url })) assert.equal(licenseKind(p.facts?.license ?? null), 'limited', `${app.slug}: ${p.name}`);
@@ -284,4 +284,13 @@ test('a note is left out when its prices are in the answer already', () => {
   assert.doesNotMatch(costAnswer(with49), /One person/);
   assert.match(costAnswer(make('no free tier', [plan('Team', 29), plan('Big', 490)], { priceNote: note })), /One person pays \$49 a month\.$/);
   assert.match(freeAnswer(getApp('buttondown')), /^Yes, Buttondown has a free plan/);
+});
+
+test('an entry that still carries a dropped field passes the validator', () => {
+  const app = structuredClone(allApps().find((a) => a.priorArt?.length && !limitedLicense(a.priorArt[0])));
+  assert.deepEqual(validateApp(app), []);
+  Object.assign(app, { appURL: `https://${app.domain}`, replacementScope: 'core loop', ongoingBurden: 'Updates.' });
+  app.pricing.kind = 'fixed';
+  app.priorArt[0].status = 'alive';
+  assert.deepEqual(validateApp(app), []);
 });

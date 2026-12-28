@@ -425,7 +425,7 @@ export function validateApp(app) {
   }
   if (Array.isArray(app.priorArt)) {
     app.priorArt.forEach((p, i) => {
-      if (p && typeof p === 'object' && limitedLicense(p) && /\bopen[- ]source\b/i.test(`${p.desc ?? ''} ${p.status ?? ''}`)) {
+      if (p && typeof p === 'object' && limitedLicense(p) && /\bopen[- ]source\b/i.test(p.desc ?? '')) {
         bad(`priorArt[${i}] calls ${p.name} open source, but its license limits use`);
       }
       if (!p || typeof p !== 'object' || !isStr(p.name) || !isStr(p.url)) {

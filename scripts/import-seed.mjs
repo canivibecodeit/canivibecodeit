@@ -60,7 +60,7 @@ function fromSeed(s) {
     h?.priorArt?.length
       ? h.priorArt
       : s.priorArtName
-        ? [{ name: s.priorArtName, url: s.priorArtURL, desc: s.priorArtNote?.slice(0, 90) || '', status: s.priorArtStatus }]
+        ? [{ name: s.priorArtName, url: s.priorArtURL, desc: s.priorArtNote?.slice(0, 90) || '' }]
         : [];
 
   return {
