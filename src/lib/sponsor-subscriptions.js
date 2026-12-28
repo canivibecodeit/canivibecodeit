@@ -471,7 +471,7 @@ export function attachSubscription({ subscriptionId, slotId }, { now = Date.now(
    period is no measure: Stripe moves it on at the renewal date, about an hour
    before it charges for it. A change inside the month can be charged at once,
    to the same end: then the invoice that covers more of the month counts. */
-function lastPaidInvoice(invoices) {
+export function lastPaidInvoice(invoices) {
   const start = (inv) => invoicePeriodStart(inv) ?? Infinity;
   return invoices
     .filter((inv) => invoicePeriodEnd(inv))
