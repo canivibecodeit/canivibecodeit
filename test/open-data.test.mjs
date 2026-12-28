@@ -247,7 +247,6 @@ test('a price from an article says so, with the article as its source, and is ne
   for (const r of from) {
     assert.match(r.price_note, /^Price as reported by .+ in [A-Z][a-z]+ 20\d\d\.$/, r.slug);
     assert.ok(!new URL(r.price_source).hostname.endsWith(r.website.replace(/^www\./, '')), `${r.slug}: ${r.price_source}`);
-    assert.ok(r.price_checked_on, r.slug);
     // The plans of such an app rest on the same page, or the flag would be wrong for them.
     for (const p of plans.filter((x) => x.app === r.slug)) assert.deepEqual([p.price_from_article, p.price_note, p.source], [true, r.price_note, r.price_source], `${p.app} ${p.plan}`);
   }

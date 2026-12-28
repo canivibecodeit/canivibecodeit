@@ -38,9 +38,6 @@ const detailsLink = (p) => `${siteUrl('/sponsor/details')}?t=${encodeURIComponen
 const adminLink = () => siteUrl('/admin/sponsors');
 const who = (p) => p.name || p.email || p.id;
 
-// Not yet running: awaiting payment confirmation, card details or approval.
-const PRE_LIVE = ['hold', 'expired_hold', 'paid', 'submitted'];
-
 // Hand-issued links are recognised by their metadata kind; a subscription the
 // account sells for anything else never reaches a sponsor row.
 export function isSponsorKind(kind) {

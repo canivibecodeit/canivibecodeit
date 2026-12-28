@@ -494,7 +494,6 @@ function render(data, copy, icons) {
     for (const app of data.rows) if (app.verdict === verdict) grouped.push(app);
   }
 
-  /* No rows to show means no hero number and no empty section: the changes lead. */
   const leadNumber = data.lead === 'changes' ? data.changes.length : data.newCount;
   const leadWords = data.lead === 'changes'
     ? `&nbsp;verdict${data.changes.length === 1 ? '' : 's'} changed this week`
@@ -756,7 +755,6 @@ async function main() {
     console.error(`no commit predates ${since}, base synthesized as the root commit (${baseCommit.slice(0, 7)}), window covers all history`);
   }
 
-  /* One source of truth for what exists and what it says. */
   const byFile = verdictsByFile();
   const addedFiles = addedInWindow(windowRange);
   if (addedFiles.length && byFile.size === 0) {

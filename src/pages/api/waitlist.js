@@ -13,9 +13,6 @@ const SOURCES = [
   'newsletter', 'search_miss', 'post_vote', 'post_submit', 'buildgames',
 ];
 
-// The RFC-2606 reachability gate now lives in lib/request.js (unreachableEmail)
-// so EVERY waitlist-adding path shares one filter (audit N3).
-
 export async function POST({ request, clientAddress }) {
   const ip = clientIp(request, clientAddress);
   if (!(await rateLimit(`waitlist:${ip}`, 5, 60 * 60 * 1000))) {

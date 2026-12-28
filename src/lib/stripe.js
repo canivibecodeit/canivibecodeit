@@ -47,52 +47,10 @@ export async function stripeFetch(pathname, params, method = 'POST', idempotency
   return json;
 }
 
-export async function createCheckoutSession({
-  purchaseId, slotId, priceCents, successUrl, cancelUrl, expiresAt, months = 1, termNote = '',
-}) {
-  return stripeFetch('/v1/checkout/sessions', {
-    mode: 'payment',
-    'payment_method_types[]': 'card',
-    success_url: successUrl,
-    cancel_url: cancelUrl,
-    expires_at: Math.floor(expiresAt / 1000),
-    client_reference_id: purchaseId,
-    metadata: { purchase_id: purchaseId, slot_id: slotId, months },
-    payment_intent_data: { metadata: { purchase_id: purchaseId, slot_id: slotId, months } },
-    // Same reason as the Build Games checkout: Adaptive Pricing would settle a
-    // non-US buyer in their own currency, which our handlers do not accept.
-    adaptive_pricing: { enabled: false },
-    // Sponsors buy as businesses: let them enter a VAT/tax ID and company name,
-    // and have Stripe email a proper invoice PDF after payment (0.4% capped at
-    // $2 per invoice). The tax ID needs a Customer to live on.
-    tax_id_collection: { enabled: true },
-    billing_address_collection: 'required',
-    customer_creation: 'always',
-    invoice_creation: { enabled: true },
-    line_items: [
-      {
-        quantity: 1,
-        price_data: {
-          currency: 'usd',
-          unit_amount: priceCents,
-          product_data: {
-            name: `canivibecodeit.com · sponsor slot (${30 * months} days)`,
-            description:
-              `Your product on every page of canivibecodeit.com for ${30 * months} days: icon, name,`
-              + ' tagline and link, plus the sponsor board.'
-              + (months > 1 ? ' Price locked for the full run.' : '')
-              + (termNote ? ` ${termNote}` : ''),
-          },
-        },
-      },
-    ],
-  });
-}
-
-/* Checkout for a monthly sponsor subscription. Same buyer profile as the
-   one-off checkout (business tax id, billing address), minus the options
-   Stripe refuses in subscription mode: a subscription always creates a
-   Customer and always invoices. The subscription's own metadata carries the
+/* Checkout for a monthly sponsor subscription. Business buyers give a tax
+   ID and a billing address. customer_creation and invoice_creation stay out:
+   Stripe refuses them in subscription mode, which always creates a Customer
+   and always invoices. The subscription's own metadata carries the
    purchase id, so every later invoice can be traced back to its row. */
 export async function createSubscriptionCheckoutSession({
   purchaseId, slotId, priceCents, successUrl, cancelUrl, expiresAt,
@@ -277,7 +235,8 @@ export async function createBidCheckoutSession({
       // message. Force usd for everyone: one currency in, one currency out.
       adaptive_pricing: { enabled: false },
       // Same business-buyer posture as the sponsor checkout: tax id field and
-      // a proper invoice PDF after payment.
+      // a proper invoice PDF after payment (0.4%, at most $2 per invoice).
+      // The tax ID needs a Customer to live on.
       tax_id_collection: { enabled: true },
       billing_address_collection: 'required',
       customer_creation: 'always',
@@ -342,10 +301,6 @@ export async function createPaymentLink({ name, priceCents, metadata, idempotenc
 
 export async function getSession(id) {
   return stripeFetch(`/v1/checkout/sessions/${encodeURIComponent(id)}`, null, 'GET');
-}
-
-export async function expireSession(id) {
-  return stripeFetch(`/v1/checkout/sessions/${encodeURIComponent(id)}/expire`, {});
 }
 
 export async function createRefund(paymentIntent, idempotencyKey) {

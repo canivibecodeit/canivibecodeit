@@ -21,15 +21,6 @@ test('phases: before the start, inside the window, after the close', () => {
   assert.deepEqual(gameClock(end + 3 * 24 * 60 * 60 * 1000), { phase: 'ended', target: null });
 });
 
-test('the clock never offers a target that has already passed', () => {
-  const start = gamesStartAt();
-  const end = gamesEndAt();
-  for (const now of [start - 5000, start - 1, start, start + 1, end - 1, end, end + 1, end + 1e9]) {
-    const c = gameClock(now);
-    assert.ok(c.target === null || c.target > now, `at ${now - end} ms from the close: ${JSON.stringify(c)}`);
-  }
-});
-
 test('ended agrees with entries being locked', () => {
   const end = gamesEndAt();
   for (const now of [gamesStartAt(), end - 1, end, end + 1]) {

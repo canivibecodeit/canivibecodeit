@@ -31,13 +31,10 @@ export const GOES = {
 
 export const goesLabel = (build) => GOES[build.goes] ?? build.goes;
 
-// one go / a few goes -> the exact prompt is required and displayed big.
 export const promptRequired = (goes) => goes === 'one' || goes === 'few';
 
-// weeks -> the prompt is decoration; "what actually got it done" is the meat.
 export const storyRequired = (goes) => goes === 'weeks';
 
-// Failures are publishable with nothing to link to.
 export const linkRequired = (goes) => goes !== 'never';
 
 // Curated tool list for the typeahead; free text is allowed on top.

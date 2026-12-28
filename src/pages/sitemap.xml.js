@@ -1,4 +1,4 @@
-import { allApps, alternativesSitemapApps, productsSitemap, categoriesInUse, moatsInUse } from '../lib/apps.js';
+import { allApps, appsWithAlternativesPage, productsSitemap, categoriesInUse, moatsInUse } from '../lib/apps.js';
 import { buildGamesLive, buildsLive, studiesLive } from '../lib/flags.js';
 import { winnersAnnounced } from '../lib/buildgames-results.js';
 import { SHOWCASE_MODELS } from '../lib/models.js';
@@ -11,7 +11,7 @@ import { lastChecked as vibeToolsLastChecked } from '../lib/vibe-tools.js';
 
 export async function GET() {
   const base = 'https://canivibecodeit.com';
-  const altPages = alternativesSitemapApps();
+  const altPages = appsWithAlternativesPage();
   const pairs = livePairs();
   const cats = categoriesInUse().filter((c) => !isUnlistedCategory(c.slug));
   const urls = [

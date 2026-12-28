@@ -6,7 +6,7 @@
 // In admin-entry mode the public checkout is dark, so this endpoint is the
 // pipeline the admin drives; when a processor lands, the public checkout calls
 // it and the webhook clears. It stays gated behind BUILDGAMES_BIDDING_OPEN.
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { addToWaitlist, bgClearedSponsorByHost, bgIsHostBlocked, bgSponsorByLink, rateLimit } from '../../../lib/db.js';
 import { selfHostUploadedIcon } from '../../../lib/hosted-image.js';
 import { siteUrl } from '../../../lib/sponsors.js';
@@ -151,9 +151,6 @@ export async function POST({ request, clientAddress }) {
   ) {
     if (await addToWaitlist(contactEmail, 'buildgames')) mirrorToResend(contactEmail);
   }
-
-  // Hashed IP distinct_id only — no address stored.
-  const _did = createHash('sha256').update(ip).digest('hex').slice(0, 32);
 
   // Real money path: hand the buyer to Stripe. The webhook clears the payment
   // with the CAPTURED amount and the placement lists itself — no human step.

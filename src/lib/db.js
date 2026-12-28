@@ -191,7 +191,6 @@ const SCHEMA_SQLITE = `
     updated_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS builds_app ON builds (app_slug, status);
-  CREATE INDEX IF NOT EXISTS builds_user ON builds (user_id);
   CREATE UNIQUE INDEX IF NOT EXISTS builds_user_slug ON builds (user_id, slug);
   CREATE TABLE IF NOT EXISTS build_media (
     id TEXT PRIMARY KEY,
@@ -223,10 +222,6 @@ const SCHEMA_SQLITE = `
   );
   CREATE INDEX IF NOT EXISTS buildgames_sponsors_host ON buildgames_sponsors (host);
   /* Append-only payment ledger. status = pending | cleared | reversed. */
-  /* Each payment carries the tagline + icon source PROPOSED with it. On the
-     FIRST payment to clear for a sponsor, those freeze onto the sponsor row
-     (first-cleared-payer sets identity, immutable thereafter). Later payments
-     add money only. */
   /* Each payment carries the tagline, icon source AND the screening outcome
      PROPOSED with it. On the FIRST payment to clear for a sponsor, those
      freeze onto the sponsor row (first-cleared-payer sets identity AND the
@@ -278,12 +273,6 @@ const SCHEMA_SQLITE = `
     updated_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS buildgames_entries_email ON buildgames_entries (contact_email);
-  /* One counter per recommendation card (the post-entry cross-promo):
-     the outbound click is server-counted through /api/thebuildgames/rec. */
-  CREATE TABLE IF NOT EXISTS buildgames_rec_clicks (
-    rec TEXT PRIMARY KEY,
-    count INTEGER NOT NULL DEFAULT 0
-  );
   /* How to AI rec layer: one counting redirect, clicks per (surface, day)
      so placements can be reported weekly. No email, no IP, nothing personal. */
   CREATE TABLE IF NOT EXISTS rec_clicks (
@@ -540,7 +529,6 @@ const SCHEMA_PG = `
     updated_at BIGINT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS builds_app ON builds (app_slug, status);
-  CREATE INDEX IF NOT EXISTS builds_user ON builds (user_id);
   CREATE UNIQUE INDEX IF NOT EXISTS builds_user_slug ON builds (user_id, slug);
   CREATE TABLE IF NOT EXISTS build_media (
     id TEXT PRIMARY KEY,
@@ -610,10 +598,6 @@ const SCHEMA_PG = `
     updated_at BIGINT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS buildgames_entries_email ON buildgames_entries (contact_email);
-  CREATE TABLE IF NOT EXISTS buildgames_rec_clicks (
-    rec TEXT PRIMARY KEY,
-    count INTEGER NOT NULL DEFAULT 0
-  );
   CREATE TABLE IF NOT EXISTS rec_clicks (
     src TEXT NOT NULL,
     day TEXT NOT NULL,
@@ -1268,13 +1252,6 @@ async function pgDriver() {
         [query, hits, country, ts]
       );
     },
-    async searchRows(afterId, limit) {
-      const r = await pool.query(
-        'SELECT id, query, hits, country, created_at FROM searches WHERE id > $1 ORDER BY id LIMIT $2',
-        [afterId, limit]
-      );
-      return r.rows.map((x) => ({ ...x, id: Number(x.id), created_at: Number(x.created_at) }));
-    },
     async stackAdd(userId, slug) {
       const r = await pool.query(
         'INSERT INTO stack (user_id, app_slug, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
@@ -1530,7 +1507,6 @@ async function pgDriver() {
       );
       return r.rowCount;
     },
-    // Cumulative cleared, non-reversed total for a sponsor.
     async bgSponsorClearedTotal(sponsorId) {
       const r = await pool.query(
         "SELECT COALESCE(SUM(amount_cents),0) AS t FROM buildgames_payments WHERE sponsor_id = $1 AND status = 'cleared'",
@@ -1538,7 +1514,6 @@ async function pgDriver() {
       );
       return Number(r.rows[0].t);
     },
-    // Board: active sponsors with cleared money, ranked totals attached.
     async bgLeaderboard() {
       const r = await pool.query(
         `SELECT s.*, COALESCE(SUM(p.amount_cents) FILTER (WHERE p.status='cleared'),0) AS cleared_total
@@ -1548,7 +1523,6 @@ async function pgDriver() {
       );
       return r.rows.map(bgSponsorRow);
     },
-    // Admin view: every sponsor with cleared + pending totals.
     async bgSponsorsForAdmin() {
       const r = await pool.query(
         `SELECT s.*,
@@ -1628,12 +1602,6 @@ async function pgDriver() {
     async bgEntryCount() {
       const r = await pool.query("SELECT COUNT(*) AS n FROM buildgames_entries WHERE status = 'submitted'");
       return Number(r.rows[0].n);
-    },
-    async bgRecClick(rec) {
-      await pool.query(
-        'INSERT INTO buildgames_rec_clicks (rec, count) VALUES ($1, 1) ON CONFLICT (rec) DO UPDATE SET count = buildgames_rec_clicks.count + 1',
-        [rec]
-      );
     },
     async recClick(src, day) {
       await pool.query(
@@ -2102,13 +2070,6 @@ async function sqliteDriver() {
         'INSERT INTO searches (query, hits, country, created_at) VALUES (?, ?, ?, ?)'
       ).run(query, hits, country, ts);
     },
-    async searchRows(afterId, limit) {
-      return db
-        .prepare(
-          'SELECT id, query, hits, country, created_at FROM searches WHERE id > ? ORDER BY id LIMIT ?'
-        )
-        .all(afterId, limit);
-    },
     async stackAdd(userId, slug) {
       return db
         .prepare('INSERT OR IGNORE INTO stack (user_id, app_slug, created_at) VALUES (?, ?, ?)')
@@ -2408,11 +2369,6 @@ async function sqliteDriver() {
     async bgEntryCount() {
       return db.prepare("SELECT COUNT(*) AS n FROM buildgames_entries WHERE status = 'submitted'").get().n;
     },
-    async bgRecClick(rec) {
-      db.prepare(
-        'INSERT INTO buildgames_rec_clicks (rec, count) VALUES (?, 1) ON CONFLICT(rec) DO UPDATE SET count = count + 1'
-      ).run(rec);
-    },
     async recClick(src, day) {
       db.prepare(
         'INSERT INTO rec_clicks (src, day, count) VALUES (?, ?, 1) ON CONFLICT(src, day) DO UPDATE SET count = count + 1'
@@ -2630,9 +2586,6 @@ export async function updatePurchase(id, fields, whereStatusIn, guard) {
   return (await getDriver()).updatePurchase(id, fields, whereStatusIn, guard);
 }
 
-/* A subscription's card end, computed in the same statement from the row's
-   own paid_through and shift_ms: two events landing together can never write
-   an end from a paid_through the other one already moved. */
 /* A paid renewal in ONE statement: paid_through moves forward and the card's
    end follows it, or nothing changes at all. A failure can never leave a
    recorded payment whose card was not extended (a redelivery would then see
@@ -2674,12 +2627,6 @@ export async function sponsorTotals() {
 
 export async function addSearch(query, hits, country, ts = Date.now()) {
   return (await getDriver()).addSearch(query, hits, country, ts);
-}
-
-// Incremental export for the off-site audit log: rows strictly after `afterId`,
-// oldest first, so the puller can resume from the last id it has seen.
-export async function searchRows(afterId = 0, limit = 5000) {
-  return (await getDriver()).searchRows(afterId, limit);
 }
 
 export async function purchasesForAdmin(limit = 60) {
@@ -2782,7 +2729,6 @@ export async function bgEntryByEmail(email) { return (await getDriver()).bgEntry
 export async function bgEntryByRepo(repoUrl) { return (await getDriver()).bgEntryByRepo(repoUrl); }
 export async function updateBgEntry(id, fields) { return (await getDriver()).updateBgEntry(id, { ...fields, updated_at: Date.now() }); }
 export async function bgEntryCount() { return (await getDriver()).bgEntryCount(); }
-export async function bgRecClick(rec) { return (await getDriver()).bgRecClick(rec); }
 
 export async function recClick(src, day) { return (await getDriver()).recClick(src, day); }
 export async function recClickRows(sinceDay = '0000-00-00') { return (await getDriver()).recClickRows(sinceDay); }

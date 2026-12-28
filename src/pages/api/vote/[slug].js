@@ -17,7 +17,6 @@ export async function POST({ params, request, clientAddress }) {
   if (!(await rateLimit(`vote-burst:${ip}`, 10, 60 * 60 * 1000))) {
     return json({ error: 'already counted' }, 429);
   }
-  // Then one vote per app per IP per day.
   if (!(await rateLimit(`vote:${ip}:${params.slug}`, 1, VOTE_WINDOW_MS))) {
     return json({ error: 'already counted' }, 429);
   }

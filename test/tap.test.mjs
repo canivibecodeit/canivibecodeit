@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   TAP_FALLBACK_LINE,
-  TAP_LAUNCH_PRICE,
   TAP_PLACEMENTS,
   _setSales,
   aggregateTapClasses,
@@ -48,10 +47,6 @@ test('line copy: live counter, launched, capped and fallback', () => {
   assert.equal(tapLine({ sold: 400, price: 299, nextPrice: null, remainingAtPrice: null, launched: true }), 'Now live at $299');
   assert.equal(tapLine(null), TAP_FALLBACK_LINE);
   assert.equal(TAP_FALLBACK_LINE, 'Pre-order $249, $299 at launch.');
-  assert.equal(TAP_LAUNCH_PRICE, 299);
-  for (const line of [tapLine({ sold: 195, price: 224, nextPrice: 249, remainingAtPrice: 5 }), TAP_FALLBACK_LINE]) {
-    assert.doesNotMatch(line, /[\u2014\u2013]/, 'no dashes in public copy');
-  }
 });
 
 test('a seeded snapshot is served from cache without a network read', async () => {

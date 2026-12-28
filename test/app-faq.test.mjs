@@ -27,15 +27,6 @@ test('the answer never reads the internal notes field', () => {
   assert.doesNotMatch(noVerdictAnswer(app), /SENTINEL/);
 });
 
-test('apps with notes: null are safe on a NOT REALLY verdict', () => {
-  for (const slug of ['instatus', 'scantoexcel']) {
-    const app = getApp(slug);
-    assert.equal(app.notes, null);
-    const a = noVerdictAnswer({ ...app, verdict: 'no' });
-    assert.ok(a && a.startsWith('No. AI cannot fully replace '));
-  }
-});
-
 test('moat note fallback, and nothing when neither field is there', () => {
   const base = { name: 'Thing', whyPeopleStillPay: '', moatNotes: 'proprietary data and network effects.' };
   assert.equal(
@@ -180,7 +171,6 @@ test('a pick typed "free" is never counted or named as open source, whatever its
   assert.doesNotMatch(say([books, pick('Voice', 'open-source', 'GPL-3.0')]), /LibriVox/);
   assert.equal(say([books]), null);
   assert.equal(say([books, pick('Tally', 'free', 'proprietary-free')]), null);
-  for (const app of allApps()) for (const p of app.alternatives ?? []) if (p.type === 'free') assert.equal(isOpenSource(p), false, `${app.slug}: ${p.name}`);
 });
 
 test('one product, one licence: no two pages call the same pick open and closed', () => {

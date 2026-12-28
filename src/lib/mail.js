@@ -284,10 +284,6 @@ export function recPs(src) {
     + ` free, 890k readers.</p>`;
 }
 
-export function recPsText(src) {
-  return `\n\nps. if you want to get better at the AI side of this, How to AI by Ruben Hassid is the newsletter I read. free, 890k readers. https://canivibecodeit.com/api/rec/howtoai?src=${src}`;
-}
-
 export function button(href, label) {
   return `<a href="${esc(href)}" style="${MONO} display:inline-block; background:#0e9c47;`
     + ` color:#ffffff; font-size:14px; font-weight:700; text-decoration:none;`

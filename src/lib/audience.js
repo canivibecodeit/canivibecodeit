@@ -173,7 +173,6 @@ export function createAudienceCache({ read, now = Date.now, ttlMs = TTL_MS, wait
       if (!inflight) return null;
       return Promise.race([inflight, new Promise((r) => setTimeout(r, waitMs, null))]);
     },
-    peek: () => cache,
   };
 }
 
@@ -193,7 +192,6 @@ const live = createAudienceCache({ read: readFromPostHog });
 export function warmAudience() {
   if (configured()) live.refresh().catch(() => {});
 }
-warmAudience();
 
 export async function audienceStats() {
   if (!configured()) return FALLBACK;
@@ -216,11 +214,7 @@ export function fmtPct(share, digits = 0) {
 
 const regionNames = new Intl.DisplayNames(['en-GB'], { type: 'region' });
 export function countryName(code) {
-  try {
-    return /^[A-Z]{2}$/.test(code) ? regionNames.of(code) : 'Unknown';
-  } catch {
-    return code;
-  }
+  return /^[A-Z]{2}$/.test(code) ? regionNames.of(code) : 'Unknown';
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

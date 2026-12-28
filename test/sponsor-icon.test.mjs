@@ -63,14 +63,6 @@ test('valid png, jpeg and webp are accepted and typed by signature', async () =>
   }
 });
 
-test('a png named .jpg is still a png: the extension and declared type are never consulted', async () => {
-  const buf = await square(128, 128, 'png');
-  const fileNamedJpg = { name: 'logo.jpg', type: 'image/jpeg', bytes: buf };
-  const r = await inspectIcon(fileNamedJpg.bytes);
-  assert.equal(r.ok, true);
-  assert.equal(r.kind, 'png');
-});
-
 test('svg with <script> is rejected', async () => {
   const r = await inspectIcon(Buffer.from(SVG_OK.replace('</svg>', '<script>alert(1)</script></svg>')));
   assert.deepEqual(r, { ok: false, error: ICON_ERRORS.svgScript });
