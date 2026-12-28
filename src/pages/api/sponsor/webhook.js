@@ -119,8 +119,9 @@ export async function reconcileLinkSession(session) {
     await insertPurchase(purchase);
   } catch (err) {
     // Two deliveries racing: whoever lost the unique session id did nothing.
-    console.warn(`link session ${session.id} insert failed: ${err?.message || err}`);
-    return true;
+    // Anything else left no row: throw, so that Stripe sends the event again.
+    if (await purchaseBySession(session.id)) return true;
+    throw err;
   }
   try {
     await updatePurchase(purchase.id, {

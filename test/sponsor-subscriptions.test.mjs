@@ -777,6 +777,57 @@ test('6 residual: a first invoice whose session cannot be looked up alerts Rob',
   assert.ok(toRob().some((m) => /never checked in/.test(m.subject)));
 });
 
+/* ---------- failures half way ---------- */
+
+// A database fault on every new row.
+async function failInserts() {
+  const raw = await db.authDatabase();
+  if (PG) {
+    await raw.query(`CREATE OR REPLACE FUNCTION cvci_test_noinsert() RETURNS trigger AS $$
+      BEGIN RAISE EXCEPTION 'injected failure'; END $$ LANGUAGE plpgsql`);
+    await raw.query('CREATE TRIGGER cvci_test_noinsert BEFORE INSERT ON sponsor_purchases FOR EACH ROW EXECUTE FUNCTION cvci_test_noinsert()');
+  } else {
+    raw.exec("CREATE TRIGGER cvci_test_noinsert BEFORE INSERT ON sponsor_purchases BEGIN SELECT RAISE(ABORT, 'injected failure'); END");
+  }
+}
+async function healInserts() {
+  const raw = await db.authDatabase();
+  if (PG) await raw.query('DROP TRIGGER IF EXISTS cvci_test_noinsert ON sponsor_purchases');
+  else raw.exec('DROP TRIGGER IF EXISTS cvci_test_noinsert');
+}
+
+test('a hand-issued link whose row cannot be written answers 500 and Rob hears; the redelivery records it once', async () => {
+  await free('R3');
+  const d = new Date();
+  const session = {
+    id: 'cs_link_fault', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_link_fault', amount_total: 250000,
+    metadata: { purpose: `sponsor_public_${d.getUTCFullYear()}_${String(d.getUTCMonth() + 1).padStart(2, '0')}`, slot_id: 'R3', sponsor: 'Acme' },
+    customer_details: { email: 'link@example.test' },
+  };
+  const id = `evt_${crypto.randomUUID()}`;
+  await failInserts();
+  try {
+    await deliver('checkout.session.completed', session, { expect: 500, id });
+    await deliver('checkout.session.completed', session, { expect: 500, id });
+  } finally {
+    await healInserts();
+  }
+  assert.equal(await db.purchaseBySession(session.id), null);
+  assert.equal(toRob().filter((m) => /webhook FAILED/.test(m.subject)).length, 1);
+  assert.equal(toBuyer().length, 0);
+
+  // The redeliveries, two at once: one row, one mail, both answered 200.
+  await Promise.all([
+    deliver('checkout.session.completed', session, { id }),
+    deliver('checkout.session.completed', session, { id }),
+  ]);
+  const row = await db.purchaseBySession(session.id);
+  assert.equal(row.status, 'paid');
+  assert.equal(row.stripe_payment_intent, 'pi_link_fault');
+  assert.equal((await db.activePurchases()).filter((p) => p.slot_id === 'R3').length, 1);
+  assert.equal(toBuyer().length, 1);
+});
+
 test('a one-off payment session still follows the old path', async () => {
   await free('L4');
   const pid = crypto.randomUUID();
