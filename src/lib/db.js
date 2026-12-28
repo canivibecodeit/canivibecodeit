@@ -223,10 +223,6 @@ const SCHEMA_SQLITE = `
   );
   CREATE INDEX IF NOT EXISTS buildgames_sponsors_host ON buildgames_sponsors (host);
   /* Append-only payment ledger. status = pending | cleared | reversed. */
-  /* Each payment carries the tagline + icon source PROPOSED with it. On the
-     FIRST payment to clear for a sponsor, those freeze onto the sponsor row
-     (first-cleared-payer sets identity, immutable thereafter). Later payments
-     add money only. */
   /* Each payment carries the tagline, icon source AND the screening outcome
      PROPOSED with it. On the FIRST payment to clear for a sponsor, those
      freeze onto the sponsor row (first-cleared-payer sets identity AND the
@@ -1530,7 +1526,6 @@ async function pgDriver() {
       );
       return r.rowCount;
     },
-    // Cumulative cleared, non-reversed total for a sponsor.
     async bgSponsorClearedTotal(sponsorId) {
       const r = await pool.query(
         "SELECT COALESCE(SUM(amount_cents),0) AS t FROM buildgames_payments WHERE sponsor_id = $1 AND status = 'cleared'",
@@ -1538,7 +1533,6 @@ async function pgDriver() {
       );
       return Number(r.rows[0].t);
     },
-    // Board: active sponsors with cleared money, ranked totals attached.
     async bgLeaderboard() {
       const r = await pool.query(
         `SELECT s.*, COALESCE(SUM(p.amount_cents) FILTER (WHERE p.status='cleared'),0) AS cleared_total
@@ -1548,7 +1542,6 @@ async function pgDriver() {
       );
       return r.rows.map(bgSponsorRow);
     },
-    // Admin view: every sponsor with cleared + pending totals.
     async bgSponsorsForAdmin() {
       const r = await pool.query(
         `SELECT s.*,
@@ -2630,9 +2623,6 @@ export async function updatePurchase(id, fields, whereStatusIn, guard) {
   return (await getDriver()).updatePurchase(id, fields, whereStatusIn, guard);
 }
 
-/* A subscription's card end, computed in the same statement from the row's
-   own paid_through and shift_ms: two events landing together can never write
-   an end from a paid_through the other one already moved. */
 /* A paid renewal in ONE statement: paid_through moves forward and the card's
    end follows it, or nothing changes at all. A failure can never leave a
    recorded payment whose card was not extended (a redelivery would then see

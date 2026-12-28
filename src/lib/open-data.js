@@ -383,7 +383,6 @@ export const FILES = {
   },
 };
 
-// Sorted by slug: the shared list can be reordered by a page that rendered before.
 const sortedApps = () => [...allApps()].sort((a, b) => (a.slug < b.slug ? -1 : 1));
 
 /* What was worked out, for as long as the entries are the same. The site reads
@@ -411,7 +410,6 @@ const median = (list) => {
   return s.length === 0 ? null : s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
 const share = (n, of) => Math.round((n / of) * 100);
-// How many rows were last checked in each month, newest first.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const perMonth = (days) => {

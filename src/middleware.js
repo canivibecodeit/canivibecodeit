@@ -10,10 +10,6 @@ import { clientIp, originVerdict } from './lib/request.js';
 import { trailingSlashTarget } from './lib/trailing-slash.js';
 import { pathRedirectTarget } from './lib/path-redirects.js';
 
-/* The Cloudflare origin lock lives in lib/request.js (a leaf util) so this
-   middleware and clientIp share exactly one verdict. See the doc-comment
-   there for the three-state ladder. */
-
 // Session-varying surfaces, plus the token-carrying study previews: never
 // cacheable, anywhere. Everything else on the site stays cache-friendly for
 // the ~99% anonymous traffic.

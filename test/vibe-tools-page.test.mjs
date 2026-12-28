@@ -122,7 +122,6 @@ test('the page and the app entries agree, whatever the day either was read', () 
 });
 
 test('the prices printed are those of the app entries', () => {
-  // the entry's price is the one printed
   const t = { slugs: ['x'], plans: [{ name: 'Pro', tier: 'Pro', monthly: 20, yearly: 18 }, { name: 'Team', monthly: 60, yearly: null }] };
   const entry = { pricing: { tiers: [{ name: 'Pro', monthly: 25, annualPerMonth: null }] } };
   assert.deepEqual(withEntryPrices(t, entry).plans.map((p) => [p.monthly, p.yearly]), [[25, 18], [60, null]]);
