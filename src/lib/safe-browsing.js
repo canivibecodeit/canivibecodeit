@@ -1,10 +1,8 @@
 /* Google Safe Browsing v4 lookup for links people submit.
 
-   Policy: fail to HELD, not to live. Earlier this failed OPEN (an API error
-   was indistinguishable from "clean"), which let an attacker burn the quota
-   and then post a payload into the outage window (audit H3). Now the caller
-   gets a three-way answer — clean / threat / unknown — and unknown queues the
-   entry for a human instead of listing it. A positive match always holds. */
+   Policy: fail to HELD, not to live. The answer is clean, threat or unknown,
+   and an entry is held for a human on a match and on unknown, so an outage or
+   a used-up quota never lets a link through unchecked. */
 
 const THREAT_TYPES = [
   'MALWARE',
@@ -15,15 +13,12 @@ const THREAT_TYPES = [
 
 export const safeBrowsingOn = () => !!process.env.GOOGLE_SAFEBROWSING_KEY;
 
-// Explicit, mirror-only opt-out: run the gate OFF and list entries unchecked.
-// Production never sets this, so a missing key there is a hard failure rather
-// than a silent no-gate (audit H3-4). Set only on the test mirror.
+// Opt-out for the test mirror only: list entries unchecked. Never set it in
+// production.
 export const uncheckedAllowed = () => ['1', 'true'].includes(process.env.CHALLENGE_ALLOW_UNCHECKED ?? '');
 
-/* Entry assertion: while the Build Games are live, the malware gate must be
-   armed OR the operator must have explicitly opted into unchecked mode. A
-   missing key with no opt-out throws, so "unset" can't silently mean "no
-   gate". */
+/* While the Build Games are live, a missing key without the opt-out throws, so
+   "unset" can't silently mean "no gate". */
 export function assertSafeBrowsingReady() {
   if (process.env.BUILDGAMES_LIVE && !process.env.GOOGLE_SAFEBROWSING_KEY && !uncheckedAllowed()) {
     throw new Error(

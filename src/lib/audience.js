@@ -136,9 +136,7 @@ export const FALLBACK = {
   live: false,
 };
 
-/* The cache. Built with its reads and clock injectable so the rules can be
-   tested without PostHog: six-hour TTL, stale figures kept on failure,
-   one refresh in flight at a time, a bounded wait on a cold cache. */
+// The cache. Reads and clock are passed in, so the tests need no PostHog.
 export const RETRY_MS = 5 * 60 * 1000;
 
 export function createAudienceCache({ read, now = Date.now, ttlMs = TTL_MS, waitMs = WAIT_MS, retryMs = RETRY_MS } = {}) {

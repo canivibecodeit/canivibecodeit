@@ -254,10 +254,9 @@ const SCHEMA_SQLITE = `
     reason TEXT,
     created_at INTEGER NOT NULL
   );
-  /* Build Games ENTRIES (the builders, not the sponsors). Not publicly
-     listed yet — judging renders them later. edit_token authorises edits
-     token-only (same mechanic as the payment details token), UNIQUE so the
-     lookup is indexed and two entries can never share a token. */
+  /* Build Games ENTRIES (the builders, not the sponsors). edit_token alone
+     authorises edits (like the payment details token), UNIQUE so the lookup
+     is indexed and two entries can never share a token. */
   CREATE TABLE IF NOT EXISTS buildgames_entries (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -802,9 +801,6 @@ function buildParts(fields) {
   return keys;
 }
 
-// Postgres hands BIGINT back as strings; the pages do date maths on these.
-const BUILD_NUMERIC = ['created_at', 'updated_at'];
-
 function numericRow(cols) {
   return (row) => {
     if (!row) return null;
@@ -814,11 +810,9 @@ function numericRow(cols) {
   };
 }
 
-const buildRow = numericRow(BUILD_NUMERIC);
+const buildRow = numericRow(['created_at', 'updated_at']);
 
-/* Build Games sponsors: writable fields for admin/moderation updates, and the
-   BIGINT columns for the PG string→number fix. cleared_total/pending_total are
-   query-computed and coerced here too when present. */
+// Build Games sponsors: writable fields for admin/moderation updates.
 const BG_SPONSOR_FIELDS = ['status', 'held_reason', 'tagline', 'icon_url', 'first_cleared_at', 'last_checked_at', 'check_result', 'name'];
 
 function bgSponsorParts(fields) {
@@ -827,6 +821,7 @@ function bgSponsorParts(fields) {
   return keys;
 }
 
+// cleared_total and pending_total are there only when the query computes them.
 function bgSponsorRow(row) {
   if (!row) return null;
   const out = { ...row };
@@ -836,9 +831,8 @@ function bgSponsorRow(row) {
   return out;
 }
 
-/* Build Games entries: writable fields for the token-authorised edit path,
-   and the BIGINT columns for the PG string→number fix. Same rule as
-   PURCHASE_FIELDS: names reach SQL as identifiers, never from a request. */
+/* Build Games entries: writable fields for the token-authorised edit path. Same
+   rule as PURCHASE_FIELDS: names reach SQL as identifiers, never from a request. */
 const BG_ENTRY_FIELDS = ['name', 'handle', 'demo_url', 'repo_url', 'blurb', 'newsletter_optin', 'status', 'updated_at'];
 
 function bgEntryParts(fields) {
@@ -849,7 +843,7 @@ function bgEntryParts(fields) {
 
 const bgEntryRow = numericRow(['created_at', 'updated_at', 'newsletter_optin']);
 
-/* Model demos: writable fields for the curation API, BIGINT coercion. */
+// Model demos: writable fields for the curation API.
 const MD_FIELDS = [
   'author_handle', 'author_name', 'author_avatar_url', 'text', 'media_kind', 'media_url',
   'poster_url', 'width', 'height', 'featured_order', 'status', 'fetched_at', 'updated_at',

@@ -40,9 +40,8 @@ const QUERY = `
 /* Server-side event capture through the public ingest key. Fire-and-forget:
    analytics may never fail a user-facing request. ~58% of this audience blocks
    client analytics, so conversion events (signups) are counted here, where they
-   actually happen — the client-side capture for those events was removed, this
-   is the only writer. $process_person_profile:false keeps every event at the
-   anonymous billing rate (nothing may ever call identify — see quota notes). */
+   actually happen, and nowhere else. $process_person_profile:false keeps every
+   event at the anonymous billing rate; nothing may ever call identify. */
 const INGEST = process.env.POSTHOG_INGEST_HOST || 'https://eu.i.posthog.com';
 const PUBLIC_KEY = process.env.POSTHOG_KEY;
 

@@ -210,9 +210,8 @@ async function detailsReminders(db, now) {
   }
 }
 
-/* End-of-term reminders, automated next-run offers and the weekly stats email
-   were removed 2026-08-05: sponsors get transactional email only. Renewals are
-   Rob, personally, by DM. */
+/* Sponsors get transactional email only: no end-of-term reminders, offers or
+   stats mails from here. Renewals run in src/lib/sponsor-subscriptions.js. */
 
 async function robNudges(db, now) {
   const stale = await db.all(

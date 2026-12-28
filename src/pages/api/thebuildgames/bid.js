@@ -116,9 +116,8 @@ export async function POST({ request, clientAddress }) {
   // take a payment we'd have to hold or refund while Rob sleeps. Admin `add`
   // remains the exception path for judgment calls.
   if (screen.verdict !== 'ok') {
-    // Refusals are logged, not emailed — operator's call (Aug 28): refusal
-    // mail was noise next to the money alerts. The log line keeps the link
-    // visible for diagnosing false refusals (bot-walled legit sites).
+    // Logged, not mailed (the mails were noise). The link in the log helps with
+    // false refusals of sites that block bots.
     console.log(`bg bid refused at screening: ${screen.reason || 'flagged'} · ${String(body.link).slice(0, 200)}`);
     return json({ error: "that link can't be listed automatically — nothing was charged" }, 403);
   }

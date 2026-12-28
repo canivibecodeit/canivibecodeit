@@ -42,12 +42,11 @@ export function clientIp(request, astroClientAddress) {
       const cf = request.headers.get('cf-connecting-ip');
       if (cf) return cf;
     }
-    // Locked but not edge-verified: trust no client-supplied IP header.
+    // Locked but not edge-verified: trust no client-supplied IP header, and not
+    // astroClientAddress either: it reads x-forwarded-for once
+    // security.allowedDomains is set.
     return 'unknown';
   }
-  // The literal 'unknown' fallback, not astroClientAddress: Astro's
-  // clientAddress starts trusting x-forwarded-for if security.allowedDomains
-  // is ever set, which would silently reopen the spoof this closes.
   return (
     request.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
     astroClientAddress ||
@@ -115,7 +114,7 @@ const stripNul = (v) => (typeof v === 'string' ? v.replaceAll('\0', '') : v);
 
 // maxBytes: read the body through a counting reader and give up as soon as
 // it runs over, so an endpoint can refuse a large body before parsing any
-// of it (nginx alone allows 50 MB). Throws BodyTooLarge; callers answer 413.
+// of it (nginx alone allows 50 MB). Throws BodyTooLarge.
 export class BodyTooLarge extends Error {}
 
 async function readCapped(request, maxBytes) {

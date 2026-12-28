@@ -3,8 +3,6 @@
    in one place: no "verified", ever — a build is what the maker told us). */
 import { randomBytes } from 'node:crypto';
 
-/* ---------- ids ---------- */
-
 const ID_ALPHABET = 'abcdefghjkmnpqrstvwxyz23456789';
 
 export function newId(prefix) {
@@ -17,10 +15,8 @@ export const BUILD_ID_RE = /^b_[a-z2-9]{10}$/;
 // Where a build's share card lives in storage.
 export const shareCardKey = (buildId) => `builds/og/${buildId}.png`;
 
-/* ---------- "how many goes?" vocab ---------- */
-
-// Self-declared, disclosed, never judged. The answer decides what the form
-// asks for next: near one-shot the prompt IS the content; weeks in, the
+// "How many goes?" is self-declared, disclosed, never judged. The answer decides
+// what the form asks for next: near one-shot the prompt IS the content; weeks in, the
 // story of what actually got it done is; a failure only owes "where it broke".
 export const GOES = {
   one: 'one shot',
@@ -66,8 +62,6 @@ export function chatFactLine(build) {
   return `no chat link on file · ${t} can show one`;
 }
 
-/* ---------- display helpers ---------- */
-
 export function ago(ts) {
   if (!ts) return '';
   const s = Math.max(0, (Date.now() - ts) / 1000);
@@ -108,8 +102,6 @@ export function buildHref(names, build) {
   const u = names.get(build.user_id);
   return u?.handle && build.slug ? `/builds/${u.handle}/${build.slug}` : `/builds/${build.id}`;
 }
-
-/* ---------- maker handles ---------- */
 
 // Claimed once, unique case-insensitive, lives in URLs: keep it URL-plain.
 export const HANDLE_RE = /^[a-z0-9][a-z0-9_-]{2,19}$/i;

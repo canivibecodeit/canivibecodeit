@@ -21,12 +21,8 @@ export const STUDIES = [
     // The death-list entry the study is about: its moat tags drive the
     // highlighted rows of the "which moats actually held" chart.
     subjectSlug: 'ahrefs',
-    // No description here: the meta description and the index card line are
-    // derived from the article's own standfirst at build time (studyDescription),
-    // so the frozen article fixes them without touching the registry.
-    // Logo: the official Ahrefs wordmark, reuse granted to the study;
-    // source noted in logoSource. Shown once, next to the top paid label,
-    // capped at 30px tall (the site's own mark is 30px).
+    // Logo: the official Ahrefs wordmark, reuse granted to the study; source in
+    // logoSource.
     sponsor: {
       name: 'Ahrefs',
       url: 'https://ahrefs.com',

@@ -51,15 +51,12 @@ export function privateAddress(ip) {
   );
 }
 
-// The pinned lookup: resolve, reject if ANY resolved address is private
-// (a mix of public and private answers is itself a rebind tell), hand back
-// a single vetted address. Rejecting-if-any keeps a hostile resolver from
-// hiding an internal address behind a public one across retries.
+// One private answer refuses them all: a mix is itself a rebind tell, and a
+// retry could otherwise reach the internal address behind the public one.
 function pinnedLookup(hostname, options, callback) {
   dnsLookup(hostname, { all: true, verbatim: true }, (err, addresses) => {
     if (err) return callback(err);
     if (!addresses || addresses.length === 0) return callback(new Error('no address'));
-    // Reject if ANY answer is private — a mix is itself a rebind tell.
     for (const a of addresses) {
       if (privateAddress(a.address)) {
         return callback(new Error(`blocked private address for ${hostname}`));
