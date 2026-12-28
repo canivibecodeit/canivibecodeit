@@ -176,6 +176,23 @@ test('a part refund leaves the placement and the amount alone and tells Rob; a f
   assert.equal(toRob(/games refund/).length, 1);
 });
 
+test('a checkout that completes without being paid: Rob hears once, nothing is listed', async () => {
+  for (const status of ['unpaid', 'no_payment_required']) {
+    const { id, sponsorId, session } = await bid();
+    mails.length = 0;
+    const s = { ...session, payment_status: status };
+    await Promise.all([deliver('checkout.session.completed', s), deliver('checkout.session.completed', s)]);
+    await deliver('checkout.session.completed', s);
+    assert.equal(mails.length, 1);
+    assert.equal(toRob(status === 'unpaid' ? /NOT PAID yet/ : /without a payment/).length, 1);
+    assert.equal((await db.bgPaymentById(id)).status, 'pending');
+    assert.equal((await db.bgSponsorById(sponsorId)).first_cleared_at, null);
+    // The same checkout arriving as paid clears as usual.
+    await deliver('checkout.session.completed', session);
+    assert.equal((await db.bgPaymentById(id)).status, 'cleared');
+  }
+});
+
 test('a refund that cannot be written answers 500; the redelivery takes the payment off', async () => {
   const { id, session } = await bid();
   await deliver('checkout.session.completed', session);
