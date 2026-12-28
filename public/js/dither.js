@@ -616,7 +616,6 @@
 
       const AGENT_NAMES = {
         'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor', raw: 'raw copy',
-        unknown: 'unknown',
       };
       const pairs = [
         ['#chart-pages', data.pages?.map((r) => ({ label: r.p, n: r.n })), 'views · 7d', 150],

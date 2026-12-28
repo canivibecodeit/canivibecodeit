@@ -24,27 +24,6 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
   };
 
-  const copyText = async (text) => {
-    if (navigator.clipboard && window.isSecureContext) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return true;
-      } catch {}
-    }
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');
-    ta.style.cssText = 'position:fixed;left:-9999px;top:0';
-    document.body.appendChild(ta);
-    ta.select();
-    let ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch {}
-    ta.remove();
-    return ok;
-  };
-
   const jsonPost = (url, method, body) =>
     fetch(url, {
       method,

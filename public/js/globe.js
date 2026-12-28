@@ -406,7 +406,6 @@
     /* ---------- keep the numbers and feed fresh ---------- */
     const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US'));
     const renderData = () => {
-      if (!data) return;
       const live = document.getElementById('g-live');
       const sub = document.getElementById('g-sub');
       const feedEl = document.getElementById('g-feed');

@@ -173,7 +173,6 @@
       const form = $('[data-bid-form][data-collapsible]');
       bidOpen.addEventListener('click', (e) => {
         e.preventDefault();
-        if (!form) return;
         form.hidden = !form.hidden;
         if (!form.hidden) {
           form.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -187,7 +186,6 @@
     if (topOpen) {
       const form = $('[data-top-form]');
       topOpen.addEventListener('click', () => {
-        if (!form) return;
         form.hidden = !form.hidden;
         if (!form.hidden) form.querySelector('input[name="link"]').focus();
       });

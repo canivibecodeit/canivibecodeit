@@ -1261,21 +1261,17 @@
 
     /* ---------- reveal on scroll ---------- */
     const revealables = $$('.reveal');
-    if (revealables.length && 'IntersectionObserver' in window) {
-      const io = new IntersectionObserver(
-        (entries) =>
-          entries.forEach((en) => {
-            if (en.isIntersecting) {
-              en.target.classList.add('in');
-              io.unobserve(en.target);
-            }
-          }),
-        { threshold: 0.15 }
-      );
-      revealables.forEach((el) => io.observe(el));
-    } else {
-      revealables.forEach((el) => el.classList.add('in'));
-    }
+    const io = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((en) => {
+          if (en.isIntersecting) {
+            en.target.classList.add('in');
+            io.unobserve(en.target);
+          }
+        }),
+      { threshold: 0.15 }
+    );
+    revealables.forEach((el) => io.observe(el));
   };
 
   /* astro:page-load fires on the initial load too, but on slow pages the

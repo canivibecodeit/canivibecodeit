@@ -19,7 +19,6 @@
     const revertBtn = box.querySelector('[data-icon-revert]');
     const targets = box.dataset.targets ? document.querySelectorAll(box.dataset.targets) : [];
     const hidden = box.dataset.hidden ? document.querySelector(box.dataset.hidden) : null;
-    if (!input || !img) return;
 
     const say = (text, bad) => {
       msg.textContent = text;
