@@ -9,12 +9,12 @@
    - everything under /api/ (webhooks, checkout, sign-in callbacks), the
      PostHog proxy and Astro's own asset routes;
    - the private pages that carry tokens or sessions (admin, sponsor details
-     and stats, Build Games details/entry/judging, account, sign-in, study
+     and stats, Build Games details/entry, account, sign-in, study
      previews). They are noindex; Base.astro strips the slash from their
      canonical instead. */
 
 const SKIP =
-  /^\/(api|ph|_astro|_image|_server-islands|admin|account|signin|sponsor\/details|sponsor\/stats|thebuildgames\/(details|entry|judging)|studies\/p)(\/|$)/;
+  /^\/(api|ph|_astro|_image|_server-islands|admin|account|signin|sponsor\/details|sponsor\/stats|thebuildgames\/(details|entry)|studies\/p)(\/|$)/;
 
 /* The Location for a trailing-slash twin, or null to serve the request as
    is. `url` is a URL (Astro's context.url). */

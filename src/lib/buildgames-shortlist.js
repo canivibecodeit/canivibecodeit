@@ -1,25 +1,64 @@
-/* The judging shortlist, from the repo. The real list is
-   src/data/buildgames-shortlist.json (an array of {rank, entryId?, name,
-   handle, demoUrl, repoUrl, blurb, oneLine, ...}); it is picked up at build
-   time through a glob, so its absence is not an error: the judging pages
-   simply 404 until it lands. For development the mirror can run on the
-   sample file with BUILDGAMES_JUDGING_SAMPLE=1; production never sets that,
-   so placeholder rows can never reach a judge. */
-import { normaliseShortlist } from './buildgames-judging.js';
-import sample from '../data/buildgames-shortlist.sample.json';
+/* The finalists of The Build Games, from src/data/buildgames-shortlist.json
+   (an array of {rank, entryId, name, product, handle, demoUrl, oneLine,
+   ...}). The results page and the winner tiles on the game page join it
+   with lib/buildgames-results.js by entry key. */
+import FILE from '../data/buildgames-shortlist.json' with { type: 'json' };
 
-const files = import.meta.glob('../data/buildgames-shortlist.json', { eager: true, import: 'default' });
-const real = files['../data/buildgames-shortlist.json'] ?? null;
-
-let cache;
-
-// The normalised shortlist, or null when judging is not available.
-export function shortlist() {
-  if (cache !== undefined) return cache;
-  if (real) cache = normaliseShortlist(real);
-  else if (['1', 'true'].includes(process.env.BUILDGAMES_JUDGING_SAMPLE ?? '')) cache = normaliseShortlist(sample);
-  else cache = null;
-  return cache;
+// Entry key: the stable id the results name an entry by. The file may carry
+// an entryId; otherwise the name, slugified. Never the rank, which can move.
+export function entryKey(entry) {
+  const id = typeof entry?.entryId === 'string' ? entry.entryId.trim() : '';
+  if (id) return id.toLowerCase().replace(/[^a-z0-9_]+/g, '-').replace(/^-|-$/g, '').slice(0, 64);
+  const name = String(entry?.name ?? '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 64);
+  return name;
 }
 
-export const shortlistIsSample = () => !real;
+const cleanText = (v, max) =>
+  typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\ufeff]/g, '').trim().slice(0, max) : '';
+
+const cleanUrl = (v) => {
+  if (typeof v !== 'string') return '';
+  try {
+    const u = new URL(v.trim());
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : '';
+  } catch {
+    return '';
+  }
+};
+
+/* The shortlist as the pages use it: one clean object per entry, in rank
+   order, keys unique. Anything the file carries beyond these fields is
+   ignored. Throws on an entry the pages cannot show, so a bad file fails the
+   tests. */
+export function normaliseShortlist(raw) {
+  if (!Array.isArray(raw)) throw new Error('shortlist: expected an array');
+  const seen = new Set();
+  const entries = raw.map((e, i) => {
+    const key = entryKey(e);
+    const name = cleanText(e?.name, 80);
+    if (!key || !name) throw new Error(`shortlist: entry ${i} has no usable name`);
+    if (seen.has(key)) throw new Error(`shortlist: duplicate entry key ${key}`);
+    seen.add(key);
+    const demoUrl = cleanUrl(e?.demoUrl);
+    if (!demoUrl) throw new Error(`shortlist: entry ${key} has no demo url`);
+    return {
+      key,
+      rank: Number.isInteger(e?.rank) ? e.rank : i + 1,
+      name,
+      // What the pages lead with: the product, falling back to the entrant.
+      product: cleanText(e?.product, 80) || name,
+      handle: cleanText(e?.handle, 40).replace(/^@/, ''),
+      demoUrl,
+      oneLine: cleanText(e?.oneLine, 200),
+    };
+  });
+  return entries.sort((a, b) => a.rank - b.rank);
+}
+
+let cache;
+export const shortlist = () => (cache ??= normaliseShortlist(FILE));
