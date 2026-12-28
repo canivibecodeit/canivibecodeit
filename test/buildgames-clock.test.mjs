@@ -98,6 +98,7 @@ test('a page that loads past its target never reloads', () => {
     const p = page({ target: (now) => String(now - behind) });
     p.advance(30_000);
     assert.equal(p.reloads(), 0, `target ${behind} ms in the past: reloads in 30 s`);
+    assert.equal(p.pendingTimeouts(), 0, 'no reload is even scheduled');
     assert.equal(p.cells['[data-cd-secs]'].textContent.toString().replace(/^0+(?=\d)/, ''), '0');
   }
 });
@@ -118,12 +119,4 @@ test('a target that is not a number never reloads', () => {
     p.advance(10_000);
     assert.equal(p.reloads(), 0, JSON.stringify(bad));
   }
-});
-
-test('the loop that happened: before the fix this page reloaded every 1.5 s, now it stays', () => {
-  // What production served from Oct 1: a countdown aimed at the window close, already past.
-  const p = page({ target: (now) => String(now - 2 * 24 * 60 * 60 * 1000) });
-  p.advance(30_000);
-  assert.equal(p.reloads(), 0);
-  assert.equal(p.pendingTimeouts(), 0, 'no reload is even scheduled');
 });

@@ -162,8 +162,7 @@ test('a plan with a minimum number of seats sets "from" only when every plan has
   }
   for (const app of live) {
     const low = cheapestPlan(app);
-    const said = [priceClause(app), costAnswer(app)].filter((t) => / from \$/.test(t));
-    if (low?.minSeats > 1) for (const t of said) assert.match(t, /at least [\d,]+ /, `${app.slug}: ${t}`);
+    if (low?.minSeats > 1) for (const t of [priceClause(app), costAnswer(app)]) assert.match(t, /at least [\d,]+ /, `${app.slug}: ${t}`);
   }
 });
 

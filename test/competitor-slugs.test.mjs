@@ -5,7 +5,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsWithAlternativesPage, getApp } from '../src/lib/apps.js';
 import { paidAlternatives } from '../src/lib/alt-page.js';
-import { COMPETITORS_MAX, saysSalesEnded, validateApp, validateDirectory } from '../src/lib/validate-app.js';
+import { saysSalesEnded, validateApp, validateDirectory } from '../src/lib/validate-app.js';
 
 const base = getApp('moz-pro');
 const has = (problems, word) => problems.some((p) => p.includes(word));
@@ -17,7 +17,6 @@ test('optional: entries without it pass', () => {
 });
 
 test('shape: slugs only, no self-reference, no duplicates, at most 10', () => {
-  assert.equal(COMPETITORS_MAX, 10);
   assert.ok(has(validateApp({ ...base, competitorSlugs: 'semrush' }), 'competitorSlugs'));
   assert.ok(has(validateApp({ ...base, competitorSlugs: ['Semrush'] }), 'competitorSlugs'));
   assert.ok(has(validateApp({ ...base, competitorSlugs: [null] }), 'competitorSlugs'));

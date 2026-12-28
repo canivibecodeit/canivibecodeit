@@ -143,3 +143,12 @@ test('middleware: checkout, webhooks, sign-in and admin reach their handler unch
     assert.equal(res.headers.get('location'), null, `${method} ${p}`);
   }
 });
+
+test('middleware: one 301 hop from /security and /security/', async () => {
+  for (const p of ['/security', '/security/']) {
+    const { res, rendered } = await run('GET', p);
+    assert.equal(res.status, 301, p);
+    assert.equal(res.headers.get('location'), '/category/security', p);
+    assert.equal(rendered, 0);
+  }
+});
