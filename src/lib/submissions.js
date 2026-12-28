@@ -18,6 +18,7 @@ import { CATEGORIES, MOAT_TAGS, allApps, formatUsd, getApp } from './apps.js';
 import { validateApp, SLUG_RE } from './validate-app.js';
 import {
   claimSubmission,
+  consumeRateLimit,
   openSubmissionBySlug,
   rateLimit,
   rerunnableSubmissions,
@@ -265,7 +266,10 @@ async function gh(path, { method = 'GET', body, ok } = {}) {
     throw new ServiceError('github', step, noAnswer(err));
   }
   if (!data || (ok && !ok.includes(res.status))) {
-    throw new ServiceError('github', step, refusal(res.status, data?.message));
+    // A 422's own message is only "Validation Failed"; what failed is in errors.
+    const detail = Array.isArray(data?.errors) && data.errors.find((e) => typeof e?.message === 'string');
+    const message = detail ? `${data.message}: ${detail.message.slice(0, 200)}` : data?.message;
+    throw new ServiceError('github', step, refusal(res.status, message));
   }
   return { status: res.status, data };
 }
@@ -399,14 +403,20 @@ const WAITING = {
   },
 };
 
-function alertWaiting({ service, reason }) {
-  return alertRob(
+const ALERT_MS = 24 * 60 * 60 * 1000;
+
+async function alertWaiting({ service, reason }) {
+  const key = `submit:${service}-alert`;
+  if (!(await rateLimit(key, 1, ALERT_MS))) return;
+  const sent = await alertRob(
     WAITING[service].subject,
     `<p>${WAITING[service].line}</p>
      <p><b>${esc(reason)}</b></p>
      <p>Submissions are saved in the meantime. Once it works again, run them from
      <a href="https://canivibecodeit.com/admin/submissions">/admin/submissions</a> (paste your token).</p>`
   );
+  // Not told after all: the next submission that has to wait tries again.
+  if (!sent) await consumeRateLimit(key, ALERT_MS);
 }
 
 // Resolves to the status the row ended on, and never rejects.
@@ -468,7 +478,7 @@ export async function processSubmission(id, input) {
     await updateSubmission(id, end).catch(() => {});
     if (held) {
       try {
-        if (await rateLimit(`submit:${err.service}-alert`, 1, 24 * 60 * 60 * 1000)) await alertWaiting(err);
+        await alertWaiting(err);
       } catch (e) {
         console.error(`submit waiting alert failed: ${e.message}`);
       }
@@ -488,6 +498,10 @@ async function rerun(row) {
   if (await openSubmissionBySlug(row.slug)) return null; // being worked right now
   if (!(await claimSubmission(row))) return null; // another run has it
   const { id, app_name: name, app_url: url, slug, take, submitter } = await submissionById(row.id);
+  if (!URL.canParse(url)) {
+    await updateSubmission(id, { status: 'failed', error: 'the website address could not be read' });
+    return 'failed';
+  }
   if (getApp(slug) || appByDomain(new URL(url).hostname)) {
     await updateSubmission(id, { status: 'duplicate' });
     return 'duplicate';

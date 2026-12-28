@@ -35,6 +35,7 @@ let draft; // the model's reply as a string
 let ai; // when set: the whole answer of the draft request, as github's
 let calls; // every request: 'github GET /…', 'draft', 'icon', 'mail'
 let mails;
+let mailOk;
 let openPrs; // slug -> url, as GitHub would list them
 const reply = (status, body) =>
   new Response(status === 204 ? null : typeof body === 'string' ? body : JSON.stringify(body), { status });
@@ -78,7 +79,7 @@ globalThis.fetch = async (url, init = {}) => {
   assert.equal(u.host, 'api.resend.com');
   calls.push('mail');
   mails.push(body);
-  return reply(200, { id: 'x' });
+  return mailOk ? reply(200, { id: 'x' }) : reply(500, {});
 };
 
 let db, submissions, submit, admin, logged;
@@ -99,6 +100,7 @@ beforeEach(async () => {
   ai = null;
   calls = [];
   mails = [];
+  mailOk = true;
   openPrs = new Map();
   logged = [];
   console.error = (...a) => logged.push(a.join(' '));
@@ -181,6 +183,36 @@ test('one mail a day with the reason, and never the token', async () => {
   assert.equal(mails[0].to, 'owner@example.test');
   assert.match(mails[0].html, /403 Forbidden for &lt;this&gt; bot/);
   assert.ok(!JSON.stringify([mails, logged]).includes(TOKEN));
+});
+
+test('a mail that fails does not use up the day', async () => {
+  github = refuses;
+  const run = async () => submissions.processSubmission(await row(), { name: 'x', url: 'https://x.example.test', slug: 'x' });
+  mailOk = false;
+  await run();
+  await run();
+  mailOk = true;
+  await run();
+  await run();
+  assert.equal(mails.length, 3); // two that failed, one that went out
+});
+
+test("a 422 is stored with GitHub's first detail, shortened", async () => {
+  const store = async (body) => {
+    github = () => [422, body];
+    const id = await row();
+    await submissions.processSubmission(id, { name: 'x', url: 'https://x.example.test', slug: 'x' });
+    return (await db.submissionById(id)).error;
+  };
+  const message = 'Validation Failed';
+  assert.equal(
+    await store({ message, errors: [{ code: 'custom', message: 'No commits between main and x' }, { message: 'second' }] }),
+    'github: 422 Validation Failed: No commits between main and x'
+  );
+  assert.equal(await store({ message, errors: [{ message: 'y'.repeat(900) }] }), `github: 422 Validation Failed: ${'y'.repeat(200)}`);
+  for (const errors of [undefined, [], [{ code: 'invalid' }], [null], 'odd']) {
+    assert.equal(await store({ message, errors }), 'github: 422 Validation Failed');
+  }
 });
 
 test('no answer from GitHub counts the same, and its error text goes nowhere', async () => {
@@ -335,6 +367,31 @@ test('a rerun pays for no draft when the app is listed, in review or being worke
   assert.ok(!calls.includes('draft'));
 });
 
+test('a stored address that cannot be read ends its row, and the click goes on', async () => {
+  const broken = await row({ status: 'saved', app_url: 'no address' });
+  await new Promise((r) => setTimeout(r, 3));
+  const next = await row({ status: 'saved' });
+  await (await submissions.rerunSubmissions()).finished;
+  assert.deepEqual([await statusOf(broken), await statusOf(next)], ['failed', 'done']);
+  assert.deepEqual(await db.rerunnableSubmissions(), []);
+});
+
+test('a row that changed after the click read it is left alone', async () => {
+  // While the first row runs, someone else settles the second one, and the
+  // third one was run and refused by someone else: saved as before, but later.
+  const ids = [];
+  for (let i = 0; i < 3; i += 1) {
+    ids.push(await row({ status: 'saved' }));
+    await new Promise((r) => setTimeout(r, 3));
+  }
+  const run = await submissions.rerunSubmissions();
+  await db.updateSubmission(ids[1], { status: 'rejected' });
+  await db.updateSubmission(ids[2], { status: 'saved' });
+  await run.finished;
+  assert.deepEqual(await Promise.all(ids.map(statusOf)), ['done', 'rejected', 'saved']);
+  assert.equal(openPrs.size, 1);
+});
+
 test('a row is taken once', async () => {
   const id = await row({ status: 'saved' });
   const read = await db.submissionById(id);
@@ -378,6 +435,30 @@ test('the admin endpoint: token only, by id or the next few, form and JSON', asy
 
   for (let i = 0; i < 8; i += 1) await post({});
   assert.equal((await post({})).status, 429);
+});
+
+test('the admin endpoint takes nothing from another site, the right token or not', async () => {
+  const id = await row({ status: 'saved' });
+  process.env.SITE_URL = 'https://site.example.test';
+  try {
+    const post = (origin) =>
+      admin.POST({
+        request: new Request('https://site.example.test/api/submit/admin', {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded', origin },
+          body: new URLSearchParams({ id }).toString(),
+        }),
+        clientAddress: '10.4.4.4',
+        cookies: { get: () => ({ value: process.env.ADMIN_TOKEN }) },
+      });
+    assert.equal((await post('https://other.example.test')).status, 403);
+    assert.equal(calls.length, 0);
+    assert.equal(await statusOf(id), 'saved');
+    assert.equal((await post('https://site.example.test')).status, 303);
+    await until(async () => (await statusOf(id)) === 'done');
+  } finally {
+    delete process.env.SITE_URL;
+  }
 });
 
 test('the repo-owner check asks again without the token when the token is refused', async () => {
