@@ -117,12 +117,6 @@
       if (miss) miss.classList.toggle('show', shown === 0 && (q.length > 0 || !!activeCat || !!activeVerdict));
       const count = $('#filter-count');
       if (count) count.textContent = shown === rows.length ? '' : `${shown} of ${rows.length}`;
-      // Someone mid-search is looking for one app; an ad or a stats panel wedged
-      // into the results is just noise. Both come back when the filter clears.
-      const filtering = !!q || !!activeCat || !!activeVerdict;
-      $$('.sp-banner, #stats-strip').forEach((b) => {
-        b.style.display = filtering ? 'none' : '';
-      });
       placeGlobe();
     };
 
@@ -224,7 +218,7 @@
       });
     };
 
-    // Sponsor banners keep their slots: only the rows move between them.
+    // The globe strip and the house ad keep their slots: only the rows move.
     const applySort = () => {
       if (!rowsBox) return;
       let ordered = startOrder;
@@ -481,24 +475,6 @@
     };
     if ($('#ticker')) {
       const iv = setInterval(refreshStats, 30000);
-      onLeave(() => clearInterval(iv));
-    }
-
-    /* ---------- public analytics strip ---------- */
-    const strip = $('#stats-strip');
-    if (strip) {
-      const refreshStrip = async () => {
-        try {
-          const res = await fetch('/api/analytics');
-          const s = await res.json();
-          if (s.unavailable) return;
-          Object.entries(s).forEach(([k, v]) => {
-            const el = $(`[data-stat="${k}"]`, strip);
-            if (el && v != null) el.textContent = Number(v).toLocaleString('en-US');
-          });
-        } catch {}
-      };
-      const iv = setInterval(refreshStrip, 60000);
       onLeave(() => clearInterval(iv));
     }
 
@@ -1073,14 +1049,10 @@
     });
 
     /* ---------- sponsors ---------- */
-    $$('.sp-card, .sp-banner, .sp-tape-item').forEach((el) =>
+    $$('.sp-card, .sp-tape-item').forEach((el) =>
       el.addEventListener('click', () => {
         const slot = el.dataset.slot || 'none';
-        const surface = el.classList.contains('sp-card')
-          ? 'rail'
-          : el.classList.contains('sp-tape-item')
-            ? 'tape'
-            : 'banner';
+        const surface = el.classList.contains('sp-card') ? 'rail' : 'tape';
         track('sponsor_slot_click', { slot, state: el.dataset.state, surface });
         // First-party copy of live-placement clicks (slot + surface + country),
         // logged server-side. Our own house card looks live but is nobody's
