@@ -862,7 +862,7 @@ function trialLength(caps) {
   return /(?:^|; ?)(?:a )?free trial\b/i.test(caps) ? 'a free trial' : null;
 }
 
-const NOT_A_FREE_PLAN = /^no\b|\bno (?:[a-z-]+ ){0,2}free (?:tier|plan)\b|^\$0(?!;)|\$0 base plan|\btakes \d/i;
+export const NOT_A_FREE_PLAN = /^no\b|\bno (?:[a-z-]+ ){0,2}free (?:tier|plan)\b|^\$0(?!;)|\$0 base plan|\btakes \d/i;
 
 /* Do the plan table and the free-tier line say the same thing? 'yes' or 'no',
    else null: a $0 row next to "no free tier" (a trial, a pay-as-you-go plan),

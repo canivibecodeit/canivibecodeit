@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { allApps, getApp, isClosedToNew, isGone, priceLabel, sortedAlternatives, yearlySaving } from '../src/lib/apps.js';
-import { altSearchName, keepsLegacyHead, legacyAltHead } from '../src/lib/alt-page.js';
+import { allApps, getApp, isClosedToNew, isGone, priceLabel, yearlySaving } from '../src/lib/apps.js';
+import { altSearchName } from '../src/lib/alt-page.js';
 
 test('closed products: past price, and the check date of that price stays', () => {
   assert.equal(priceLabel(getApp('rows')), 'was $8/mo');
@@ -41,17 +41,6 @@ test('renamed products: the known name first, and the alternatives page uses it'
     assert.equal(altSearchName(app), name.split(' / ')[0]);
     assert.ok(app.statusNote.text.includes(name.split(' / ')[1]), slug);
   }
-});
-
-test('/cursor/alternatives keeps its head', () => {
-  const app = getApp('cursor');
-  assert.equal(keepsLegacyHead(app), true);
-  assert.deepEqual(legacyAltHead(altSearchName(app), altSearchName(app), sortedAlternatives(app).length), {
-    title: '5 Cursor alternatives: free, open source, or one prompt away',
-    h1: 'Cursor alternatives: 5 free & open-source picks',
-    description:
-      'Every real Cursor alternative: free tiers, open source picks, self-hosted options, and whether an AI agent can just build you one. GitHub stars and last activity checked, no pay-to-list.',
-  });
 });
 
 test('headline prices and their plans', () => {

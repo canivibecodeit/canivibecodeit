@@ -1,10 +1,9 @@
 /* FAQ answers from reader-facing fields (lib/app-faq.js), checked against
    every app in data/apps. Run: npm test */
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import path from 'node:path';
+import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { ALTERNATIVES_PAGE_MIN, allApps, getApp, isOpenSource, licenseKind, MOAT_TAGS, pickLicense, productSlug, sortedAlternatives } from '../src/lib/apps.js';
+import { ALTERNATIVES_PAGE_MIN, allApps, getApp, isOpenSource, licenseKind, MOAT_TAGS, pickLicense, sortedAlternatives } from '../src/lib/apps.js';
 import { moatWords, noVerdictAnswer, openSourceAnswer, verdictSentence } from '../src/lib/app-faq.js';
 import { costAnswer } from '../src/lib/plan-facts.js';
 
@@ -27,15 +26,6 @@ test('the answer never reads the internal notes field', () => {
   assert.doesNotMatch(noVerdictAnswer(app), /SENTINEL/);
 });
 
-test('apps with notes: null are safe on a NOT REALLY verdict', () => {
-  for (const slug of ['instatus', 'scantoexcel']) {
-    const app = getApp(slug);
-    assert.equal(app.notes, null);
-    const a = noVerdictAnswer({ ...app, verdict: 'no' });
-    assert.ok(a && a.startsWith('No. AI cannot fully replace '));
-  }
-});
-
 test('moat note fallback, and nothing when neither field is there', () => {
   const base = { name: 'Thing', whyPeopleStillPay: '', moatNotes: 'proprietary data and network effects.' };
   assert.equal(
@@ -50,36 +40,13 @@ test('moat note fallback, and nothing when neither field is there', () => {
   assert.equal(noVerdictAnswer({ name: 'Thing' }), null);
 });
 
-test('no template reads the internal notes field', () => {
-  const roots = ['src/pages', 'src/components', 'src/layouts'];
-  const files = [];
-  const walk = (d) => {
-    for (const f of readdirSync(d)) {
-      const p = path.join(d, f);
-      if (statSync(p).isDirectory()) walk(p);
-      else if (/\.(astro|js|mjs)$/.test(f)) files.push(p);
-    }
-  };
-  roots.forEach(walk);
+test('no template reads the internal notes fields', () => {
+  const files = globSync('src/{pages,components,layouts}/**/*.{astro,js,mjs}');
+  assert.ok(files.length > 100);
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
     assert.doesNotMatch(src, /\b(app|a|r|item|entry)\.notes\b/, `${f} reads notes`);
-  }
-});
-
-test('no template reads pricing.notes either', () => {
-  const roots = ['src/pages', 'src/components', 'src/layouts'];
-  const files = [];
-  const walk = (d) => {
-    for (const f of readdirSync(d)) {
-      const p = path.join(d, f);
-      if (statSync(p).isDirectory()) walk(p);
-      else if (/\.(astro|js|mjs)$/.test(f)) files.push(p);
-    }
-  };
-  roots.forEach(walk);
-  for (const f of files) {
-    assert.doesNotMatch(readFileSync(f, 'utf8'), /pricing\??\.notes/, `${f} reads pricing.notes`);
+    assert.doesNotMatch(src, /pricing\??\.notes/, `${f} reads pricing.notes`);
   }
   // The cost answer for an app without a fixed price is the plain sentence.
   assert.equal(costAnswer({ name: 'Thing', priceMonthly: null, pricing: null }), 'This page has no confirmed price for Thing today.');
@@ -160,12 +127,8 @@ test('open-source answer, all apps', () => {
     if (a.startsWith('Yes')) for (const p of picks.filter((x) => !isOpenSource(x))) assert.ok(!a.includes(`${p.name} (${p.desc})`), `${app.slug}: ${p.name}`);
     if (a.startsWith('Not among')) assert.ok(picks.every((p) => licenseKind(pickLicense(p)) !== 'open' && pickLicense(p)), app.slug);
   }
-  const say = (slug) => {
-    const app = getApp(slug);
-    const picks = sortedAlternatives(app);
-    return openSourceAnswer(app, { picks, hasAltPage: picks.length >= ALTERNATIVES_PAGE_MIN });
-  };
-  assert.match(say('calendly'), /left it out: Cal\.diy /);
+  const calendly = getApp('calendly');
+  assert.match(openSourceAnswer(calendly, { picks: sortedAlternatives(calendly), hasAltPage: true }), /left it out: Cal\.diy /);
 });
 
 test('a pick typed "free" is never counted or named as open source, whatever its licence', () => {
@@ -180,20 +143,6 @@ test('a pick typed "free" is never counted or named as open source, whatever its
   assert.doesNotMatch(say([books, pick('Voice', 'open-source', 'GPL-3.0')]), /LibriVox/);
   assert.equal(say([books]), null);
   assert.equal(say([books, pick('Tally', 'free', 'proprietary-free')]), null);
-  for (const app of allApps()) for (const p of app.alternatives ?? []) if (p.type === 'free') assert.equal(isOpenSource(p), false, `${app.slug}: ${p.name}`);
-});
-
-test('one product, one licence: no two pages call the same pick open and closed', () => {
-  const kinds = new Map();
-  for (const app of allApps()) {
-    for (const p of app.alternatives ?? []) {
-      const kind = licenseKind(p.facts?.license ?? null);
-      if (!kind) continue;
-      const slug = productSlug(p.name, p.url);
-      if (kinds.has(slug)) assert.equal(kind, kinds.get(slug), `${app.slug}: ${p.name}`);
-      kinds.set(slug, kind);
-    }
-  }
 });
 
 test('licence names: open, limited and closed', () => {

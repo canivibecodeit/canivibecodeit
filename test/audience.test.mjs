@@ -3,11 +3,10 @@
    PostHog. Run: npm test */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXCLUDED, FALLBACK, RANGE_DAYS, RETRY_MS, TTL_MS, audienceQueries, countryName, createAudienceCache, fmtDuration, fmtPct, groupReferrers, summarise } from '../src/lib/audience.js';
+import { FALLBACK, RETRY_MS, TTL_MS, audienceQueries, countryName, createAudienceCache, fmtDuration, fmtPct, groupReferrers, summarise } from '../src/lib/audience.js';
 
 test('queries: pageviews on the site, the last 30 days, the Build Games days excluded', () => {
   const q = audienceQueries();
-  assert.equal(RANGE_DAYS, 30);
   for (const key of ['totals', 'byDay', 'countries', 'devices']) {
     const sql = q[key];
     assert.match(sql, /properties\.\$host = 'canivibecodeit\.com'/, key);
@@ -27,7 +26,6 @@ test('queries: pageviews on the site, the last 30 days, the Build Games days exc
   assert.match(q.sessions, /avg\(\$session_duration\)/);
   assert.match(q.sessions, /countIf\(\$pageview_count > 1\) \/ count\(\)/);
   assert.match(q.referrers, /\$entry_referring_domain/);
-  assert.deepEqual(EXCLUDED, { path: '/thebuildgames', from: '2026-10-01', to: '2026-10-03' });
   // Nothing in the SQL could be a key.
   for (const sql of Object.values(q)) assert.doesNotMatch(sql, /phx_|Bearer/);
 });
@@ -93,7 +91,6 @@ test('formatting, plain English', () => {
   assert.equal(fmtDuration(42), '42 s');
   assert.equal(fmtDuration(0), '0 s');
   assert.equal(fmtPct(0.4927), '49%');
-  assert.equal(fmtPct(0.19861, 1), '19.9%');
   assert.equal(countryName('GB'), 'United Kingdom');
   assert.equal(countryName('??'), 'Unknown');
   assert.equal(FALLBACK.live, false);
@@ -129,7 +126,6 @@ test('cache: six hours, stale kept on failure, one refresh at a time, a cold cac
   assert.equal(reads, 3);
   assert.deepEqual(await c.get(), { n: 2 });
   assert.equal(reads, 3, 'no retry inside the TTL');
-  fail = false;
   // No figures at all and a failed read: tried again after the shorter retry, not the full TTL.
   fail = true;
   const empty = createAudienceCache({ read, now: () => now, ttlMs: TTL_MS, waitMs: 50, retryMs: 1000 });

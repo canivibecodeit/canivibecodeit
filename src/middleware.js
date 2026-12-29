@@ -10,13 +10,8 @@ import { clientIp, originVerdict } from './lib/request.js';
 import { trailingSlashTarget } from './lib/trailing-slash.js';
 import { pathRedirectTarget } from './lib/path-redirects.js';
 
-/* The Cloudflare origin lock lives in lib/request.js (a leaf util) so this
-   middleware and clientIp share exactly one verdict. See the doc-comment
-   there for the three-state ladder. */
-
 // Session-varying surfaces, plus the token-carrying study previews: never
-// cacheable, anywhere. Everything else on the site stays cache-friendly for
-// the ~99% anonymous traffic.
+// cacheable, anywhere.
 const PRIVATE_PATH = /^\/(api\/auth\/|api\/stack|api\/account|account\/?$|signin\/?$|studies\/p\/)/;
 
 // The audience page's figures are read at boot so its first render after a
@@ -25,7 +20,6 @@ warmAudience();
 
 export async function onRequest(context, next) {
   context.locals.user = null;
-  context.locals.session = null;
 
   const path = context.url.pathname;
 
@@ -87,15 +81,13 @@ export async function onRequest(context, next) {
         const auth = await getAuth();
         const session = await auth.api.getSession({ headers: context.request.headers });
         context.locals.user = session?.user ?? null;
-        context.locals.session = session?.session ?? null;
       }
     } catch {
       // logged-out render; the visitor can sign in again
     }
   }
 
-  // The flood guard (lib/flood-guard.js) stands between the request and the
-  // render: in calm traffic it only renders, as before.
+  // The flood guard (lib/flood-guard.js) stands between request and render.
   return Promise.resolve(guardPage(context, () => next())).then((res) => {
     try {
       res.headers.set('Strict-Transport-Security', 'max-age=15552000');

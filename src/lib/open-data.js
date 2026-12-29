@@ -212,7 +212,6 @@ function productStatus(app) {
 
 // The app's own free plan is no pick for it, here as on the site.
 const freePicks = (app) => (app.alternatives ?? []).filter((a) => !a.ownFreePlan);
-const pageUrl = (app) => `https://canivibecodeit.com/${app.slug}`;
 function appRow(app) {
   const p = app.pricing ?? {};
   // Where the day is the plan table's, the page is the table's as well.
@@ -224,7 +223,7 @@ function appRow(app) {
   return {
     slug: app.slug,
     name: app.name,
-    page: pageUrl(app),
+    page: `https://canivibecodeit.com/${app.slug}`,
     website: app.domain,
     category: app.category,
     verdict: app.verdict,
@@ -383,7 +382,6 @@ export const FILES = {
   },
 };
 
-// Sorted by slug: the shared list can be reordered by a page that rendered before.
 const sortedApps = () => [...allApps()].sort((a, b) => (a.slug < b.slug ? -1 : 1));
 
 /* What was worked out, for as long as the entries are the same. The site reads
@@ -411,7 +409,6 @@ const median = (list) => {
   return s.length === 0 ? null : s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
 const share = (n, of) => Math.round((n / of) * 100);
-// How many rows were last checked in each month, newest first.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const perMonth = (days) => {
@@ -476,7 +473,6 @@ function countAll() {
     verdicts,
     shares: { yes: share(verdicts.yes, apps.length), kinda: share(verdicts.kinda, apps.length), no: share(verdicts.no, apps.length) },
     withOpenSource: apps.filter((r) => r.open_source_picks > 0).length,
-    withPicks: apps.filter((r) => r.free_picks > 0).length,
     free: { ...free, known: free.yes + free.no, share: share(free.yes, free.yes + free.no) },
     yearly: { plans: both.length, off: Math.round(median(both.map((r) => 1 - r.price_usd_month_billed_yearly / r.price_usd_month)) * 100) },
     tools: tools.length,
@@ -484,7 +480,6 @@ function countAll() {
     // The five most listed tools, and any other with as many apps as the fifth.
     top: tools.filter((t) => t.apps >= (tools[4]?.apps ?? 0)),
     months: [...new Set(Object.values(months).flatMap((m) => Object.keys(m)))].sort().reverse().map((ym) => ({ ym, prices: months.prices[ym] ?? 0, plans: months.plans[ym] ?? 0, picks: months.picks[ym] ?? 0 })),
-    withPlans: new Set(plans.map((r) => r.app)).size,
     fromArticle: apps.filter((r) => r.price_from_article).length,
     notConfirmed: count('price_status', 'not confirmed'),
     withPrice: apps.filter(hasPrice).length,

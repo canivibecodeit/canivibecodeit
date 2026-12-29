@@ -67,7 +67,6 @@ export function validateSuggestion(body) {
   if (word.length > WORD_MAX) return { error: `keep it under ${WORD_MAX} characters` };
   if (!WORD_RE.test(word)) return { error: 'letters only, one or two words' };
   if (word[0] !== letter.toLowerCase()) return { error: `it has to start with ${letter}` };
-  if (unsafeText(word)) return { error: 'plain words only' };
   const why = cleanText(body.why);
   if (why.length > WHY_MAX) return { error: `keep the why under ${WHY_MAX} characters` };
   if (unsafeText(why)) return { error: 'plain text in the why, no links or handles' };

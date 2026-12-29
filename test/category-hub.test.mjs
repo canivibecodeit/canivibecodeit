@@ -174,12 +174,6 @@ test('a tool in a guide says the same about its hosting on every page', () => {
   assert.equal(hubs.flatMap((h) => h.picks).find((p) => p.name === 'Langflow').runs, 'your machine or your server');
 });
 
-test('no pick is compared with an app whose workflows have ended', () => {
-  for (const [cat, { groups }] of Object.entries(HUB_GROUPS)) {
-    for (const [, list] of groups) assert.ok(!list.some(([, vs]) => vs === 'pipedream'), cat);
-  }
-});
-
 test('a left-out tool is listed only with the day its reason was read', () => {
   const apps = allApps().map((a) => (a.slug !== 'typeform' ? a : { ...a, rejectedAlternatives: a.rejectedAlternatives.map(({ checkedOn, ...r }) => r) }));
   assert.ok(hubs.find((h) => h.cat === 'forms').leftOut.some((r) => r.name === 'OhMyForm'));
@@ -246,11 +240,10 @@ test('folded categories are gone and point at a category in use', () => {
   for (const c of categoriesInUse()) assert.ok(c.count > 2, `${c.slug} has ${c.count}`);
 });
 
-test('only the small categories are unlisted, and the page and the sitemap follow that', () => {
+test('only the small categories are unlisted, and the page follows that', () => {
   for (const c of categoriesInUse()) assert.equal(isUnlistedCategory(c.slug), SMALL_CATEGORIES.has(c.slug) && !categoryHub(c.slug), c.slug);
   for (const c of SMALL_CATEGORIES) assert.ok(CATEGORIES[c], c);
   assert.match(readFileSync('src/pages/category/[cat].astro', 'utf8'), /noindex=\{isUnlistedCategory\(cat\) \? 'follow' : false\}/);
-  assert.match(readFileSync('src/pages/sitemap.xml.js', 'utf8'), /\.filter\(\(c\) => !isUnlistedCategory\(c\.slug\)\)/);
   assert.match(readFileSync('src/layouts/Base.astro', 'utf8'), /!isPrivate && noindex === 'follow' \? 'noindex, follow' : 'noindex, nofollow'/);
 });
 

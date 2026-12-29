@@ -1,9 +1,7 @@
-// Build Games admin (token-gated). The launch funding path — Rob adds a
-// sponsor + clears its payment by hand — plus moderation. Same admin-gate
+// Build Games admin (token-gated): add a sponsor by hand, top up, moderate. Same admin-gate
 // pattern as the sponsor board. Form posts bounce back to /admin/thebuildgames.
 import {
   bgBlockHost,
-  bgPaymentById,
   bgSponsorById,
   bgUnblockHost,
   insertBgPayment,
@@ -98,8 +96,7 @@ export async function POST({ request, clientAddress, cookies }) {
     if (res.error) return fail('that site is blocked', 403);
     // clearPayment freezes the sponsor's status from THIS payment's screen —
     // clean → active, flagged/held/unknown → held. So the Safe Browsing verdict
-    // is honoured automatically on the (only) dark-ship funding path; we just
-    // tell the operator which way it went.
+    // is honoured automatically; we just tell the operator which way it went.
     await clearPayment(res.paymentId);
     return screen.verdict === 'ok'
       ? done(`added · $${amountCents / 100}`)

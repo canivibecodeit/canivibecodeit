@@ -136,9 +136,7 @@ export const FALLBACK = {
   live: false,
 };
 
-/* The cache. Built with its reads and clock injectable so the rules can be
-   tested without PostHog: six-hour TTL, stale figures kept on failure,
-   one refresh in flight at a time, a bounded wait on a cold cache. */
+// The cache. Reads and clock are passed in, so the tests need no PostHog.
 export const RETRY_MS = 5 * 60 * 1000;
 
 export function createAudienceCache({ read, now = Date.now, ttlMs = TTL_MS, waitMs = WAIT_MS, retryMs = RETRY_MS } = {}) {
@@ -173,7 +171,6 @@ export function createAudienceCache({ read, now = Date.now, ttlMs = TTL_MS, wait
       if (!inflight) return null;
       return Promise.race([inflight, new Promise((r) => setTimeout(r, waitMs, null))]);
     },
-    peek: () => cache,
   };
 }
 
@@ -193,7 +190,6 @@ const live = createAudienceCache({ read: readFromPostHog });
 export function warmAudience() {
   if (configured()) live.refresh().catch(() => {});
 }
-warmAudience();
 
 export async function audienceStats() {
   if (!configured()) return FALLBACK;
@@ -210,17 +206,13 @@ export function fmtDuration(seconds) {
   return r ? `${m} min ${r} s` : `${m} min`;
 }
 
-export function fmtPct(share, digits = 0) {
-  return `${(100 * (Number(share) || 0)).toFixed(digits)}%`;
+export function fmtPct(share) {
+  return `${(100 * (Number(share) || 0)).toFixed(0)}%`;
 }
 
 const regionNames = new Intl.DisplayNames(['en-GB'], { type: 'region' });
 export function countryName(code) {
-  try {
-    return /^[A-Z]{2}$/.test(code) ? regionNames.of(code) : 'Unknown';
-  } catch {
-    return code;
-  }
+  return /^[A-Z]{2}$/.test(code) ? regionNames.of(code) : 'Unknown';
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

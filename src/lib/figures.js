@@ -24,9 +24,7 @@ async function ratioOf(src) {
   try {
     const { width, height } = await sharp(publicPath(src)).metadata();
     if (width && height) ratio = width / height;
-  } catch {
-    ratio = null;
-  }
+  } catch {} // unreadable file: ratio stays null
   cache.set(src, ratio);
   return ratio;
 }
@@ -42,8 +40,6 @@ export async function imageRatios(srcs) {
 export const WIDE = 2.5;
 export const stackPair = (ratios) => ratios.length > 0 && ratios.every((r) => r && r >= WIDE);
 
-/* The full-size source for a figure: the @2x file when it exists, else the
-   figure itself. Only site-relative paths are considered. */
 export function zoomSrc(src) {
   if (!src || !src.startsWith('/')) return src;
   const twoX = src.replace(/(\.[a-z0-9]+)$/i, '@2x$1');

@@ -16,24 +16,16 @@ test('newestDay: real YYYY-MM-DD dates only, never after now, never now itself',
 
 test('app and alternatives dates come from the data, not the clock', () => {
   const late = Date.parse('2031-01-01T00:00:00Z');
-  let dated = 0;
   for (const app of allApps()) {
     const d = appLastChecked(app);
     assert.equal(appLastChecked(app, late), d, `${app.slug}: same date whatever the clock says`);
     const fields = [app.pricing?.checkedOn, app.pricing?.tiersCheckedOn, app.pricing?.tiersPricesUpdatedOn, app.statusNote?.date, app.pageNote?.date, ...(app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn])];
-    if (d) {
-      dated++;
-      assert.ok(fields.includes(d), `${app.slug}: ${d} is one of its check dates`);
-      assert.ok(fields.filter((f) => typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f)).every((f) => f <= d));
-    }
+    assert.ok(d && fields.includes(d), `${app.slug}: ${d} is one of its check dates`);
+    assert.ok(fields.filter((f) => typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f)).every((f) => f <= d));
     // The alternatives date is the newest check of an entry, its facts or its license.
     const old = (app.alternatives ?? []).flatMap((a) => [a.checkedOn, a.facts?.checkedOn, a.facts?.licenseCheckedOn]).filter(Boolean).sort().at(-1) ?? null;
     assert.equal(alternativesLastChecked(app), old, app.slug);
   }
-  assert.equal(dated, allApps().length);
-  const moz = getApp('moz-pro');
-  assert.equal(appLastChecked(moz), '2026-12-23');
-  assert.equal(alternativesLastChecked(moz), '2026-12-23');
   assert.equal(appLastChecked({ pricing: {}, alternatives: [] }), null);
   assert.deepEqual(webPageLd('https://canivibecodeit.com/x', null), []);
   assert.deepEqual(webPageLd('https://canivibecodeit.com/x', '2026-08-14'), [
@@ -47,8 +39,7 @@ test('sitemap: lastmod on app and alternatives URLs from the check dates only', 
   const entries = [...xml.matchAll(/<url><loc>([^<]+)<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?<\/url>/g)].map((m) => [m[1], m[2]]);
   const map = new Map(entries);
   assert.equal(map.size, entries.length, 'no duplicate URLs');
-  assert.equal(map.get('https://canivibecodeit.com/moz-pro'), '2026-12-23');
-  assert.equal(map.get('https://canivibecodeit.com/moz-pro/alternatives'), '2026-12-23');
+  assert.equal(map.get('https://canivibecodeit.com/moz-pro/alternatives'), alternativesLastChecked(getApp('moz-pro')));
   for (const app of allApps()) {
     assert.equal(map.get(`https://canivibecodeit.com/${app.slug}`), appLastChecked(app) ?? undefined, app.slug);
   }

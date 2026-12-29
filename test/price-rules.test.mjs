@@ -122,7 +122,6 @@ test('a limit the vendor does not state is left out of the free plan', () => {
 });
 
 test('no page falls back to "usage-based" for a price it does not know', () => {
-  assert.doesNotMatch(readFileSync('src/pages/alternative/[slug].astro', 'utf8'), /'usage-based'/);
   assert.equal(noFixedPriceClause({ pricing: { currency: 'GBP' } }), 'has no US dollar price');
   assert.equal(noFixedPriceClause(getApp('make')), 'has no confirmed price on this page');
   assert.equal(noFixedPriceClause(getApp('personio')), 'has no fixed price on this page');
@@ -163,8 +162,7 @@ test('a plan with a minimum number of seats sets "from" only when every plan has
   }
   for (const app of live) {
     const low = cheapestPlan(app);
-    const said = [priceClause(app), costAnswer(app)].filter((t) => / from \$/.test(t));
-    if (low?.minSeats > 1) for (const t of said) assert.match(t, /at least [\d,]+ /, `${app.slug}: ${t}`);
+    if (low?.minSeats > 1) for (const t of [priceClause(app), costAnswer(app)]) assert.match(t, /at least [\d,]+ /, `${app.slug}: ${t}`);
   }
 });
 

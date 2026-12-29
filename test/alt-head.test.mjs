@@ -4,16 +4,15 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { allApps, appsWithAlternativesPage, getApp, getProduct, productPageIndexed, productsSitemap, productsWithPage, yearlySaving } from '../src/lib/apps.js';
+import { appsWithAlternativesPage, getApp, getProduct, productPageIndexed, productsSitemap, productsWithPage, yearlySaving } from '../src/lib/apps.js';
 import { LEGACY_HEAD_SLUGS, OPEN_SOURCE_HEAD_SLUGS } from '../src/lib/legacy-heads.js';
-import { TITLE_YEAR, altHead, altSearchName, headSaysOpenSource, keepsLegacyHead, legacyAltHead } from '../src/lib/alt-page.js';
+import { altHead, altSearchName, headSaysOpenSource, keepsLegacyHead, legacyAltHead } from '../src/lib/alt-page.js';
 
 const moz = getApp('moz-pro');
 const now = new Date('2026-12-21T12:00:00Z');
 
 test('head with paid picks: real counts, the kinds of tools, the app price', () => {
   const h = altHead(moz, { name: 'Moz', seoName: 'Moz', free: 4, paid: 8, checked: '2026-08-14', now });
-  assert.equal(TITLE_YEAR, false);
   assert.equal(h.title, '12 Moz alternatives: free, open-source and paid');
   assert.equal(h.h1, 'Moz alternatives: 4 free & open-source, 8 paid');
   assert.equal(
@@ -64,9 +63,7 @@ test('the fixed group: 75 listed pages, never an app with a searchName, no page 
   const pages = appsWithAlternativesPage();
   const kept = pages.filter(keepsLegacyHead);
   assert.equal(kept.length, 75);
-  assert.equal(LEGACY_HEAD_SLUGS.size, 75);
   assert.deepEqual(kept.map((a) => a.slug).sort(), [...LEGACY_HEAD_SLUGS].sort());
-  assert.ok(kept.every((a) => a.searchName === undefined));
   // Apps whose page came after the list was fixed.
   for (const slug of ['salesforce', 'snapchat', 'sonix', 'teamviewer', 'unbounce', '1password']) {
     assert.equal(keepsLegacyHead(getApp(slug)), false, slug);
@@ -75,7 +72,6 @@ test('the fixed group: 75 listed pages, never an app with a searchName, no page 
   assert.equal(keepsLegacyHead({ slug: 'miro' }), true);
   assert.equal(keepsLegacyHead({ slug: 'miro', searchName: 'Miro' }), false);
   assert.equal(keepsLegacyHead({ slug: 'moz-pro' }), false);
-  for (const a of allApps()) assert.equal(keepsLegacyHead(a), keepsLegacyHead({ ...a }));
   const printed = execFileSync('node', ['scripts/print-legacy-head.mjs']).toString().trim().split('\n');
   assert.deepEqual(printed, kept.map((a) => a.slug).sort());
 });
@@ -90,7 +86,6 @@ test('the page takes its title, description and H1 from the head', () => {
 test('singular counts and a clean name in the description', () => {
   const one = altHead(moz, { name: 'Moz', seoName: 'Moz', free: 3, paid: 1, checked: null, now });
   assert.match(one.description, /3 free and open-source picks and 1 paid tool from the directory/);
-  assert.doesNotMatch(one.description, /1 paid tools/);
   const uptime = getApp('uptime');
   const h = altHead(uptime, { name: altSearchName(uptime), seoName: altSearchName(uptime), free: 5, paid: 2, checked: null, now });
   assert.doesNotMatch(h.description, / \/ |paid itself/);

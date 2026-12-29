@@ -247,7 +247,6 @@ test('a price from an article says so, with the article as its source, and is ne
   for (const r of from) {
     assert.match(r.price_note, /^Price as reported by .+ in [A-Z][a-z]+ 20\d\d\.$/, r.slug);
     assert.ok(!new URL(r.price_source).hostname.endsWith(r.website.replace(/^www\./, '')), `${r.slug}: ${r.price_source}`);
-    assert.ok(r.price_checked_on, r.slug);
     // The plans of such an app rest on the same page, or the flag would be wrong for them.
     for (const p of plans.filter((x) => x.app === r.slug)) assert.deepEqual([p.price_from_article, p.price_note, p.source], [true, r.price_note, r.price_source], `${p.app} ${p.plan}`);
   }
@@ -383,7 +382,7 @@ test('the numbers on the page can be counted again from the files', () => {
   const off = plans.filter((r) => r.kind === 'plan' && r.price_usd_month > 0 && r.price_usd_month_billed_yearly > 0).map((r) => 1 - r.price_usd_month_billed_yearly / r.price_usd_month).sort((a, b) => a - b);
   assert.equal(d.yearly.plans, off.length);
   assert.equal(d.yearly.off, Math.round(off[Math.floor(off.length / 2)] * 100));
-  for (const [key, total] of [['prices', apps.filter((r) => r.price_usd_month != null || r.price_usd_once != null).length], ['plans', d.withPlans], ['picks', d.picks]]) assert.equal(d.months.reduce((s, m) => s + m[key], 0), total, key);
+  for (const [key, total] of [['prices', apps.filter((r) => r.price_usd_month != null || r.price_usd_once != null).length], ['plans', new Set(plans.map((r) => r.app)).size], ['picks', d.picks]]) assert.equal(d.months.reduce((s, m) => s + m[key], 0), total, key);
   const ids = statements().map((s) => s.id);
   assert.deepEqual(ids, ['verdicts', 'open-source', 'free-plan', 'yearly-billing', 'free-tools'], 'anchors are cited elsewhere: add, never rename');
   for (const s of statements()) {

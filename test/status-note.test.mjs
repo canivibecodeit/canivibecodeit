@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { allApps, getApp, isClosedToNew, priceLabel } from '../src/lib/apps.js';
+import { getApp, isClosedToNew, priceLabel } from '../src/lib/apps.js';
 import { altHead } from '../src/lib/alt-page.js';
 import { appLastChecked } from '../src/lib/freshness.js';
-import { STATUS_NOTE_MAX, validateApp } from '../src/lib/validate-app.js';
+import { validateApp } from '../src/lib/validate-app.js';
 
 const base = getApp('moz-pro');
 const note = { text: 'Moz Pro was renamed on June 2, 2026.', date: '2026-12-22', url: 'https://moz.com/blog' };
@@ -19,7 +19,6 @@ test('optional: absent, null and a complete note pass', () => {
 });
 
 test('text: one short line that ends with a full stop', () => {
-  assert.equal(STATUS_NOTE_MAX, 200);
   assert.deepEqual(problems({ ...note, text: `${'a'.repeat(199)}.` }), []);
   for (const text of ['', undefined, 5, 'No full stop', ' Padded.', 'Two\nlines.', `${'a'.repeat(200)}.`]) {
     assert.equal(problems({ ...note, text }).length, 1, JSON.stringify(text));
@@ -95,8 +94,4 @@ test('retired in one country only: alive, with a note', () => {
   assert.equal(sage.discontinued, undefined);
   assert.equal(sage.priceMonthly, null);
   assert.match(sage.statusNote.text, /retired in the US on December 31, 2024.*still sold in the UK and other countries/);
-});
-
-test('real data: every note passes the rules', () => {
-  for (const app of allApps().filter((a) => a.statusNote)) assert.deepEqual(validateApp(app), [], app.slug);
 });

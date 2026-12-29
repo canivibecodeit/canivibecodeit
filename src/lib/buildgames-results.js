@@ -127,9 +127,8 @@ export const FUND_NOTE =
 export const usd = (cents) => '$' + Math.round(cents / 100).toLocaleString('en-US');
 
 /* The page's view of the results: every key resolved to its shortlist
-   entry (lib/buildgames-shortlist.js), the finalists by total, highest
-   first (ties keep the published order), each with its total and the
-   category it won, if any. */
+   entry (lib/buildgames-shortlist.js), the finalists in the order of
+   RESULTS.totals, each with its total and the category it won, if any. */
 export function resultsView(entries) {
   if (!Array.isArray(entries) || entries.length === 0) throw new Error('results: no shortlist');
   const byKey = new Map(entries.map((e) => [e.key, e]));
@@ -146,15 +145,7 @@ export function resultsView(entries) {
     mentions: w.mentions.map(pick),
   }));
   const wonBy = new Map(winners.map((w) => [w.entry.key, w]));
-  const order = new Map(RESULTS.totals.map(([key], i) => [key, i]));
-  const totalOf = (key) => {
-    const row = RESULTS.totals.find(([k]) => k === key);
-    if (!row) throw new Error(`results: no total for ${key}`);
-    return row[1];
-  };
-  const finalists = entries
-    .map((e) => ({ ...pick(e.key), total: totalOf(e.key), won: wonBy.get(e.key) ?? null }))
-    .sort((a, b) => b.total - a.total || order.get(a.key) - order.get(b.key));
+  const finalists = RESULTS.totals.map(([key, total]) => ({ ...pick(key), total, won: wonBy.get(key) ?? null }));
   return {
     year: RESULTS.year,
     prizeCents: RESULTS.prizeCents,

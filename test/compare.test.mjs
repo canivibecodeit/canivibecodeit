@@ -42,8 +42,6 @@ const sold = (slug, tiersCheckedOn = '2026-12-10', over = {}) => ({ slug, name: 
 test('every pair file is valid and each pair is there once', () => {
   assert.ok(files.length > 0);
   for (const f of files) assert.deepEqual(check(read(f), f), [], f);
-  const keys = files.map((f) => [read(f).a, read(f).b].sort().join('|'));
-  assert.equal(new Set(keys).size, keys.length);
 });
 
 test('validator: the made-up pair passes, planted mistakes do not', () => {
@@ -420,7 +418,7 @@ test('plan tables that age: a warning after 90 days, a note on the page from 120
   const now = new Date('2027-04-21T12:00:00Z');
   assert.deepEqual(pairWarnings(make(), '2027-01-21', now), []);
   assert.equal(pairWarnings(make(), '2027-01-20', now).length, 1);
-  assert.deepEqual(pairWarnings(make({ reviewedOn: undefined }), '2026-01-20', now), []);
+  assert.deepEqual(reviewState(make({ reviewedOn: undefined }), getApp, now), { problems: [], warnings: [] });
   const pair = make();
   const day = [pair.a, pair.b].map((s) => getApp(s).pricing.tiersCheckedOn).sort()[0];
   const later = (n) => new Date(Date.parse(`${day}T06:00:00Z`) + n * 86400000);

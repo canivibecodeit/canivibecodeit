@@ -18,7 +18,6 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,60}\.(md|txt)$/;
    keeps the links inside the preview. */
 export function rebaseStudyFiles(html, slug, base) {
   const live = `/studies/${slug}/files/`;
-  if (!base || base === `/studies/${slug}`) return html;
   return String(html).split(live).join(`${base}/files/`);
 }
 

@@ -119,14 +119,8 @@ try {
   }
   console.log(`${new Date().toISOString()} exported ${exported} searches (through id ${lastId})`);
 } catch (err) {
-  // The table appears on prod with the first deploy that ships it; until then
-  // (or on a network blip) log and try again tomorrow.
-  if (err.code === '42P01') {
-    console.log(`${new Date().toISOString()} searches table not in production yet, nothing to export`);
-  } else {
-    console.error(`${new Date().toISOString()} export failed:`, err.message);
-    process.exitCode = 1;
-  }
+  console.error(`${new Date().toISOString()} export failed:`, err.message);
+  process.exitCode = 1;
 } finally {
   await db.close();
 }

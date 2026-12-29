@@ -1,12 +1,7 @@
 /* POST /api/abc/suggest: a signed-in user proposes a word for a letter.
-   Body {letter, word, why, website?}. Validated in lib/abc.js (letter A-Z,
-   2-24 letters in one or two words starting with the letter, why up to 80
-   plain characters, no links/handles/emails anywhere). Gates in order: a
-   session (401), same origin (403), the honeypot (a fake 202), 10 an hour
-   per IP, a small global cap, 3 per user per UTC day (429, enforced again
-   inside the insert so parallel posts cannot exceed it), then the
-   duplicate check (409). The word is stored pending and screened in the
-   background; the reply carries the id the page polls. */
+   Body {letter, word, why, website?}, validated in lib/abc.js. The word is
+   stored pending and screened in the background; the reply carries the id the
+   page polls. */
 import { rateLimit } from '../../../lib/db.js';
 import { SUGGEST_DAILY, addSuggestion, suggestionsLeft, validateSuggestion } from '../../../lib/abc.js';
 import { clientIp, crossOrigin, json, readBody } from '../../../lib/request.js';

@@ -129,13 +129,7 @@ export function pickMedia(synd, fx) {
 const screenHop = (raw) => parsePublicUrl(raw, { maxLen: 600 });
 
 async function fetchBytes(url, maxBytes, timeoutMs) {
-  let start;
-  try {
-    start = new URL(url);
-  } catch {
-    return null;
-  }
-  const res = await safeFetch(start, {
+  const res = await safeFetch(new URL(url), {
     screen: screenHop,
     maxBytes,
     timeoutMs,
@@ -171,10 +165,8 @@ async function hostImage(url, key, { w, h, fit = 'inside' }) {
    poster image rather than a remote video URL or corrupt bytes. Without R2
    (the mirror) the best remote URL is kept for review. */
 async function hostVideo(variants, key) {
-  const list = (variants ?? []).filter(Boolean);
-  if (list.length === 0) return null;
-  if (!r2Configured()) return { url: list[0], hosted: false };
-  for (const url of list) {
+  if (!r2Configured()) return { url: variants[0], hosted: false };
+  for (const url of variants) {
     try {
       const res = await fetchBytes(url, MAX_VIDEO_BYTES, 90000);
       if (!res || !/video\/mp4|application\/octet-stream/.test(res.contentType)) continue;
@@ -225,7 +217,7 @@ export async function ingestXUrl({ modelSlug, url, order, dryRun = false, keepOr
     hosted = !!img?.hosted;
   } else if (media.kind === 'video' || media.kind === 'gif') {
     const [vid, poster] = await Promise.all([
-      hostVideo(media.variants ?? [media.url], `${stem}.mp4`),
+      hostVideo(media.variants, `${stem}.mp4`),
       hostImage(media.poster, `${stem}-poster.webp`, { w: 1600, h: 1600 }),
     ]);
     if (vid) {

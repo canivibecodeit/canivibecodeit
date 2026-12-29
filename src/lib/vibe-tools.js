@@ -32,7 +32,7 @@
      chatgptPlan          a ChatGPT plan can be connected: the limit, or ''
      checkedOn, sources   the oldest check behind the row; [{ label, url }]
    Yes/no fields are true, false or null (not known, or does not apply). */
-import { ALTERNATIVES_PAGE_MIN, alternativeProducts, formatUsd, getApp, productPageLink } from './apps.js';
+import { ALTERNATIVES_PAGE_MIN, alternativeProducts, formatUsd, getApp, productPageLink, VERDICTS } from './apps.js';
 import { newestDay } from './freshness.js';
 import { freePlan, listNames } from './plan-facts.js';
 import FILE from '../data/vibe-tools.json' with { type: 'json' };
@@ -186,8 +186,8 @@ export function questions(tools = vibeTools()) {
   const keep = names((t) => t.group === 'builder' && t.code.keep === true);
   const rated = (v) => tools.flatMap((t) => t.slugs).filter((s) => getApp(s).verdict === v).map((s) => appName(s, tools));
   const was = tools.filter((t) => t.was);
-  const verdicts = [['yes', 'YES'], ['kinda', 'KINDA'], ['no', 'NOT REALLY']]
-    .map(([v, label]) => [label, rated(v)])
+  const verdicts = Object.entries(VERDICTS)
+    .map(([v, { label }]) => [label, rated(v)])
     .filter(([, xs]) => xs.length);
   return [
     { q: 'What is vibe coding?', a: 'Describing what you want in plain language and letting an AI agent write, run and fix the code.' },

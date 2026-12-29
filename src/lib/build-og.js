@@ -22,7 +22,6 @@ const COLORS = {
   fg: '#e8e6e0',
   muted: '#9aa29a',
   green: '#33e667',
-  onGreen: '#06170b',
   chipBg: '#20241f',
   chipBorder: '#2e332d',
 };

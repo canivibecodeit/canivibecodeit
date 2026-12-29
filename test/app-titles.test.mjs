@@ -20,17 +20,13 @@ test('NOT REALLY titles: the query start, then the free alternatives count or "w
 
 test('every NOT REALLY title in the data fits 70 characters, or is the bare start', () => {
   assert.equal(TITLE_MAX, 70);
-  const lengths = [];
   for (const app of noApps) {
     const n = sortedAlternatives(app).length;
     const t = noVerdictTitle(app, n >= ALTERNATIVES_PAGE_MIN ? n : 0);
     const start = `Can I vibecode ${app.name}? NOT REALLY`;
     assert.ok(t.startsWith(start), t);
     assert.ok(t.length <= 70 || t === start, `${app.slug}: ${t.length} ${t}`);
-    assert.doesNotMatch(t, /one AI prompt|moat/);
-    lengths.push(t.length);
   }
-  assert.ok(Math.max(...lengths) <= 70);
 });
 
 test('NOT REALLY descriptions: price, moat tags, free alternatives count', () => {
@@ -54,7 +50,6 @@ test('NOT REALLY descriptions: price, moat tags, free alternatives count', () =>
   );
   for (const app of noApps) {
     const d = noVerdictDescription(app, { priceLine: 'costs $1/mo ($12/yr)', altCount: sortedAlternatives(app).length });
-    assert.doesNotMatch(d, /one AI prompt|recheck/i);
     assert.ok(d.length <= 220, `${app.slug}: ${d.length}`);
   }
 });

@@ -42,6 +42,7 @@ export function saidMinimum(t) {
 }
 
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
+const strOrNull = (v) => v === null || isStr(v);
 // The slug is the one field that becomes URLs, file paths (/icons/<slug>.png)
 // and DOM attributes, so it gets a format allowlist rather than a character
 // blocklist: quotes and event-handler attributes need no angle brackets.
@@ -242,7 +243,6 @@ export function validateApp(app) {
       }
     }
     if (p.tiers !== undefined) {
-      const strOrNull = (v) => v === null || isStr(v);
       const priceOrNull = (v) => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
       const httpUrl = (v) => isStr(v) && /^https?:\/\//.test(v);
       if (!Array.isArray(p.tiers) || p.tiers.length < 1) bad('pricing.tiers must be a non-empty array');
@@ -309,14 +309,13 @@ export function validateApp(app) {
         if (t.convertedFrom !== undefined && !CONVERTED_CURRENCIES.includes(t.convertedFrom)) bad(`${w}.convertedFrom must be ${CONVERTED_CURRENCIES.join(' | ')}`);
         if (t.vendorPrice !== undefined) {
           const v = t.vendorPrice;
-          const amount = (n) => n === null || (typeof n === 'number' && Number.isFinite(n) && n >= 0);
-          if (!v || typeof v !== 'object' || Object.keys(v).sort().join() !== 'annualPerMonth,monthly' || !amount(v.monthly) || !amount(v.annualPerMonth)) bad(`${w}.vendorPrice must be { monthly, annualPerMonth } in the vendor's currency`);
+          if (!v || typeof v !== 'object' || Object.keys(v).sort().join() !== 'annualPerMonth,monthly' || !priceOrNull(v.monthly) || !priceOrNull(v.annualPerMonth)) bad(`${w}.vendorPrice must be { monthly, annualPerMonth } in the vendor's currency`);
           if (!(t.convertedFrom ?? p.convertedFrom)) bad(`${w}.vendorPrice needs convertedFrom, the currency it is in`);
         }
       });
+      const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
       // The headline is the monthly price when the plan is sold by the month.
       if (typeof app.priceMonthly === 'number' && Array.isArray(p.tiers)) {
-        const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
         const row = p.tiers.find((t) => same(t?.annualPerMonth) && t.monthly > app.priceMonthly + 0.02);
         if (row && !p.tiers.some((t) => same(t?.monthly))) {
           bad(`priceMonthly is the yearly-billed rate of "${row.name}"; use its monthly price, ${row.monthly}`);
@@ -330,7 +329,6 @@ export function validateApp(app) {
           const name = String(t?.name ?? '').trim().toLowerCase();
           return name === plan || (name.startsWith(plan) && /^\s*[,(:/–-]/.test(name.slice(plan.length)));
         });
-        const same = (v) => typeof v === 'number' && Math.abs(v - app.priceMonthly) < 0.02;
         if (rows.length && !rows.some((t) => same(t.monthly) || same(t.annualPerMonth))) {
           bad(`priceMonthly is named "${p.plan}", but no row of that plan in pricing.tiers has that price`);
         }
@@ -523,7 +521,6 @@ export function validateApp(app) {
       if (a.facts !== undefined) {
         const f = a.facts;
         const fw = `${where}.facts`;
-        const strOrNull = (v) => v === null || isStr(v);
         if (!f || typeof f !== 'object' || Array.isArray(f)) bad(`${fw} must be an object`);
         else {
           if (!strOrNull(f.license)) bad(`${fw}.license must be a string (SPDX id or "proprietary-free") or null`);

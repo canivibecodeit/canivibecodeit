@@ -2,9 +2,8 @@
 
 How to write the `prompt` field in `data/apps/*.json`. A one-shot build prompt is what a
 reader pastes into Claude Code, Codex CLI, or Cursor in an empty folder to get a working
-personal replacement for a paid product in one session. This guide exists to rewrite the
-~94 prompts with `"promptCurated": false`, which were template-generated and read like
-filled-in forms, not like a builder telling an agent what to make.
+personal replacement for a paid product in one session. Use the guide for new
+prompts and to rewrite entries with `"promptCurated": false`.
 
 Reference exemplars (match their voice and density):
 - `data/apps/granola.json`
@@ -43,7 +42,8 @@ wrap long bullets with `\n  ` continuation indent like the exemplars do.
 
 ## Rules (apply all of them)
 
-1. **One opinionated stack per app.** Name real libraries and tools, not categories.
+1. **One opinionated stack per app.** Name at least two real libraries or tools,
+   not categories.
    Good: whisper.cpp, better-sqlite3, satori, sharp, Express, htmx, yt-dlp, ffmpeg,
    Playwright, SwiftBar, chokidar, node-cron, SQLite FTS5, Ollama, resend/SMTP.
    Bad: "a web app framework", "a database", "an AI API". If two stacks are genuinely
@@ -151,21 +151,6 @@ interface is now stated (local web app, localhost); the apology paragraph became
 instruction to the agent; the export bullet adds a concrete escape hatch a real builder
 would want.
 
-## Quality checklist (verify every rewritten prompt)
-
-1. Opens `Build me a … like/to replace <PaidProduct>.` then `Requirements:`; 6-10 flat
-   bullets; 15-30 lines total.
-2. Exactly one stack, with at least two real library/tool names; storage named
-   concretely (driver or path).
-3. Interface stated: CLI, local web page, menu bar/tray, folder, or email.
-4. Secrets in .env (if any keys are needed) and the no-accounts/no-telemetry/local-first
-   line appears once.
-5. 1-2 out-of-scope items phrased as instructions, consistent with the app's verdict
-   and `whatYouLose`.
-6. Every bullet is verifiable (paths, formats, counts, field lists), no marketing
-   adjectives, no em dashes, no leftover "Core loop:" / "Needs:" / "Honest scope:"
-   template strings.
-7. README/permissions bullet present when setup, keys, or OS permissions exist; known
-   pain points get an honest one-line warning.
+Check every rewritten prompt against the rules above.
 
 After rewriting, set `"promptCurated": true` in the app's JSON.

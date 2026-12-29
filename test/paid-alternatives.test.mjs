@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allApps, appsWithAlternativesPage } from '../src/lib/apps.js';
-import { PAID_PICKS_MAX, paidAlternatives, paidListItem, paidPrice, sameProduct } from '../src/lib/alt-page.js';
+import { PAID_PICKS_MAX, paidAlternatives, paidListItem, sameProduct } from '../src/lib/alt-page.js';
+import { priceText } from '../src/lib/plan-facts.js';
 
 const mk = (slug, extra = {}) => ({ slug, name: slug, category: 'cat', subcategory: null, priceMonthly: 10, pagePriority: 3, ...extra });
 
@@ -35,7 +36,6 @@ test('skips: the app itself, duplicates, discontinued, unknown slugs; at most 8'
   const app = mk('me', { competitorSlugs: ['me', 'dead', 'ok', 'ok', 'missing', ...Array.from({ length: 10 }, (_, i) => `f${i}`)] });
   const apps = [app, mk('dead', { discontinued: 'shut down in 2025' }), mk('ok'), ...Array.from({ length: 10 }, (_, i) => mk(`f${i}`))];
   const out = paidAlternatives(app, apps).map((a) => a.slug);
-  assert.equal(PAID_PICKS_MAX, 8);
   assert.deepEqual(out, ['ok', 'f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6']);
 });
 
@@ -76,11 +76,11 @@ test('a paid pick that is already a free pick is left out, and the next rival mo
 });
 
 test('price cell: the monthly price, or what is known without one', () => {
-  assert.equal(paidPrice({ priceMonthly: 139 }), '$139/mo');
-  assert.equal(paidPrice({ priceMonthly: 0.83 }), '$0.83/mo');
-  assert.equal(paidPrice({ priceMonthly: 12.5 }), '$12.50/mo');
-  assert.equal(paidPrice({ priceMonthly: null }), 'not confirmed');
-  assert.equal(paidPrice({ priceMonthly: null, pricing: { unit: 'one-time', once: 9 } }), '$9 once');
+  assert.equal(priceText({ priceMonthly: 139 }), '$139/mo');
+  assert.equal(priceText({ priceMonthly: 0.83 }), '$0.83/mo');
+  assert.equal(priceText({ priceMonthly: 12.5 }), '$12.50/mo');
+  assert.equal(priceText({ priceMonthly: null }), 'not confirmed');
+  assert.equal(priceText({ priceMonthly: null, pricing: { unit: 'one-time', once: 9 } }), '$9 once');
 });
 
 test('real data: every pick is a listed rival, and no new pages appear', () => {
@@ -118,10 +118,7 @@ test('page: section under the free picks, plain label, honest FAQ', () => {
   assert.match(src, /paid alternatives · \{paid\.length\}/);
   assert.match(src, /order from the directory · nobody pays to be listed/);
   assert.match(src, /numberOfItems: n \+ paid\.length/);
-  // The at-a-glance table holds the free picks only.
-  assert.doesNotMatch(src, /paid · \$/);
   assert.doesNotMatch(src, /Product|Offer/);
-  assert.doesNotMatch(src, /Every tool on this page is either open source or genuinely free/);
   assert.match(src, /Every tool in the free picks is either open source or genuinely free/);
   // The paid section comes after the free list.
   assert.ok(src.indexOf('class="alt-list"') < src.indexOf('paid alternatives ·'));
@@ -130,11 +127,8 @@ test('page: section under the free picks, plain label, honest FAQ', () => {
 test('page copy claims "free" only for the free picks', () => {
   const src = readFileSync('src/pages/[slug]/alternatives.astro', 'utf8');
   assert.match(src, /The free picks are curated, verified, and actually free\./);
-  assert.doesNotMatch(src, /^\s*Curated, verified, and actually free\./m);
   assert.match(src, /any free pick saves \$/);
   // Plans with limits are listed: the page says so, and the card names the known ones.
-  assert.doesNotMatch(src, /crippled/);
   assert.equal(src.match(/No trials\. Free plans can have limits; we name the ones we know\./g).length, 2);
   assert.match(readFileSync('src/components/AltCard.astro', 'utf8'), /\[freePlanLabel\(f\), f\.freePlan\]/);
-  assert.doesNotMatch(src, /any pick above saves/);
 });

@@ -17,7 +17,6 @@ export async function POST({ params, request, clientAddress }) {
   if (!(await rateLimit(`vote-burst:${ip}`, 10, 60 * 60 * 1000))) {
     return json({ error: 'already counted' }, 429);
   }
-  // Then one vote per app per IP per day.
   if (!(await rateLimit(`vote:${ip}:${params.slug}`, 1, VOTE_WINDOW_MS))) {
     return json({ error: 'already counted' }, 429);
   }
@@ -26,11 +25,8 @@ export async function POST({ params, request, clientAddress }) {
   return json({ count, mrr: mrrDestroyed(allApps()) });
 }
 
-// Un-vote: only ever undoes a vote THIS client actually cast. The POST above
-// leaves a `vote:<ip>:<slug>` key (24h window); it is our proof a vote exists
-// to remove. Without it there is nothing to take back, so we refuse, this is
-// what stops anyone from draining other people's votes.
-
+// Un-vote: only ever undoes a vote THIS client cast; without the receipt check
+// anyone could drain other people's votes.
 export async function DELETE({ params, request, clientAddress }) {
   const app = getApp(params.slug);
   if (!app) return json({ error: 'unknown app' }, 404);
