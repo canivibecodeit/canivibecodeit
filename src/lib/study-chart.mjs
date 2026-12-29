@@ -3,7 +3,7 @@
    so the same markup reads right in dark and light.
 
    Spec (frontmatter `charts[]`, placed in the body with a `[chart: <id>]`
-   line, or passed to <StudyChart /> on a page):
+   line):
      { id, title?, note?, unit?, max?, rows: [{ label, value, meta?, accent? }] }
    `value` is a number; `unit` is appended to the printed value ("%");
    `max` fixes the scale (default: the largest value); `meta` is a small

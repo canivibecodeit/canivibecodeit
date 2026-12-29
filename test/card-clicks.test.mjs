@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 
 const app = readFileSync('public/js/app.js', 'utf8');
-const from = app.indexOf("$$('.sp-card, .sp-banner, .sp-tape-item')");
+const from = app.indexOf("$$('.sp-card, .sp-tape-item')");
 const handler = app.slice(from, app.indexOf('// The form submits natively', from));
 
 function click(className, state) {

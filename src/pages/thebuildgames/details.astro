@@ -14,22 +14,21 @@ import {
   bgSponsorClearedTotal,
 } from '../../lib/db.js';
 import { buildGamesLive } from '../../lib/flags.js';
-import { NAME_MAX, TAGLINE_MAX, monogram, usd } from '../../lib/buildgames.js';
+import { NAME_MAX, TAGLINE_MAX, displayName, usd } from '../../lib/buildgames.js';
 import { faviconUrl } from '../../lib/sponsors.js';
 import { hostedIconUrl } from '../../lib/sponsor-icon.js';
 import IconUpload from '../../components/IconUpload.astro';
 import { getSession } from '../../lib/stripe.js';
 import { clearPayment } from '../../lib/buildgames-payments.js';
 import { sendBgReceipt } from '../../lib/buildgames-mail.js';
+import { DETAILS_TOKEN_TTL_MS } from '../../lib/buildgames-details.js';
 
 if (!buildGamesLive()) return new Response(null, { status: 404 });
-
-const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // a month to fill in details
 
 const token = Astro.url.searchParams.get('token') || '';
 const sessionId = Astro.url.searchParams.get('session_id') || '';
 let payment = token ? await bgPaymentByDetailsToken(token) : null;
-if (payment && Date.now() - Number(payment.created_at) > TOKEN_TTL_MS) payment = null;
+if (payment && Date.now() - Number(payment.created_at) > DETAILS_TOKEN_TTL_MS) payment = null;
 
 /* The payer often lands here BEFORE the webhook delivery. Ask Stripe for the
    session and clear through the existing atomic interface — every guard the
@@ -49,10 +48,7 @@ if (payment && payment.status === 'pending' && sessionId) {
     ) {
       const clearedHere = await clearPayment(payment.id, { capturedCents: captured, processorRef: s.payment_intent || s.id });
       if (clearedHere) {
-        // The payer beat the webhook (the common case — Stripe redirects
-        // instantly, the delivery lags). This side won the atomic clear, so
-        // THIS side sends the one receipt; the webhook's clear will return
-        // false and send nothing. Exactly-once either way.
+        // Whichever side wins the atomic clear sends the one receipt (sendBgReceipt).
         sendBgReceipt({ to: s.customer_details?.email, capturedCents: captured, ref: s.payment_intent || s.id });
       }
       payment = await bgPaymentByDetailsToken(token);
@@ -84,13 +80,7 @@ const clearedTotal = sponsor ? await bgSponsorClearedTotal(sponsor.id) : 0;
 // re-host lives at buildgames/<id>.webp, unversioned, and is the default).
 const iconUploaded =
   !!sponsor && hostedIconUrl(sponsor.icon_url, 'buildgames') && /-\d{10,}\.webp$/.test(sponsor.icon_url);
-const hostName = (() => {
-  try {
-    return new URL(sponsor?.link ?? '').hostname.replace(/^www\./, '');
-  } catch {
-    return sponsor?.link ?? '';
-  }
-})();
+const hostName = sponsor ? displayName({ link: sponsor.link }) : '';
 
 const title = 'Your placement · The Build Games';
 const description = 'Finish setting up your Build Games placement.';
@@ -147,13 +137,7 @@ const description = 'Finish setting up your Build Games placement.';
 
         <div class="bgd-preview" aria-label="Your row as it appears on the board">
           <span class="bgd-logo">
-            {sponsor.icon_url ? (
-              <img src={sponsor.icon_url} alt="" width="40" height="40" referrerpolicy="no-referrer" />
-            ) : faviconUrl(sponsor.link) ? (
-              <img src={faviconUrl(sponsor.link)} alt="" width="40" height="40" referrerpolicy="no-referrer" />
-            ) : (
-              <span class="bgd-monogram">{monogram(hostName)}</span>
-            )}
+            <img src={sponsor.icon_url || faviconUrl(sponsor.link)} alt="" width="40" height="40" referrerpolicy="no-referrer" />
           </span>
           <span class="bgd-name">
             <b data-preview-name>{sponsor.name ?? hostName}</b>
@@ -306,18 +290,6 @@ const description = 'Finish setting up your Build Games placement.';
     border-radius: 8px;
     object-fit: cover;
     display: block;
-  }
-
-  .bgd-monogram {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 8px;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    font: 700 14px var(--font-mono);
-    color: var(--primary);
   }
 
   .bgd-name {

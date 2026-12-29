@@ -15,6 +15,7 @@ import { buildByUserSlug, buildUserNames, liveBuilds, userByHandle } from '../..
 import { getApp, CATEGORIES } from '../../../lib/apps.js';
 import { listPrice } from '../../../lib/plan-facts.js';
 import {
+  HANDLE_RE,
   builderName,
   chatFactLine,
   goesLabel,
@@ -26,9 +27,7 @@ import { generateBuildOg } from '../../../lib/build-og.js';
 if (!buildsLive()) return new Response(null, { status: 404 });
 
 const params = Astro.params;
-if (!/^[a-z0-9][a-z0-9_-]{2,19}$/i.test(params.user ?? '')) {
-  return new Response(null, { status: 404 });
-}
+if (!HANDLE_RE.test(params.user ?? '')) return new Response(null, { status: 404 });
 const maker = await userByHandle(params.user);
 if (!maker) return new Response(null, { status: 404 });
 const build = await buildByUserSlug(maker.id, params.slug ?? '');
@@ -160,7 +159,7 @@ if (build.status === 'live' && !build.og_image) {
                 <span class="bd-exact">weeks of goes, in their words</span>
               </div>
               <div class="prompt-body">
-                <pre class="bd-storytext">{build.story}</pre>
+                <pre>{build.story}</pre>
               </div>
             </section>
           )
@@ -458,10 +457,6 @@ if (build.status === 'live' && !build.og_image) {
   .bd-exact {
     font-size: 12px;
     color: var(--muted);
-  }
-
-  .bd-storytext {
-    white-space: pre-wrap;
   }
 
   .bd-broke {

@@ -20,13 +20,7 @@
     if (!root || root.dataset.abcReady) return;
     root.dataset.abcReady = '1';
 
-    const dataEl = document.getElementById('abc-data');
-    let state;
-    try {
-      state = JSON.parse(dataEl.textContent);
-    } catch {
-      return;
-    }
+    const state = JSON.parse(document.getElementById('abc-data').textContent);
     const byLetter = new Map(state.letters.map((l) => [l.letter, l]));
     const grid = root.querySelector('[data-abc-grid]');
     const drawer = root.querySelector('[data-abc-drawer]');
@@ -48,15 +42,12 @@
       b.setAttribute('aria-pressed', w.voted ? 'true' : 'false');
       b.setAttribute('aria-label', `upvote ${w.word}`);
       b.append('▲ ');
-      const c = el('span', null, String(w.votes));
-      c.dataset.abcCount = String(w.id);
-      b.append(c);
+      b.append(el('span', null, String(w.votes)));
       return b;
     };
 
     const renderTile = (L) => {
       const tile = grid.querySelector(`.abc-tile[data-letter="${L.letter}"]`);
-      if (!tile) return;
       const words = live(L);
       const top = words[0] ?? null;
       tile.classList.toggle('ghost', !top);
@@ -81,7 +72,6 @@
     };
 
     const renderMeta = () => {
-      if (!meta) return;
       let filled = 0;
       let votes = 0;
       for (const L of state.letters) {
@@ -93,8 +83,7 @@
     };
 
     /* ---------- drawer ---------- */
-    const leftLine = () =>
-      state.left == null ? '' : `${state.left} of ${state.dailyMax} left today`;
+    const leftLine = () => `${state.left} of ${state.dailyMax} left today`;
 
     const wordRow = (w) => {
       const row = el('div', 'abc-row' + (w.status !== 'live' ? ` ${w.status}` : ''));
@@ -211,8 +200,6 @@
     };
 
     const openDrawer = (letter, { focus = false } = {}) => {
-      const L = byLetter.get(letter);
-      if (!L) return;
       if (openLetter === letter) return closeDrawer();
       closeDrawer();
       openLetter = letter;
@@ -422,6 +409,5 @@
   };
 
   document.addEventListener('astro:page-load', init);
-  if (document.readyState !== 'loading') init();
-  else document.addEventListener('DOMContentLoaded', init);
+  init();
 })();

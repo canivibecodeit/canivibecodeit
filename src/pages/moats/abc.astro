@@ -8,13 +8,7 @@ import { LETTERS, SUGGEST_DAILY, WHY_MAX, WORD_MAX, abcBoard, voterKeyFor } from
 import { scriptJson } from '../../lib/request.js';
 
 const user = Astro.locals.user ?? null;
-let clientAddress;
-try {
-  clientAddress = Astro.clientAddress;
-} catch {
-  clientAddress = undefined;
-}
-const voterKey = voterKeyFor(Astro.request, clientAddress, user);
+const voterKey = voterKeyFor(Astro.request, Astro.clientAddress, user);
 const board = await abcBoard({ voterKey, userId: user?.id });
 
 // Voted state is per visitor, so no shared cache may hold this page.
@@ -91,7 +85,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
                   data-abc-vote={l.top.id}
                   aria-pressed={l.top.voted ? 'true' : 'false'}
                   aria-label={`upvote ${l.top.word}`}
-                >▲ <span data-abc-count={l.top.id}>{l.top.votes}</span></button>
+                >▲ <span>{l.top.votes}</span></button>
               </div>
             </div>
           ) : (
@@ -129,7 +123,6 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
     {
       !user && (
         <a
-          class="abc-signin-proxy"
           href="/signin"
           data-signin
           data-signin-title="Sign in to suggest a word"
