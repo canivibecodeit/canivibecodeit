@@ -114,14 +114,12 @@
 
   $('sp-name').addEventListener('input', syncText);
   $('sp-tagline').addEventListener('input', syncText);
-  for (const id of ['sp-url', 'sp-logo']) {
-    const el = $(id);
-    el.addEventListener('blur', () => {
-      normalize(el);
-      loadIcon();
-    });
-    el.addEventListener('change', loadIcon);
-  }
+  const url = $('sp-url');
+  url.addEventListener('blur', () => {
+    normalize(url);
+    loadIcon();
+  });
+  url.addEventListener('change', loadIcon);
   syncText();
   loadIcon();
 
