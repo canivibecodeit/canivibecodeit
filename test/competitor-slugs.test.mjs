@@ -34,10 +34,10 @@ test('every slug must be an app in the directory', () => {
   assert.deepEqual(validateDirectory(withBad), ['moz-pro: competitorSlugs entry "no-such-app" is not an app in the directory']);
 });
 
-test('the directory data: 497 apps carry competitorSlugs, 3,397 links', () => {
+test('the directory data: 498 apps carry competitorSlugs, 3,412 links', () => {
   const withList = allApps().filter((a) => a.competitorSlugs !== undefined);
-  assert.equal(withList.length, 497);
-  assert.equal(withList.reduce((n, a) => n + a.competitorSlugs.length, 0), 3397);
+  assert.equal(withList.length, 498);
+  assert.equal(withList.reduce((n, a) => n + a.competitorSlugs.length, 0), 3412);
   for (const a of withList) assert.deepEqual(validateApp(a), [], a.slug);
 });
 
