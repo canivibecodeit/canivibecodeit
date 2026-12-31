@@ -12,6 +12,56 @@ const FETCH_BYTES = 262144;
 const FETCH_TIMEOUT = 8000;
 const screenHop = (raw) => parsePublicUrl(raw, { maxLen: 500 });
 
+/* Every name="value" in the page, in order: where it starts, where it ends, the value. */
+function attributes(html, name) {
+  const quote = /["']/g;
+  return [...html.matchAll(new RegExp(`${name}\\s*=\\s*["']`, 'gi'))].flatMap((m) => {
+    const from = m.index + m[0].length;
+    quote.lastIndex = from;
+    const close = quote.exec(html);
+    return close ? [{ start: m.index, end: close.index + 1, value: html.slice(from, close.index) }] : [];
+  });
+}
+
+/* In the first <link> that has one of `firsts` and, later in the same tag, one
+   of `seconds`: the last such pair. All lists are in page order. */
+function pairInLink(html, firsts, seconds) {
+  // The next ">" at or after a place; the places asked for only move forward.
+  const tagEnd = () => {
+    let at = -1;
+    return (from) => {
+      if (at < from) at = html.indexOf('>', from);
+      if (at < 0) at = Infinity;
+      return at;
+    };
+  };
+  const links = [...html.matchAll(/<link/gi)].map((m) => m.index);
+  const [endOfLink, endOfFirst, endAfterFirst] = [tagEnd(), tagEnd(), tagEnd()];
+  let link = 0;
+  let second = 0;
+  let found = null;
+  for (const first of firsts) {
+    const tag = endOfFirst(first.start);
+    if (found && tag !== found.tag) break;
+    while (link < links.length && endOfLink(links[link]) < tag) link += 1;
+    // At least one character stands between "<link" and the attribute.
+    if (!(links[link] + '<link'.length < first.start)) continue;
+    const end = endAfterFirst(first.end);
+    while (second < seconds.length && seconds[second].start < end) second += 1;
+    const last = seconds[second - 1];
+    if (last?.start > first.end) found = { tag, first, second: last };
+  }
+  return found;
+}
+
+/* The address in <link rel="icon|shortcut icon|apple-touch-icon" href="...">,
+   either attribute first, or null. */
+export function iconHref(html) {
+  const icons = attributes(html, 'rel').filter((a) => /icon/i.test(a.value));
+  const hrefs = attributes(html, 'href').filter((a) => a.value.length >= 1 && a.value.length <= 500);
+  return pairInLink(html, icons, hrefs)?.second.value ?? pairInLink(html, hrefs, icons)?.first.value ?? null;
+}
+
 /* Fetch the page (SSRF-safe), report the url we landed on, whether we reached
    a definitive destination, and the best favicon URL we can find. */
 async function fetchSiteFavicon(url) {
@@ -32,11 +82,7 @@ async function fetchSiteFavicon(url) {
     out.faviconUrl = originFavicon(res.finalUrl);
     return out;
   }
-  const html = res.body.toString('utf8');
-  // <link rel="icon|shortcut icon|apple-touch-icon" href="...">, any attr order.
-  const relIcon =
-    html.match(/<link[^>]+rel\s*=\s*["'][^"']*icon[^"']*["'][^>]+href\s*=\s*["']([^"']{1,500})["']/i)?.[1] ??
-    html.match(/<link[^>]+href\s*=\s*["']([^"']{1,500})["'][^>]+rel\s*=\s*["'][^"']*icon[^"']*["']/i)?.[1];
+  const relIcon = iconHref(res.body.toString('utf8'));
   if (relIcon) {
     try {
       const resolved = parsePublicUrl(new URL(relIcon, res.finalUrl.href).href, { maxLen: 500 });
