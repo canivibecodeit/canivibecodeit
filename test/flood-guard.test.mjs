@@ -1,7 +1,6 @@
 /* Flood guard: the rules that decide which pages may be kept, when a copy
    may be served and when an address is told to slow down. The guard itself
-   is exercised with a stand-in render; the flood is reproduced against the
-   running site. Run: npm test */
+   is exercised with a stand-in render. Run: npm test */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
@@ -201,7 +200,6 @@ test('what must always render: signed-in, tokens, forms, other pages, non-HTML',
     assert.equal(renders - before, 120);
   }
   // A page that sets a cookie or is not a plain 200 HTML page is never kept.
-  _reset();
   for (const res of [() => page('<html>x</html>', { 'Set-Cookie': 'a=1' }), () => new Response('nope', { status: 404, headers: { 'Content-Type': 'text/html' } }), () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })]) {
     _reset();
     const served = await Promise.all(Array.from({ length: 120 }, () => guardPage(ctx('/'), async () => res()).then((x) => x.headers.get('X-Served'))));
