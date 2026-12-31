@@ -363,20 +363,7 @@ async function deriveBoard(now) {
   });
 
   const open = board.filter((s) => s.state === 'open');
-  const running = board.filter((s) => s.state === 'live' && s.endsAt);
-  // Nothing open anywhere: the next slot back on the market is whichever
-  // placement ends first, at that slot's current price.
-  const soonest = running.sort((a, b) => a.endsAt - b.endsAt)[0] ?? null;
-
   const liveSlots = board.filter((s) => s.state === 'live');
-
-  // A slot is pre-booked when an active purchase's run starts in the future —
-  // renewal reconciliation writes those rows; nothing else does.
-  const prebooked = new Set(
-    purchases
-      .filter((p) => p.status !== 'hold' && p.starts_at && p.starts_at > now)
-      .map((p) => p.slot_id)
-  );
 
   return {
     slots: board,
@@ -384,14 +371,10 @@ async function deriveBoard(now) {
     right: board.filter((s) => s.side === 'right'),
     live: liveSlots,
     open,
-    reserved: board.filter((s) => s.state === 'reserved'),
     openCount: open.length,
-    soldOut: open.length === 0,
     // Only a board that is genuinely all-running is "sold out". A board held up
     // by reservations gets reserved cards instead, which say so honestly.
     allLive: liveSlots.length === board.length,
-    nextOpen: soonest ? { at: soonest.endsAt, priceCents: soonest.priceCents } : null,
-    prebookedCount: prebooked.size,
   };
 }
 
@@ -401,27 +384,6 @@ export async function getBoard() {
   const board = await deriveBoard(now);
   cache = { board, until: now + BOARD_TTL_MS };
   return board;
-}
-
-/* ---------- in-list banner placement ---------- */
-
-const BANNER_EVERY = 8;
-// The list is 900 rows long; a banner every eight of them for the whole length
-// would be ~110 of them. Nobody scrolls that far, and the ones past the cap
-// would only be page weight.
-const BANNER_MAX = 8;
-
-// row index → banner index, so the caller can cycle through the live sponsors.
-// The first banner sits after row 3: below 1560px the rails are hidden and the
-// in-list banners are the only sponsor surface, so one has to be above the fold.
-export function bannerSlots(rowCount) {
-  const map = new Map();
-  for (let n = 1; n <= BANNER_MAX; n++) {
-    const after = (n - 1) * BANNER_EVERY + 2;
-    if (after >= rowCount - 1) break;
-    map.set(after, n - 1);
-  }
-  return map;
 }
 
 /* ---------- signed action links ---------- */

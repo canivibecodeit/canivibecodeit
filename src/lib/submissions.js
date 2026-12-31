@@ -15,7 +15,7 @@
    mail a day for each while that lasts. /admin/submissions runs saved rows
    again, and rows a restart left half way. */
 import { CATEGORIES, MOAT_TAGS, allApps, formatUsd, getApp } from './apps.js';
-import { validateApp, SLUG_RE } from './validate-app.js';
+import { validateApp } from './validate-app.js';
 import {
   claimSubmission,
   consumeRateLimit,
@@ -40,10 +40,6 @@ export function slugify(name) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 60)
     .replace(/-+$/, '');
-}
-
-export function validSlug(slug) {
-  return SLUG_RE.test(slug);
 }
 
 // Domain-level dedupe: "Notion" and "notion.so" are the same submission even
@@ -374,8 +370,6 @@ async function openPr({ entry, icon, submitter, take }) {
     '',
     '---',
     'Drafted by the submission bot; schema-validated against `npm run validate` before this PR was opened. Facts still need a human eye.',
-    '',
-    '🤖 Generated with [Claude Code](https://claude.com/claude-code)',
   ].join('\n');
 
   const prRes = await gh(`/repos/${UPSTREAM}/pulls`, {
@@ -446,7 +440,6 @@ export async function processSubmission(id, input) {
     // The model writes `domain`, and the favicon fetch dials it: keep it a
     // plain public hostname or fall back to the URL the visitor gave us.
     if (
-      typeof entry.domain !== 'string' ||
       !/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(entry.domain) ||
       /^\d+\.\d+\.\d+\.\d+$/.test(entry.domain)
     ) {
@@ -459,15 +452,7 @@ export async function processSubmission(id, input) {
     const icon = await fetchIcon(entry.domain);
     const prUrl = await openPr({ entry, icon, submitter, take });
     await updateSubmission(id, { status: 'done', pr_url: prUrl });
-
-    // Per-PR email to Rob disabled on his ask (2026-08-18): too noisy — the
-    // GitHub PR notification already covers it. Re-enable by uncommenting.
-    // alertRob(
-    //   `[cvci] submission PR: ${entry.name} (${entry.verdict})`,
-    //   `<p>New app submission turned into a PR:</p>
-    //    <p><a href="${esc(prUrl)}">${esc(prUrl)}</a></p>
-    //    <p>${esc(entry.name)} · ${esc(entry.category)} · verdict ${esc(entry.verdict)} (${esc(entry.verdictConfidence)})${submitter ? ` · submitted by ${esc(submitter)}` : ''}</p>`
-    // ).catch((err) => console.error(`submit: alert mail failed: ${err.message}`));
+    // No mail per PR on purpose: GitHub's own notice covers it.
     return 'done';
   } catch (err) {
     console.error(`submit ${id} (${slug}): ${err.message}`);

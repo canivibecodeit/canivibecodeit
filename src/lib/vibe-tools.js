@@ -71,6 +71,9 @@ export const toolGroups = (tools = TOOLS) =>
     .filter((g) => g.tools.length);
 export const vibeTools = (tools = TOOLS) => toolGroups(tools).flatMap((g) => g.tools);
 
+// The app entries among them; their pages link back to this one.
+export const VIBE_CODING_TOOL_SLUGS = new Set(TOOLS.flatMap((t) => t.slugs));
+
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 export const toolId = (t) => t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 

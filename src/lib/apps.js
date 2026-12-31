@@ -435,13 +435,6 @@ export const ALTERNATIVES_PAGE_MIN = 3;
 // Only list apps that LOSE the SERP; big brands (notion, linear) own theirs.
 export const COMMON_NOUN_SLUGS = new Set(['granola', 'timing', 'tower', 'factory']);
 
-// Dataset apps featured on /best-vibe-coding-tools; their pages link back to
-// the page (two-way). Same slugs as src/data/vibe-tools.json (tested).
-export const VIBE_CODING_TOOL_SLUGS = new Set([
-  'cursor', 'windsurf', 'lovable', 'bolt-new', 'v0', 'replit',
-  'github-copilot', 'devin', 'factory', 'softr',
-]);
-
 export function appsWithAlternativesPage() {
   return allApps().filter(
     (a) => (a.alternatives ?? []).length >= ALTERNATIVES_PAGE_MIN

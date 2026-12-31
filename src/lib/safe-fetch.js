@@ -73,8 +73,8 @@ function pinnedLookup(hostname, options, callback) {
 }
 
 /* One HTTPS GET, connection pinned, no redirect following. Resolves to
-   { status, location, contentType, body } — body is a decoded Buffer (null
-   for non-2xx or when skipBody). Rejects on any transport error, blocked
+   { status, location, contentType, contentLength, truncated, body } — body is a
+   Buffer (null for non-2xx or when skipBody). Rejects on any transport error, blocked
    address, timeout, or byte-cap trip that couldn't complete cleanly. */
 function pinnedGet(url, { maxBytes, timeoutMs, headers, skipBody }) {
   return new Promise((resolve, reject) => {
@@ -141,7 +141,8 @@ function pinnedGet(url, { maxBytes, timeoutMs, headers, skipBody }) {
 /* Walk a URL to its final destination, every hop pinned and pre-screened.
    `screen(nextUrl)` is the caller's per-hop URL policy (parsePublicUrl) — it
    returns a vetted URL object or null. Returns
-   { finalUrl, status, contentType, body } or null on any refusal/error. */
+   { finalUrl, status, contentType, contentLength, truncated, body } or null on
+   any refusal/error. */
 export async function safeFetch(startUrl, { screen, maxBytes, timeoutMs, maxHops = 3, headers = {}, skipBody = false } = {}) {
   let current = startUrl;
   const started = Date.now();
@@ -167,7 +168,8 @@ export async function safeFetch(startUrl, { screen, maxBytes, timeoutMs, maxHops
       current = next;
       continue;
     }
-    return { finalUrl: current, status: res.status, contentType: res.contentType, body: res.body };
+    const { status, contentType, contentLength, truncated, body } = res;
+    return { finalUrl: current, status, contentType, contentLength, truncated, body };
   }
   return null;
 }

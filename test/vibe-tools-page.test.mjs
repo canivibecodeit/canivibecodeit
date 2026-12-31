@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { getApp, VIBE_CODING_TOOL_SLUGS } from '../src/lib/apps.js';
+import { getApp } from '../src/lib/apps.js';
 import {
   PAGE_H1,
   codeText,
@@ -39,10 +39,6 @@ test('every tool in the file is fit to publish', () => {
     if (t.icon) assert.ok(existsSync(`public/icons/${t.icon}.png`), `${t.name}: icon`);
   }
   assert.equal(new Set(tools.map(toolId)).size, tools.length, 'one anchor per tool');
-});
-
-test('the app pages that link here are the ones listed here', () => {
-  assert.deepEqual([...VIBE_CODING_TOOL_SLUGS].sort(), tools.flatMap((t) => t.slugs).sort());
 });
 
 test('title and h1 keep the searched words and carry no date', () => {

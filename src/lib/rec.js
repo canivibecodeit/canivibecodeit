@@ -7,6 +7,8 @@ import { recClick, rateLimit } from './db.js';
 import { clientIp, validEmail } from './request.js';
 import { countView } from './view-counts.js';
 
+// Ruben's own Substack, checked. howtoai.com is a stranger's site and must
+// never come back.
 export const REC_TARGET = 'https://rubenhassid.substack.com/subscribe';
 
 // Every placement that links to the redirect. A surface missing here 400s,

@@ -11,9 +11,9 @@ const PRIVATE = [
   ...PRIVATE_PATHS.map((p) => p.replace(/\/$/, '') + '/x'),
   '/admin/sponsors', '/account', '/sponsor/stats?token=abc', '/thebuildgames/entry?t=1',
   '/studies/p/a-token/a-study', '/studies/p/a-token/a-study/files/log.md',
-  '/Studies/P/a-token/a-study', '/nope?token=abc', '/nope?a=1&token=abc',
+  '/Studies/P/a-token/a-study', '/nope?token=abc', '/nope?a=1&token=abc', '/nope?t=abc', '/nope?a=1&t=abc', '/nope#t=abc',
 ];
-const PUBLIC = ['/', '/notion', '/sponsor', '/studies', '/studies/can-you-vibecode-ahrefs', '/thebuildgames', '/thebuildgames/results', '/?q=token', '/alternative/admin-kit'];
+const PUBLIC = ['/', '/notion', '/sponsor', '/studies', '/studies/can-you-vibecode-ahrefs', '/thebuildgames', '/thebuildgames/results', '/?q=token', '/?t', '/?cat=t', '/?sort=1&cat=2', '/?mytoken=1', '/alternative/admin-kit'];
 
 async function beforeSend() {
   const had = process.env.POSTHOG_KEY;

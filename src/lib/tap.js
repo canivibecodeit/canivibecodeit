@@ -30,7 +30,7 @@ export const TAP_PLACEMENTS = ['app', 'category', 'home', 'rail'];
 const PLACEMENT_SET = new Set(TAP_PLACEMENTS);
 
 // The sales line below is for /admin/tap-ad only. No public house-ad surface
-// shows a price (operator, 2026-12-19).
+// shows a price.
 // The price at launch. The feed names the next step only while there is
 // one before launch; once the pre-order price is fixed, this is what follows.
 export const TAP_LAUNCH_PRICE = 299;
@@ -72,7 +72,6 @@ function parseSales(raw) {
     sold: num(raw.sold),
     price,
     nextPrice: num(raw.nextPrice),
-    remainingAtPrice: num(raw.remainingAtPrice),
     launched: raw.launched === true,
   };
 }
@@ -161,12 +160,10 @@ export function countTapImpression(placement, userAgent) {
 }
 
 /* What kind of request reached the redirect. Only `browser` is a click: a
-   person navigating. The site's client router prefetches every same-origin
-   link on hover and on keyboard focus, and the ad link IS same-origin, so
-   before this check a pointer passing over the ad was booked as a click.
-   The links now opt out of prefetching (data-astro-prefetch="false"); this
-   is the second line, and it also covers other people's prefetchers, link
-   previews, crawlers and HEAD probes.
+   person navigating. The ad links opt out of the client router's prefetch on
+   hover and focus (data-astro-prefetch="false"); this check is the second
+   line, and it also covers other people's prefetchers, link previews,
+   crawlers and HEAD probes.
 
    Coarse on purpose: the class is stored per (placement, day) and says what
    arrived, never who. No user agent string and no IP is kept anywhere. */
@@ -270,8 +267,8 @@ export async function tapStats(now = Date.now()) {
 }
 
 /* Requests to the redirect per window and class, all placements together.
-   Pure, like aggregateTapStats. `browser` here can exceed the click count
-   only by rows written before a failed click write; normally they match. */
+   Pure, like aggregateTapStats. The click count can exceed `browser`
+   here: a click is written before its class, and classes start 2026-09-29. */
 export function aggregateTapClasses(classRows, now = Date.now()) {
   const out = Object.fromEntries(
     TAP_WINDOWS.map((w) => [w.key, Object.fromEntries([...TAP_CLASSES.map((c) => [c, 0]), ['total', 0]])])

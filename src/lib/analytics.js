@@ -1,5 +1,5 @@
-/* Reads site stats back from PostHog via HogQL, server-side, cached for 60s
-   so the strip never hammers their API (or leaks how it's queried). Absent
+/* Reads site stats back from PostHog via HogQL, server-side and cached, so no
+   page hammers their API (or leaks how it's queried). Absent
    credentials degrade to nulls — the UI renders placeholders. */
 
 const HOST = process.env.POSTHOG_UI_HOST || 'https://eu.posthog.com';
@@ -312,45 +312,4 @@ async function refreshGlobe() {
     globeCache.at = now; // serve stale, retry after TTL
   }
   return globeCache.data;
-}
-
-let cache = { at: 0, data: null };
-let siteInFlight = null;
-
-export async function siteStats() {
-  if (!PROJECT || !KEY) return null;
-  // Stale-while-revalidate, same as dashboardStats: serve stale instantly,
-  // refresh in the background, block only when the cache is cold.
-  if (Date.now() - cache.at >= 60_000 && !siteInFlight)
-    siteInFlight = refreshSite().finally(() => {
-      siteInFlight = null;
-    });
-  if (cache.data) return cache.data;
-  return siteInFlight ?? cache.data;
-}
-
-async function refreshSite() {
-  const now = Date.now();
-  try {
-    const res = await fetch(`${HOST}/api/projects/${PROJECT}/query/`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ query: { kind: 'HogQLQuery', query: QUERY } }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) throw new Error(`posthog ${res.status}`);
-    const body = await res.json();
-    const [viewsToday, views7d, visitors7d, copies7d, bestDay] = body.results[0];
-    cache = {
-      at: now,
-      data: { viewsToday, views7d, visitors7d, copies7d, bestDay },
-    };
-  } catch {
-    // keep serving the stale value; retry after the TTL
-    cache.at = now;
-  }
-  return cache.data;
 }
