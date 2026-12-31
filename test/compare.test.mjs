@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { allApps, getApp } from '../src/lib/apps.js';
+import { allApps, getApp, runsText } from '../src/lib/apps.js';
 import {
   allPairs, answersLastChecked, changedTables, comparisonLinks, conditions, confirmed, differences, findPair, freePicks, freePicksTitle, isAnswer, isLive, livePairs,
   movingLines, oldTableDay, pairHead, pairLabel, pairLastChecked, pairNames, pairPath, pairSlug, pickAnswer, planConditions, planPrice, priceCells, rebuildLinks, seatStepLine, sourceLinks, tablePrint, teamCost, teamLines, wasRemoved,
@@ -94,6 +94,10 @@ test('validator: the made-up pair passes, planted mistakes do not', () => {
     'a price scope without a source': { priceScope: { value: 'The prices are for Tool Classic.', checkedOn: '2026-12-20' } },
     'a price scope that is no sentence': { priceScope: ans('Tool Classic') },
     'the same page twice': { questions: q({ a: { ...ans('x'), alsoAt: 'https://example.com/help' } }) },
+    'the same page twice in a list': { questions: q({ a: { ...ans('x'), alsoAt: ['https://example.com/2', 'https://example.com/2'] } }) },
+    'a list of one page': { questions: q({ a: { ...ans('x'), alsoAt: ['https://example.com/2'] } }) },
+    'four pages': { questions: q({ a: { ...ans('x'), alsoAt: ['https://example.com/2', 'https://example.com/3', 'https://example.com/4'] } }) },
+    'a list with no address in it': { questions: q({ a: { ...ans('x'), alsoAt: ['https://example.com/2', 'help'] } }) },
     'our search in place of an answer': { moving: { aToB: ans('No importer found'), bToA: null } },
   };
   for (const [name, over] of Object.entries(planted)) assert.ok(check(make(over)).length > 0, name);
@@ -407,11 +411,13 @@ test('a sum in the example has to come out of the plan table', () => {
   assert.equal(checkAgainstTables(make({ team: [{ a: 'Pro', b: 'Team' }] }), { a: pricing, b: pricing }).length, 1);
 });
 
-test('an answer read on two pages links to both', () => {
+test('an answer read on two or three pages links to all of them', () => {
   assert.deepEqual(sourceLinks({ ...ans('x'), alsoAt: 'https://example.com/more' }), ['https://example.com/help', 'https://example.com/more']);
+  assert.deepEqual(sourceLinks({ ...ans('x'), alsoAt: ['https://example.com/2', 'https://example.com/3'] }), ['https://example.com/help', 'https://example.com/2', 'https://example.com/3']);
   assert.deepEqual(sourceLinks(ans('x')), ['https://example.com/help']);
   assert.deepEqual(sourceLinks(null), []);
   assert.deepEqual(check(make({ limits: { a: [{ ...ans('x'), alsoAt: 'https://example.com/more' }], b: [] } })), []);
+  assert.deepEqual(check(make({ limits: { a: [{ ...ans('x'), alsoAt: ['https://example.com/2', 'https://example.com/3'] }], b: [] } })), []);
 });
 
 test('plan tables that age: a warning after 90 days, a note on the page from 120', () => {
@@ -478,6 +484,16 @@ test('free picks: from the two lists, each once, never an edition of the two app
     if (kinds.size === 1) assert.equal(title, kinds.has('both') ? `Free picks that can replace ${n.a} and ${n.b}` : `Free picks for ${[...kinds][0]}`);
     else assert.equal(title, `Free picks for ${n.a} or ${n.b}`);
   }
+});
+
+test('free picks: "runs" says what the vendor\'s hosting costs, as the alternatives page does', () => {
+  const cell = /<td>\{runsText\(p\.facts \?\? \{\}\) \?\? 'not checked'\}<\/td>/;
+  assert.match(readFileSync('src/pages/compare/[pair].astro', 'utf8'), cell);
+  assert.match(readFileSync('src/components/AltCard.astro', 'utf8'), /\['runs', runsText\(f\)\]/);
+  assert.equal(runsText({}), null);
+  const paid = allPairs().flatMap((p) => freePicks(p)).filter((x) => x.pick.facts?.hosted === 'paid');
+  assert.ok(paid.length > 0);
+  for (const { pick } of paid) assert.match(runsText(pick.facts), / \(paid\)$/, pick.name);
 });
 
 test('page source: no Product, Offer or rating data, and the sitemap lists live pairs only', () => {
