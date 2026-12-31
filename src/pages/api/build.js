@@ -220,14 +220,24 @@ export async function POST({ request, locals, clientAddress }) {
    GitHub's design, so it can't count). Resolved id -> login via the public
    API. Silent on any failure — no match is never an accusation, so it is
    never an error either. */
-const GH_HEADERS = () => ({
-  Accept: 'application/vnd.github+json',
-  'X-GitHub-Api-Version': '2022-11-28',
-  'User-Agent': 'canivibecodeit-builds',
-  ...(process.env.GITHUB_BOT_TOKEN
-    ? { Authorization: `Bearer ${process.env.GITHUB_BOT_TOKEN}` }
-    : {}),
-});
+async function ghGet(path) {
+  const get = (auth) =>
+    fetch(`https://api.github.com${path}`, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'canivibecodeit-builds',
+        ...auth,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+  const token = process.env.GITHUB_BOT_TOKEN;
+  if (!token) return get();
+  // The token only raises the rate limit. What it is refused for, anyone may
+  // still ask: this is public data.
+  const res = await get({ Authorization: `Bearer ${token}` });
+  return [401, 403, 429].includes(res.status) ? get() : res;
+}
 
 async function repoOwnerMatch(repoUrl, userId) {
   try {
@@ -236,19 +246,13 @@ async function repoOwnerMatch(repoUrl, userId) {
     if (!owner || !/^[A-Za-z0-9-]+$/.test(owner)) return 0;
     const accountId = await githubAccountOf(userId);
     if (!accountId || !/^\d+$/.test(String(accountId))) return 0;
-    const res = await fetch(`https://api.github.com/user/${accountId}`, {
-      headers: GH_HEADERS(),
-      signal: AbortSignal.timeout(8000),
-    });
+    const res = await ghGet(`/user/${accountId}`);
     if (!res.ok) return 0;
     const login = (await res.json()).login;
     if (typeof login !== 'string' || !login) return 0;
     if (login.toLowerCase() === owner.toLowerCase()) return 1;
     // Org-owned repo: public membership in the owning org counts too.
-    const org = await fetch(
-      `https://api.github.com/orgs/${owner}/public_members/${login}`,
-      { headers: GH_HEADERS(), signal: AbortSignal.timeout(8000) }
-    );
+    const org = await ghGet(`/orgs/${owner}/public_members/${login}`);
     return org.status === 204 ? 1 : 0;
   } catch {
     return 0;

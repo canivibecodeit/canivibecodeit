@@ -104,6 +104,9 @@
             tone: 'bad',
           });
         }
+        if (s === 'saved') {
+          return finish({ line: 'your submission is saved and will be looked at. no need to send it again.' });
+        }
         // failed / stalled / anything unexpected
         return finish({
           line: 'the pipeline choked on this one. try again later, or open the PR yourself via the link below.',
