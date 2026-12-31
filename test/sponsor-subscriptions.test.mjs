@@ -1262,6 +1262,26 @@ test('rows paid before this change are never settled, refunded or mailed again',
 
 /* ---------- the same buyer starts again ---------- */
 
+/* Lets the next `skip` reads of the active purchases through and fails the one
+   after them, on either driver. */
+async function failActiveRead(skip) {
+  const raw = await db.authDatabase();
+  const name = PG ? 'query' : 'prepare';
+  const real = raw[name].bind(raw);
+  const state = { failed: false };
+  raw[name] = (sql, ...rest) => {
+    if (!state.failed && /^SELECT \* FROM sponsor_purchases WHERE status (IN|= ANY)/.test(sql) && skip-- === 0) {
+      state.failed = true;
+      const err = new Error('injected read failure');
+      if (PG) return Promise.reject(err);
+      throw err;
+    }
+    return real(sql, ...rest);
+  };
+  state.heal = () => delete raw[name];
+  return state;
+}
+
 // Every payment of one buyer: another subscription and customer, the same address.
 const again = (s, subId, email = 'Same.Buyer@example.test') => {
   addSub(subId, { start: Date.now(), end: Date.now() + 30 * DAY, email });
@@ -1350,6 +1370,103 @@ test('the same buyer pays for another slot: both stand, and buyer and Rob are to
   await free('L2');
   assert.deepEqual(await sponsors.otherSlotsOf(await rowOf(b)), []);
   await free('L4');
+});
+
+test('the hint cannot be read: the buyer still gets the details link, and Rob the approval mail', async () => {
+  await free('L2');
+  const s = await startCheckout('L2');
+  const event = again(s, 'sub_noread');
+  // Two reads look for rivals; the third is the hint.
+  let read = await failActiveRead(2);
+  try {
+    await deliver('checkout.session.completed', event);
+  } finally {
+    read.heal();
+  }
+  assert.equal(read.failed, true);
+  assert.equal(toBuyer().length, 1);
+  assert.match(toBuyer()[0].html, /finish your card/);
+  assert.equal((await rowOf(s)).settle_pending, null);
+  await deliver('checkout.session.completed', event);
+  assert.equal(toBuyer().length, 1);
+
+  mails.length = 0;
+  read = await failActiveRead(0);
+  try {
+    const sent = await details.POST({
+      request: jsonReq('/api/sponsor/details', { t: (await rowOf(s)).details_token, name: 'Acme', tagline: 'Things', url: 'acme.test' }),
+      clientAddress: '10.9.9.9',
+    });
+    assert.equal(sent.status, 200);
+  } finally {
+    read.heal();
+  }
+  assert.equal(read.failed, true);
+  assert.match(toRob()[0].subject, /needs a decision/);
+  assert.equal((await rowOf(s)).status, 'submitted');
+  await free('L2');
+});
+
+test('a slot whose refund we still owe is not one the buyer has', async () => {
+  for (const slot of ['L2', 'L4']) await free(slot);
+  const [a, b] = [await startCheckout('L2'), await startCheckout('L2')];
+  await deliver('checkout.session.completed', again(a, 'sub_owed_a'));
+  await db.updatePurchase(pidOf(a), { status: 'reject_failed' });
+  mails.length = 0;
+  // On the same slot: it still blocks, but the mail does not call it theirs.
+  await deliver('checkout.session.completed', again(b, 'sub_owed_b'));
+  assert.equal((await rowOf(b)).status, 'refunded_conflict');
+  assert.match(toBuyer()[0].subject, /taken first/);
+  assert.match(toBuyer()[0].html, /bought by someone else/);
+  assert.doesNotMatch(toRob()[0].html, /the same buyer/);
+  // On another slot: no hint.
+  const c = await startCheckout('L4');
+  mails.length = 0;
+  await deliver('checkout.session.completed', again(c, 'sub_owed_c'));
+  assert.match(toBuyer()[0].subject, /card details/);
+  assert.doesNotMatch(toBuyer()[0].html, /You already have/);
+  await db.updatePurchase(pidOf(a), { status: 'rejected' });
+  await free('L4');
+});
+
+test('a card that has ended is not a slot the buyer has; a running one is', async () => {
+  for (const slot of ['L2', 'L4']) await free(slot);
+  const [a, b] = [await startCheckout('L2'), await startCheckout('L4')];
+  await deliver('checkout.session.completed', again(a, 'sub_ended_a'));
+  await deliver('checkout.session.completed', again(b, 'sub_ended_b'));
+  const now = Date.now();
+  await db.updatePurchase(pidOf(a), { status: 'live', starts_at: now - 2 * DAY, ends_at: now + DAY });
+  assert.deepEqual(await sponsors.otherSlotsOf(await rowOf(b)), ['L2']);
+  await db.updatePurchase(pidOf(a), { ends_at: now - DAY });
+  assert.deepEqual(await sponsors.otherSlotsOf(await rowOf(b)), []);
+  for (const slot of ['L2', 'L4']) await free(slot);
+});
+
+for (const status of ['submitted', 'live']) {
+  test(`paid twice while the first card is ${status}: no link to a form that is done`, async () => {
+    await free('L2');
+    const [a, b] = [await startCheckout('L2'), await startCheckout('L2')];
+    await deliver('checkout.session.completed', again(a, `sub_done_${status}_a`));
+    await db.updatePurchase(pidOf(a), { status, starts_at: Date.now() - DAY, ends_at: Date.now() + DAY });
+    mails.length = 0;
+    await deliver('checkout.session.completed', again(b, `sub_done_${status}_b`));
+    assert.match(toBuyer()[0].subject, /slot L2 twice/);
+    assert.match(toBuyer()[0].html, /nothing to do/);
+    assert.doesNotMatch(toBuyer()[0].html, /finish your card|sponsor\/details/);
+    await free('L2');
+  });
+}
+
+test('/llms.txt: plain text, asked for again each time, with the board of the moment', async () => {
+  for (const slot of sponsors.SLOT_IDS) await free(slot);
+  const { GET } = await import('../src/pages/llms.txt.js');
+  const res = await GET();
+  assert.equal(res.headers.get('content-type'), 'text/plain; charset=utf-8');
+  assert.equal(res.headers.get('cache-control'), 'no-cache');
+  assert.match(await res.text(), /Open now: L1, .*R5 \(10 of 10\)\./);
+  await deliver('checkout.session.completed', again(await startCheckout('L1'), 'sub_llms'));
+  assert.match(await (await GET()).text(), /Open now: L2, .*R5 \(9 of 10\)\./);
+  await free('L1');
 });
 
 test('a one-off payment session still follows the old path', async () => {

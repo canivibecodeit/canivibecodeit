@@ -12,7 +12,10 @@ import { SLOT_IDS, slotSide, sponsorPriceCents, usd } from '../src/lib/sponsors.
 const page = readFileSync('src/pages/sponsor/index.astro', 'utf8');
 const states = { L1: 'live', R2: 'reserved' };
 const board = () => {
-  const slots = SLOT_IDS.map((id) => ({ id, side: slotSide(id), state: states[id] ?? 'open', priceCents: sponsorPriceCents() }));
+  const slots = SLOT_IDS.map((id) => ({
+    id, side: slotSide(id), state: states[id] ?? 'open', priceCents: sponsorPriceCents(),
+    sponsor: states[id] === 'live' ? { name: 'Acme Rockets', tagline: 'Up', url: 'https://acme.test', logoUrl: null } : null,
+  }));
   return { slots, open: slots.filter((s) => s.state === 'open') };
 };
 
@@ -41,6 +44,7 @@ test('structured data: one monthly offer per slot, price from config, availabili
     assert.deepEqual(o.priceSpecification.referenceQuantity, { '@type': 'QuantitativeValue', value: 1, unitCode: 'MON' });
   }
   assert.doesNotMatch(JSON.stringify(ld), /rating|review/i);
+  assert.doesNotMatch(JSON.stringify(ld), /acme/i, 'who has a slot is not part of the offer');
 });
 
 test('the page prints the shared texts, and the anchors and names lead to its slots', () => {
@@ -58,6 +62,7 @@ test('/llms.txt carries the price, the terms, the open slots and the real number
   process.env.SPONSOR_PRICE_CENTS = '123400';
   const text = llmsText(board());
   assert.match(text, /^# Can I Vibecode It\?\n\n> /);
+  assert.ok(text.includes('The same form is usually linked in the email'));
   for (const part of [offerDescription(), terms(), ...STEPS.map((s) => s.body)]) assert.ok(text.includes(part), part);
   assert.ok(text.includes(usd(123400)));
   assert.doesNotMatch(text, /\$1,000\b/);

@@ -6,7 +6,8 @@ import {
 import { recPs, alertRob, brandShell, button, esc, sendMail, shell } from '../../../lib/mail.js';
 import { json } from '../../../lib/request.js';
 import {
-  blocksSlot, clearCache, isLive, newToken, otherSlotsOf, RUN_MS, sameBuyer, shortDate, siteUrl, SLOT_IDS, slotNames, SPILL_MS, usd,
+  blocksSlot, clearCache, holdsSlot, isLive, newToken, otherSlotsOf, RUN_MS, sameBuyer, shortDate,
+  siteUrl, SLOT_IDS, slotNames, SPILL_MS, usd,
 } from '../../../lib/sponsors.js';
 import {
   applySubscriptionUpdate, cancelAndRefund, handleInvoiceFailed, handleInvoicePaid,
@@ -362,7 +363,7 @@ async function settlePromotion(purchase, session, subscription, notify) {
   }
 
   // Usually somebody else was faster; it can also be the same buyer paying twice.
-  const own = rivals.find((r) => sameBuyer(r, { email }));
+  const own = rivals.find((r) => holdsSlot(r) && sameBuyer(r, { email }));
   const rivalList = rivals.map((r) => `${r.id} (${r.status})`).join(', ') || 'a purchase that is no longer active';
   await updatePurchase(purchase.id, { settle_pending: SETTLE_REFUND });
   let refundError = null;

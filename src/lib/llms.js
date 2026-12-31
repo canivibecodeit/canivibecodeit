@@ -60,7 +60,7 @@ How to buy:
 ${STEPS.map((s, i) => `${i + 1}. ${s.head}: ${s.body}`).join('\n')}
 
 - Every open slot on the board has its own button. It opens Stripe Checkout, which asks for an email address, a card and a billing address.
-- After payment Stripe leads back to a form: product name (up to ${LIMITS.name} characters), one line (up to ${LIMITS.tagline}), a link. The same form is linked in the email that follows the payment.
+- After payment Stripe leads back to a form: product name (up to ${LIMITS.name} characters), one line (up to ${LIMITS.tagline}), a link. The same form is usually linked in the email that follows the payment.
 - If the page after payment does not load, look in that mailbox before you pay again. A second payment for the same slot is refunded. A payment for another slot buys a second slot.
 
 Terms: ${terms()}

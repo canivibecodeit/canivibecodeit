@@ -265,11 +265,20 @@ export const sameBuyer = (a, b) => {
   return !!email(a) && email(a) === email(b);
 };
 
+// A slot the buyer has: a refund we still owe (reject_failed) blocks its slot
+// too, but is nobody's.
+export const holdsSlot = (p, now = Date.now()) => p.status !== 'reject_failed' && blocksSlot(p, now);
+
 // The other slots this buyer already holds. Two can be on purpose, or a payment
-// that was started again elsewhere because the first receipt never loaded.
+// that was started again elsewhere because the first receipt never loaded. Only
+// a hint in mails and pages, so a failed read must not stop those: then none.
 export async function otherSlotsOf(purchase, now = Date.now()) {
-  const theirs = (await activePurchases()).filter(
-    (p) => p.slot_id !== purchase.slot_id && blocksSlot(p, now) && sameBuyer(p, purchase)
+  const active = await activePurchases().catch((err) => {
+    console.error(`other slots of ${purchase.id} not read: ${err?.message || err}`);
+    return [];
+  });
+  const theirs = active.filter(
+    (p) => p.slot_id !== purchase.slot_id && holdsSlot(p, now) && sameBuyer(p, purchase)
   );
   return [...new Set(theirs.map((p) => p.slot_id))];
 }
