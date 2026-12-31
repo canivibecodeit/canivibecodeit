@@ -61,6 +61,15 @@ test('an svg: comments and url()', () => {
   }
 });
 
+test('an svg: a comment mark inside CDATA or <? ?> is plain text', () => {
+  const svg = (inner) => svgProblem(`<svg>${inner}</svg>`);
+  for (const block of ['<style><![CDATA[ .a{fill:#fff} <!-- ]]></style>', '<?note <!-- ?>', '<style><![CDATA[ <? ]]></style>', '<!-- <![CDATA[ <? -->']) {
+    assert.equal(svg(`${block}<g fill="url(#a)"/><!-- b -->`), null, block);
+    assert.equal(svg(`${block}<g fill="url(b)"/><!-- b -->`), ICON_ERRORS.svgExternal, block);
+    assert.equal(svg(`${block}<!-- <script/> --><g/>`), null, block);
+  }
+});
+
 test('a token in the query or the hash makes an address private', () => {
   for (const url of ['/a?token=x', '/a#token=x', '/a?b=1?token=x', '/a?b=1#c&token=x', 'https://a.example/?TOKEN=x', 'a line?\n/a?token=x']) {
     assert.equal(isPrivateUrl(url), true, url);

@@ -64,16 +64,21 @@ function asSvgText(buf) {
   return text.trimStart().startsWith('<') ? text : null;
 }
 
+// Inside CDATA and <? ... ?> a comment mark is plain text: such a block stays as it is.
+const BLOCK_END = { '<!--': '-->', '<![CDATA[': ']]>', '<?': '?>' };
+
 function withoutComments(text) {
+  const block = /<!--|<!\[CDATA\[|<\?/g;
   let out = '';
   let at = 0;
-  for (;;) {
-    const open = text.indexOf('<!--', at);
-    const close = open < 0 ? -1 : text.indexOf('-->', open + 4);
-    if (close < 0) return out + text.slice(at); // no comment left, or one that never ends
-    out += text.slice(at, open);
-    at = close + 3;
+  for (let m; (m = block.exec(text)); ) {
+    const close = text.indexOf(BLOCK_END[m[0]], block.lastIndex);
+    if (close < 0) break; // a block that never ends
+    const next = close + BLOCK_END[m[0]].length;
+    out += text.slice(at, m[0] === '<!--' ? m.index : next);
+    at = block.lastIndex = next;
   }
+  return out + text.slice(at);
 }
 
 // Is there a url(...), quoted or not, that is no fragment (#id)?
