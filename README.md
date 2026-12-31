@@ -30,6 +30,7 @@ Production build:
 ```sh
 npm run build      # builds the site + regenerates OG images
 npm start          # node server on 127.0.0.1:8095
+                   # (Windows: node ./dist/server/entry.mjs)
 ```
 
 No environment variables are required for local development. `.env.example` documents
