@@ -325,6 +325,7 @@ test('checkout opens a monthly Stripe subscription at the configured price', asy
   assert.equal(b.get('mode'), 'subscription');
   assert.equal(b.get('line_items[0][price_data][unit_amount]'), '100000');
   assert.equal(b.get('line_items[0][price_data][recurring][interval]'), 'month');
+  assert.equal(b.get('line_items[0][price_data][product_data][name]'), 'canivibecodeit.com · sponsor slot L5 (monthly)');
   assert.equal(b.get('subscription_data[metadata][purchase_id]'), b.get('metadata[purchase_id]'));
   assert.equal(b.has('customer_creation'), false);
   assert.equal(b.has('invoice_creation[enabled]'), false);

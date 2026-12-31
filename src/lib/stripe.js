@@ -78,7 +78,7 @@ export async function createSubscriptionCheckoutSession({
             unit_amount: priceCents,
             recurring: { interval: 'month' },
             product_data: {
-              name: 'canivibecodeit.com · sponsor slot (monthly)',
+              name: `canivibecodeit.com · sponsor slot ${slotId} (monthly)`,
               description:
                 'Your product on every page of canivibecodeit.com: icon, name, tagline and link.'
                 + ' Billed monthly until you cancel. Cancel any time.'
