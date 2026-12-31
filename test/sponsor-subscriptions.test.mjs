@@ -1027,7 +1027,7 @@ async function heldCheckout(slot, kind, tag) {
     id,
     session: {
       id: `cs_${tag}`, mode: 'payment', payment_status: 'paid', payment_intent: `pi_${tag}`, amount_total: 250000,
-      metadata: { purchase_id: id }, customer_details: { email: `${tag}@example.test` },
+      metadata: { purchase_id: id, slot_id: slot }, customer_details: { email: `${tag}@example.test` },
     },
   };
 }
@@ -1197,6 +1197,7 @@ test('a checkout that completes without being paid: Rob hears once, nothing is r
   mails.length = 0;
   await deliver('checkout.session.completed', { ...link, id: 'cs_foreign', payment_status: 'unpaid', metadata: { product: 'other' } });
   await deliver('checkout.session.completed', { ...link, id: 'cs_foreign2', payment_status: 'unpaid' });
+  await deliver('checkout.session.completed', { ...link, id: 'cs_foreign3', payment_status: 'unpaid', metadata: { purchase_id: 'theirs' } });
   assert.equal(mails.length, 0);
 
   // The mail could not go out: the event comes back and tells him then.

@@ -27,7 +27,7 @@ const LINK_PURPOSE_RE = /^sponsor_(renewal|public)_(\d{4})_(\d{2})$/;
 
 // Any checkout for a card: a hand-issued link of either kind, or our own.
 const isCardCheckout = ({ metadata: meta } = {}) =>
-  LINK_PURPOSE_RE.test(meta?.purpose || '') || isSponsorKind(meta?.kind) || !!meta?.purchase_id;
+  LINK_PURPOSE_RE.test(meta?.purpose || '') || isSponsorKind(meta?.kind) || !!(meta?.purchase_id && meta.slot_id);
 
 export async function reconcileLinkSession(session) {
   const meta = session?.metadata || {};
