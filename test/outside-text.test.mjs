@@ -70,6 +70,16 @@ test('an svg: a comment mark inside CDATA or <? ?> is plain text', () => {
   }
 });
 
+test('an svg: every href is a fragment, also one written as text', () => {
+  const svg = (inner) => svgProblem(`<svg>${inner}</svg>`);
+  for (const ok of ['<use href="#a"/>', "<use xlink:href = ' #a'/>", '<title>href</title><use href="#a"/>', '<title>href="#a"</title>']) {
+    assert.equal(svg(ok), null, ok);
+  }
+  for (const bad of ['<use href="a.svg#b"/>', '<use href=""/>', '<title>href="b"</title>', "<title>href='#a</title><use href=\"b\"/><title>'</title>"]) {
+    assert.equal(svg(bad), ICON_ERRORS.svgExternal, bad);
+  }
+});
+
 test('a token in the query or the hash makes an address private', () => {
   for (const url of ['/a?token=x', '/a#token=x', '/a?b=1?token=x', '/a?b=1#c&token=x', 'https://a.example/?TOKEN=x', 'a line?\n/a?token=x']) {
     assert.equal(isPrivateUrl(url), true, url);

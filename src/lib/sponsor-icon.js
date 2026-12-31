@@ -115,10 +115,7 @@ export function svgProblem(text) {
   if (tag('foreignObject').test(body)) return ICON_ERRORS.svgForeign;
   // href / xlink:href must be a fragment; url(...) in styles must be a
   // fragment; no javascript: anywhere; no HTML embeds.
-  const hrefs = body.matchAll(/(?:xlink:)?href\s*=\s*(["'])([\s\S]*?)\1/gi);
-  for (const m of hrefs) {
-    if (!m[2].trim().startsWith('#')) return ICON_ERRORS.svgExternal;
-  }
+  if (/href\s*=\s*["'](?!\s*#)/i.test(body)) return ICON_ERRORS.svgExternal;
   if (hasOutsideUrl(body)) return ICON_ERRORS.svgExternal;
   if (/javascript\s*:/i.test(body)) return ICON_ERRORS.svgScript;
   if (tag('(?:iframe|embed|object|meta|link|base)').test(body)) return ICON_ERRORS.svgExternal;
