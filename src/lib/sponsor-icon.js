@@ -64,13 +64,39 @@ function asSvgText(buf) {
   return text.trimStart().startsWith('<') ? text : null;
 }
 
+function withoutComments(text) {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf('<!--', at);
+    const close = open < 0 ? -1 : text.indexOf('-->', open + 4);
+    if (close < 0) return out + text.slice(at); // no comment left, or one that never ends
+    out += text.slice(at, open);
+    at = close + 3;
+  }
+}
+
+// Is there a url(...), quoted or not, that is no fragment (#id)?
+function hasOutsideUrl(body) {
+  const open = /url\s*\(\s*(["']?)\s*(#?)/gi;
+  for (let m; (m = open.exec(body)); ) {
+    const close = { '': /\)/g, '"': /"\s*\)/g, "'": /'\s*\)/g }[m[1]];
+    close.lastIndex = open.lastIndex;
+    // A quote that never closes still ends at the next bracket, if there is one.
+    if (!close.test(body)) return m[1] !== '' && body.includes(')', open.lastIndex);
+    if (!m[2]) return true;
+    open.lastIndex = close.lastIndex;
+  }
+  return false;
+}
+
 /* Screen SVG markup. Comments are stripped before inspection so a comment
    can neither hide a tag nor fake one. Anything that would let the document
    run code, load a remote resource or embed HTML is rejected outright;
    only same-document fragment references (#id) survive. Well-formedness is
    settled by the actual parse in renderIcon (librsvg / libxml2). */
 export function svgProblem(text) {
-  const body = text.replace(/<!--[\s\S]*?-->/g, '');
+  const body = withoutComments(text);
   if (/<!DOCTYPE|<!ENTITY/i.test(body)) return ICON_ERRORS.svgDoctype;
   // Root element: skip the XML declaration and processing instructions, then
   // the first tag must be <svg.
@@ -88,10 +114,7 @@ export function svgProblem(text) {
   for (const m of hrefs) {
     if (!m[2].trim().startsWith('#')) return ICON_ERRORS.svgExternal;
   }
-  const urls = body.matchAll(/url\s*\(\s*(["']?)([\s\S]*?)\1\s*\)/gi);
-  for (const m of urls) {
-    if (!m[2].trim().startsWith('#')) return ICON_ERRORS.svgExternal;
-  }
+  if (hasOutsideUrl(body)) return ICON_ERRORS.svgExternal;
   if (/javascript\s*:/i.test(body)) return ICON_ERRORS.svgScript;
   if (tag('(?:iframe|embed|object|meta|link|base)').test(body)) return ICON_ERRORS.svgExternal;
   if (/@import/i.test(body)) return ICON_ERRORS.svgExternal;

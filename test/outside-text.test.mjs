@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { iconHref } from '../src/lib/buildgames-screen.js';
+import { ICON_ERRORS, svgProblem } from '../src/lib/sponsor-icon.js';
 
 test('the icon link of a page, either attribute first', () => {
   const cases = [
@@ -35,4 +36,25 @@ test('the icon link of a page, either attribute first', () => {
     ['', null],
   ];
   for (const [html, want] of cases) assert.equal(iconHref(html), want, html.slice(0, 120));
+});
+
+test('an svg: comments and url()', () => {
+  const svg = (inner) => svgProblem(`<svg>${inner}</svg>`);
+  for (const ok of ['', '<!-- <script> -->', '<!-- a --><!-- url(b) -->', '<g fill="url(#a)"/>', '<g fill="URL(#a)"/>', '<g style="fill:url( \'#a\' )"/>', "<g fill='Url(\"#a\")'/>", '<!--->-->', 'url(']) {
+    assert.equal(svg(ok), null, ok);
+  }
+  for (const [bad, why] of [
+    ['<!-- a --><script/>', 'svgScript'],
+    ['<!-- a <script/>', 'svgScript'],
+    ['<!--><script/>', 'svgScript'],
+    ['<g fill="url(a.svg#b)"/>', 'svgExternal'],
+    ['<g fill="URL(a.svg#b)"/>', 'svgExternal'],
+    ['<g fill="url()"/>', 'svgExternal'],
+    ['<g style="fill:url(\'https://a.example/b\')"/>', 'svgExternal'],
+    ['<g style="fill:URL( \'https://a.example/b\' )"/>', 'svgExternal'],
+    ['<g style="fill:url(\'#a)"/>', 'svgExternal'],
+    ['<g fill="url(#a)"/><g fill="url(b)"/>', 'svgExternal'],
+  ]) {
+    assert.equal(svg(bad), ICON_ERRORS[why], bad);
+  }
 });
