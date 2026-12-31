@@ -260,6 +260,22 @@ export function blocksSlot(p, now = Date.now()) {
   return false;
 }
 
+export const sameBuyer = (a, b) => {
+  const email = (p) => String(p?.email ?? '').trim().toLowerCase();
+  return !!email(a) && email(a) === email(b);
+};
+
+// The other slots this buyer already holds. Two can be on purpose, or a payment
+// that was started again elsewhere because the first receipt never loaded.
+export async function otherSlotsOf(purchase, now = Date.now()) {
+  const theirs = (await activePurchases()).filter(
+    (p) => p.slot_id !== purchase.slot_id && blocksSlot(p, now) && sameBuyer(p, purchase)
+  );
+  return [...new Set(theirs.map((p) => p.slot_id))];
+}
+
+export const slotNames = (ids) => `${ids.length > 1 ? 'slots' : 'slot'} ${ids.join(' and ')}`;
+
 /* A run can be paid for before it starts: such a row blocks its slot (see
    blocksSlot) but doesn't render a card until its start date arrives. */
 export function isLive(p, now = Date.now()) {

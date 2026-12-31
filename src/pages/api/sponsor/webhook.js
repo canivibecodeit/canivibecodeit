@@ -6,7 +6,7 @@ import {
 import { recPs, alertRob, brandShell, button, esc, sendMail, shell } from '../../../lib/mail.js';
 import { json } from '../../../lib/request.js';
 import {
-  blocksSlot, clearCache, isLive, newToken, RUN_MS, shortDate, siteUrl, SLOT_IDS, SPILL_MS, usd,
+  blocksSlot, clearCache, isLive, newToken, otherSlotsOf, RUN_MS, sameBuyer, shortDate, siteUrl, SLOT_IDS, slotNames, SPILL_MS, usd,
 } from '../../../lib/sponsors.js';
 import {
   applySubscriptionUpdate, cancelAndRefund, handleInvoiceFailed, handleInvoicePaid,
@@ -336,6 +336,7 @@ async function settlePromotion(purchase, session, subscription, notify) {
     // Settled. Cleared before the email, so a redelivery cannot send it twice.
     await updatePurchase(purchase.id, { settle_pending: null });
     if (notify && mine?.status === 'paid') {
+      const others = await otherSlotsOf(mine);
       // Fire-and-forget: the details link only otherwise exists in the tab they
       // were redirected to, and tabs get closed.
       await sendMail({
@@ -346,6 +347,10 @@ async function settlePromotion(purchase, session, subscription, notify) {
           + (mine?.stripe_subscription_id ? ', billed monthly until you cancel' : '')
           + `. One step left: tell us what the card should say.</p>`
           + `<p>${button(detailsLink(purchase), 'finish your card')}</p>`
+          + (others.length > 0
+            ? `<p>You already have ${esc(slotNames(others))}, so this is one more. If you meant to`
+              + ` buy only one, reply to this email before the card goes up.</p>`
+            : '')
           + `<p style="color:#6e6e67; font-size:12px;">Name, one line, and your link. We review`
           + ` every placement by hand after that, usually within a few hours. Keep this email;`
           + ` it's the only copy of your link.</p>`
@@ -356,6 +361,8 @@ async function settlePromotion(purchase, session, subscription, notify) {
     return purchaseById(purchase.id);
   }
 
+  // Usually somebody else was faster; it can also be the same buyer paying twice.
+  const own = rivals.find((r) => sameBuyer(r, { email }));
   const rivalList = rivals.map((r) => `${r.id} (${r.status})`).join(', ') || 'a purchase that is no longer active';
   await updatePurchase(purchase.id, { settle_pending: SETTLE_REFUND });
   let refundError = null;
@@ -369,17 +376,31 @@ async function settlePromotion(purchase, session, subscription, notify) {
       await createRefund(session.payment_intent, `refund-${purchase.id}`);
     }
     await updatePurchase(purchase.id, { status: 'refunded_conflict', settle_pending: null }, SETTLING);
-    await sendMail({
-      to: email,
-      subject: 'your sponsor slot was taken first · refunded',
-      html: brandShell(
-        `<p>Slot ${esc(purchase.slot_id)} was bought by someone else before this payment`
-        + ` landed, so your payment has been refunded in full. It's back on your card in`
-        + ` 5–10 days.</p>`
-        + `<p>Sorry about that. Other slots may still be open:`
-        + ` <a href="${esc(siteUrl('/sponsor'))}">${esc(siteUrl('/sponsor'))}</a></p>`
-      ),
-    });
+    await sendMail(own
+      ? {
+          to: email,
+          subject: `you paid for slot ${purchase.slot_id} twice · one payment refunded`,
+          html: brandShell(
+            `<p>You already have slot ${esc(purchase.slot_id)}. A second payment for it came in, so that`
+            + ` one has been refunded in full${mine?.stripe_subscription_id ? ' and its subscription stopped' : ''}.`
+            + ` It's back on your card in 5–10 days.</p>`
+            + (own.status === 'paid'
+              ? `<p>Nothing else to buy. One step left: tell us what the card should say.</p>`
+                + `<p>${button(detailsLink(own), 'finish your card')}</p>`
+              : '<p>Nothing else to buy, and nothing to do.</p>')
+          ),
+        }
+      : {
+          to: email,
+          subject: 'your sponsor slot was taken first · refunded',
+          html: brandShell(
+            `<p>Slot ${esc(purchase.slot_id)} was bought by someone else before this payment`
+            + ` landed, so your payment has been refunded in full. It's back on your card in`
+            + ` 5–10 days.</p>`
+            + `<p>Sorry about that. Other slots may still be open:`
+            + ` <a href="${esc(siteUrl('/sponsor'))}">${esc(siteUrl('/sponsor'))}</a></p>`
+          ),
+        });
   } catch (err) {
     refundError = err;
     await updatePurchase(purchase.id, { status: 'reject_failed', settle_pending: null }, SETTLING);
@@ -391,7 +412,7 @@ async function settlePromotion(purchase, session, subscription, notify) {
     `sponsor slot ${purchase.slot_id} double-booked${refundError ? ' · REFUND FAILED' : ' (auto-refunded)'}`,
     shell(
       `<p>Purchase <code>${esc(purchase.id)}</code> (${esc(email || 'no email')}) paid for slot`
-      + ` ${esc(purchase.slot_id)}, which was already held by: ${esc(rivalList)}.</p>`
+      + ` ${esc(purchase.slot_id)}, which was already held by: ${esc(rivalList)}${own ? ', the same buyer' : ''}.</p>`
       + (refundError
         ? `<p><b>The automatic refund failed:</b> ${esc(refundError?.message || refundError)}</p>`
           + `<p>The slot stays blocked until this is settled. Retry from`

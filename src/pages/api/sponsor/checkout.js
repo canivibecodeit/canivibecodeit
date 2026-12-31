@@ -10,7 +10,8 @@ import {
 } from '../../../lib/sponsors.js';
 import { createSubscriptionCheckoutSession } from '../../../lib/stripe.js';
 
-const TAKEN = 'that slot just went';
+// The same buyer may be back after a payment whose receipt never loaded.
+const TAKEN = 'that slot just went. if you just paid for it, check your email before you take another one';
 
 /* "take this slot": a monthly subscription at the one price in
    sponsorPriceCents. The first payment follows the flow it always has (paid,

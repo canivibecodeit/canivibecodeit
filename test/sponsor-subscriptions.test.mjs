@@ -1259,6 +1259,98 @@ test('rows paid before this change are never settled, refunded or mailed again',
   for (const session of old) await db.updatePurchase(session.metadata.purchase_id, { status: 'expired', ends_at: 1 });
 });
 
+/* ---------- the same buyer starts again ---------- */
+
+// Every payment of one buyer: another subscription and customer, the same address.
+const again = (s, subId, email = 'Same.Buyer@example.test') => {
+  addSub(subId, { start: Date.now(), end: Date.now() + 30 * DAY, email });
+  return sessionFor(s, subId, { customer_details: { email } });
+};
+const pidOf = (s) => s.body.get('metadata[purchase_id]');
+const rowOf = (s) => db.purchaseById(pidOf(s));
+
+test('started twice and never paid: two holds, both end, the slot stays open', async () => {
+  await free('L2');
+  const [a, b] = [await startCheckout('L2'), await startCheckout('L2')];
+  for (const s of [a, b]) await deliver('checkout.session.expired', { id: s.id, metadata: { purchase_id: pidOf(s) } });
+  assert.deepEqual([(await rowOf(a)).status, (await rowOf(b)).status], ['expired_hold', 'expired_hold']);
+  assert.equal((await sponsors.getBoard()).slots.find((x) => x.id === 'L2').state, 'open');
+  assert.equal(mails.length, 0);
+});
+
+for (const order of ['first', 'second']) {
+  test(`the same buyer pays two sessions for one slot, the ${order} one lands first: one slot, one refund, and the mail says so`, async () => {
+    await free('L2');
+    const [a, b] = [await startCheckout('L2'), await startCheckout('L2')];
+    const [won, lost] = order === 'first' ? [a, b] : [b, a];
+    const subs = { won: `sub_again_${order}_w`, lost: `sub_again_${order}_l` };
+    const events = [again(won, subs.won), again(lost, subs.lost, 'same.buyer@example.test ')];
+    // Twice each: a redelivery changes nothing.
+    for (const e of [...events, ...events]) await deliver('checkout.session.completed', e);
+    assert.equal((await rowOf(won)).status, 'paid');
+    assert.equal((await rowOf(lost)).status, 'refunded_conflict');
+    assert.equal(stripe.subs.get(subs.won).status, 'active');
+    assert.equal(stripe.subs.get(subs.lost).status, 'canceled');
+    assert.deepEqual(stripe.refunds.map((r) => r.payment_intent), [`pi_${subs.lost}_1`]);
+    const [details1, refunded, ...rest] = toBuyer();
+    assert.equal(rest.length, 0);
+    assert.match(details1.subject, /card details/);
+    assert.match(refunded.subject, /slot L2 twice · one payment refunded/);
+    assert.ok(refunded.html.includes(encodeURIComponent((await rowOf(won)).details_token)), 'the way to finish the card');
+    assert.doesNotMatch(refunded.html, /someone else|Other slots/);
+    assert.match(toRob()[0].html, /the same buyer/);
+  });
+}
+
+test('somebody else paid first: the mail still says that, and names no link of theirs', async () => {
+  await free('L2');
+  const [a, b] = [await startCheckout('L2'), await startCheckout('L2')];
+  await deliver('checkout.session.completed', again(a, 'sub_else_a'));
+  await deliver('checkout.session.completed', again(b, 'sub_else_b', 'other@example.test'));
+  const mail = mails.find((m) => m.to === 'other@example.test');
+  assert.match(mail.subject, /taken first/);
+  assert.match(mail.html, /bought by someone else/);
+  assert.ok(!mail.html.includes((await rowOf(a)).details_token));
+});
+
+test('starting again after the payment landed is refused with a hint to look in the mailbox', async () => {
+  await free('L2');
+  await deliver('checkout.session.completed', again(await startCheckout('L2'), 'sub_after'));
+  const before = stripe.sessions.length;
+  const form = await checkout.POST({ request: formReq('/api/sponsor/checkout', { slot: 'L2' }), clientAddress: '10.9.9.9' });
+  assert.equal(form.status, 303);
+  assert.match(decodeURIComponent(form.headers.get('location')), /^\/sponsor\?error=.*check your email/);
+  const asJson = await checkout.POST({ request: jsonReq('/api/sponsor/checkout', { slot: 'L2' }), clientAddress: '10.9.9.9' });
+  assert.equal(asJson.status, 409);
+  assert.match((await asJson.json()).error, /check your email/);
+  assert.equal(stripe.sessions.length, before);
+});
+
+test('the same buyer pays for another slot: both stand, and buyer and Rob are told', async () => {
+  await free('L2');
+  await free('L4');
+  const a = await startCheckout('L2');
+  await deliver('checkout.session.completed', again(a, 'sub_two_a'));
+  assert.doesNotMatch(toBuyer()[0].html, /You already have slot/);
+  const b = await startCheckout('L4');
+  await deliver('checkout.session.completed', again(b, 'sub_two_b', 'same.buyer@example.test'));
+  assert.deepEqual([(await rowOf(a)).status, (await rowOf(b)).status], ['paid', 'paid']);
+  assert.equal(stripe.refunds.length, 0);
+  assert.match(toBuyer().at(-1).html, /You already have slot L2, so this is one more/);
+  const send = await details.POST({
+    request: jsonReq('/api/sponsor/details', { t: (await rowOf(b)).details_token, name: 'Acme', tagline: 'Things', url: 'acme.test' }),
+    clientAddress: '10.9.9.9',
+  });
+  assert.equal(send.status, 200);
+  assert.match(toRob().at(-1).html, /same email also has slot L2/);
+  assert.equal(sponsors.slotNames(['L2', 'L4']), 'slots L2 and L4');
+  // Gone or without an address: no other slot to name.
+  assert.deepEqual(await sponsors.otherSlotsOf({ slot_id: 'L4', email: null }), []);
+  await free('L2');
+  assert.deepEqual(await sponsors.otherSlotsOf(await rowOf(b)), []);
+  await free('L4');
+});
+
 test('a one-off payment session still follows the old path', async () => {
   await free('L4');
   const pid = crypto.randomUUID();
