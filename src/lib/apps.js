@@ -602,7 +602,7 @@ export function productsSitemap() {
 }
 
 // Where the free thing actually runs, for the verified fact block.
-export const FACT_RUNS_LABELS = {
+const FACT_RUNS_LABELS = {
   local: 'on your machine',
   cloud: 'their cloud',
   both: 'your machine or their cloud',

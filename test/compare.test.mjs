@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { allApps, getApp } from '../src/lib/apps.js';
+import { allApps, getApp, runsText } from '../src/lib/apps.js';
 import {
   allPairs, answersLastChecked, changedTables, comparisonLinks, conditions, confirmed, differences, findPair, freePicks, freePicksTitle, isAnswer, isLive, livePairs,
   movingLines, oldTableDay, pairHead, pairLabel, pairLastChecked, pairNames, pairPath, pairSlug, pickAnswer, planConditions, planPrice, priceCells, rebuildLinks, seatStepLine, sourceLinks, tablePrint, teamCost, teamLines, wasRemoved,
@@ -478,6 +478,16 @@ test('free picks: from the two lists, each once, never an edition of the two app
     if (kinds.size === 1) assert.equal(title, kinds.has('both') ? `Free picks that can replace ${n.a} and ${n.b}` : `Free picks for ${[...kinds][0]}`);
     else assert.equal(title, `Free picks for ${n.a} or ${n.b}`);
   }
+});
+
+test('free picks: "runs" says what the vendor\'s hosting costs, as the alternatives page does', () => {
+  const cell = /<td>\{runsText\(p\.facts \?\? \{\}\) \?\? 'not checked'\}<\/td>/;
+  assert.match(readFileSync('src/pages/compare/[pair].astro', 'utf8'), cell);
+  assert.match(readFileSync('src/components/AltCard.astro', 'utf8'), /\['runs', runsText\(f\)\]/);
+  assert.equal(runsText({}), null);
+  const paid = allPairs().flatMap((p) => freePicks(p)).filter((x) => x.pick.facts?.hosted === 'paid');
+  assert.ok(paid.length > 0);
+  for (const { pick } of paid) assert.match(runsText(pick.facts), / \(paid\)$/, pick.name);
 });
 
 test('page source: no Product, Offer or rating data, and the sitemap lists live pairs only', () => {
