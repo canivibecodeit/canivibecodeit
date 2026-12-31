@@ -43,8 +43,13 @@ export function validatePair(pair, { file, slugs }) {
     if (x.outsideTable !== undefined && !(Array.isArray(x.outsideTable) && x.outsideTable.length && x.outsideTable.every((v) => isStr(v) && x.value.includes(v)))) {
       bad(`${where}.outsideTable must list words of the answer ("$0.50", "Parked")`);
     }
-    for (const k of ['url', 'alsoAt']) if ((k === 'url' || x[k] !== undefined) && (typeof x[k] !== 'string' || !/^https:\/\/\S+$/.test(x[k]))) bad(`${where}.${k} must be an https address`);
-    if (x.alsoAt !== undefined && x.alsoAt === x.url) bad(`${where}.alsoAt is a second page, not the same one`);
+    const isPage = (v) => typeof v === 'string' && /^https:\/\/\S+$/.test(v);
+    if (!isPage(x.url)) bad(`${where}.url must be an https address`);
+    if (x.alsoAt !== undefined) {
+      const more = [x.alsoAt].flat();
+      if (!more.every(isPage) || (Array.isArray(x.alsoAt) && more.length !== 2)) bad(`${where}.alsoAt must be an https address, or a list of two`);
+      if (new Set([x.url, ...more]).size !== more.length + 1) bad(`${where}.alsoAt is another page, not the same one`);
+    }
     if (!isDay(x.checkedOn)) bad(`${where}.checkedOn must be "YYYY-MM-DD"`);
   };
 

@@ -94,6 +94,10 @@ test('validator: the made-up pair passes, planted mistakes do not', () => {
     'a price scope without a source': { priceScope: { value: 'The prices are for Tool Classic.', checkedOn: '2026-12-20' } },
     'a price scope that is no sentence': { priceScope: ans('Tool Classic') },
     'the same page twice': { questions: q({ a: { ...ans('x'), alsoAt: 'https://example.com/help' } }) },
+    'the same page twice in a list': { questions: q({ a: { ...ans('x'), alsoAt: ['https://example.com/2', 'https://example.com/2'] } }) },
+    'a list of one page': { questions: q({ a: { ...ans('x'), alsoAt: ['https://example.com/2'] } }) },
+    'four pages': { questions: q({ a: { ...ans('x'), alsoAt: ['https://example.com/2', 'https://example.com/3', 'https://example.com/4'] } }) },
+    'a list with no address in it': { questions: q({ a: { ...ans('x'), alsoAt: ['https://example.com/2', 'help'] } }) },
     'our search in place of an answer': { moving: { aToB: ans('No importer found'), bToA: null } },
   };
   for (const [name, over] of Object.entries(planted)) assert.ok(check(make(over)).length > 0, name);
@@ -407,11 +411,13 @@ test('a sum in the example has to come out of the plan table', () => {
   assert.equal(checkAgainstTables(make({ team: [{ a: 'Pro', b: 'Team' }] }), { a: pricing, b: pricing }).length, 1);
 });
 
-test('an answer read on two pages links to both', () => {
+test('an answer read on two or three pages links to all of them', () => {
   assert.deepEqual(sourceLinks({ ...ans('x'), alsoAt: 'https://example.com/more' }), ['https://example.com/help', 'https://example.com/more']);
+  assert.deepEqual(sourceLinks({ ...ans('x'), alsoAt: ['https://example.com/2', 'https://example.com/3'] }), ['https://example.com/help', 'https://example.com/2', 'https://example.com/3']);
   assert.deepEqual(sourceLinks(ans('x')), ['https://example.com/help']);
   assert.deepEqual(sourceLinks(null), []);
   assert.deepEqual(check(make({ limits: { a: [{ ...ans('x'), alsoAt: 'https://example.com/more' }], b: [] } })), []);
+  assert.deepEqual(check(make({ limits: { a: [{ ...ans('x'), alsoAt: ['https://example.com/2', 'https://example.com/3'] }], b: [] } })), []);
 });
 
 test('plan tables that age: a warning after 90 days, a note on the page from 120', () => {

@@ -153,8 +153,8 @@ export function pickAnswer(pair) {
 
 /* ---------- sources, moving, rebuilding ---------- */
 
-// The page an answer was read on, and the second one where it took two.
-export const sourceLinks = (x) => [x?.url, x?.alsoAt].filter(Boolean);
+// The page an answer was read on, and the other ones where it took two or three.
+export const sourceLinks = (x) => [x?.url, x?.alsoAt].flat().filter(Boolean);
 
 const endSentence = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
 

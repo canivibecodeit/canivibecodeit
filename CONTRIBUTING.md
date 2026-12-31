@@ -437,7 +437,8 @@ this from the pair file:
   `/compare`. Set it on every live page that goes off, also when that has another reason
   (an app closes, an answer is withdrawn and fewer than 6 differences are left): without
   it the address answers 404.
-- `alsoAt` (optional, on an answer) — the second page, when it took two.
+- `alsoAt` (optional, on an answer) — the second page, when it took two; a list of two
+  addresses, when it took three.
 - `picksFrom` (optional) — `["a"]` when only the free picks of that app fit the page.
 - `names` (optional) — the short name, where the app's own is longer.
 - `outsideTable` (optional, on an answer) — prices or plan names in it that are no plan
