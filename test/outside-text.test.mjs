@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { iconHref } from '../src/lib/buildgames-screen.js';
+import { isPrivateUrl } from '../src/lib/private-paths.js';
 import { ICON_ERRORS, svgProblem } from '../src/lib/sponsor-icon.js';
 
 test('the icon link of a page, either attribute first', () => {
@@ -57,4 +58,11 @@ test('an svg: comments and url()', () => {
   ]) {
     assert.equal(svg(bad), ICON_ERRORS[why], bad);
   }
+});
+
+test('a token in the query or the hash makes an address private', () => {
+  for (const url of ['/a?token=x', '/a#token=x', '/a?b=1?token=x', '/a?b=1#c&token=x', 'https://a.example/?TOKEN=x', 'a line?\n/a?token=x']) {
+    assert.equal(isPrivateUrl(url), true, url);
+  }
+  for (const url of ['/a', '/token=x', '/a?token', '/a?b=1#c']) assert.equal(isPrivateUrl(url), false, url);
 });
