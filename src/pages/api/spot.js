@@ -6,7 +6,7 @@ import { SLOT_IDS, getBoard } from '../../lib/sponsors.js';
    country. Never rendered publicly — read from the token-gated admin page.
    Country comes from Cloudflare's edge (CF-IPCountry header); no lookups. */
 
-const SURFACES = new Set(['rail', 'tape', 'banner']);
+const SURFACES = new Set(['rail', 'tape']);
 
 export async function POST({ request, clientAddress }) {
   const done = new Response(null, { status: 204 });
