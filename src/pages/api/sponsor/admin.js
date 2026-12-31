@@ -1,8 +1,9 @@
 import {
   activePurchases, purchaseById, rateLimit, updatePurchase, waitlistEmails,
 } from '../../../lib/db.js';
+import { hasAdminCookie } from '../../../lib/admin-cookie.js';
 import { alertRob, brandShell, esc, sendBatch, sendMail, shell, unsubscribedEmails } from '../../../lib/mail.js';
-import { json, readBody } from '../../../lib/request.js';
+import { crossOrigin, json, readBody } from '../../../lib/request.js';
 import { attachSubscription, cancelAndRefund, lastPaidInvoice, markCancelling } from '../../../lib/sponsor-subscriptions.js';
 import {
   approvalTerm, cleanText, cleanTint, cleanUrl, clearCache, getBoard, isAdmin, isLive, isSubscription,
@@ -16,7 +17,10 @@ import {
 
 const REFUNDABLE = ['submitted', 'paid', 'reject_failed'];
 
-export async function POST({ request }) {
+export async function POST({ request, cookies }) {
+  // The admin cookie authorises these posts, so they must come from this site.
+  if (crossOrigin(request)) return json({ error: 'bad origin' }, 403);
+
   const wantsJson = (request.headers.get('content-type') || '').includes('application/json');
 
   let body;
@@ -28,9 +32,10 @@ export async function POST({ request }) {
 
   const action = String(body.action ?? '');
   const id = String(body.id ?? '');
-  // Two ways in: the admin token, or a signature that authorises exactly this
-  // action on exactly this purchase (that's what the emailed links carry).
-  const allowed = isAdmin(body.token) || (id && verifyAction(id, action, body.sig));
+  // Three ways in: the cookie the admin page set, the admin token in the body
+  // (scripts), or a signature that authorises exactly this action on exactly
+  // this purchase (that's what the emailed links carry).
+  const allowed = hasAdminCookie(cookies) || isAdmin(body.token) || (id && verifyAction(id, action, body.sig));
   if (!allowed) return json({ error: 'not found' }, 404);
 
   // Same-origin paths only: "//evil.com" and "/\evil.com" are both absolute to

@@ -4,20 +4,19 @@
 // links open in new tabs so the "does it load?" check is one thumb away.
 // Reachable with the flag off, so the queue never goes dark.
 import Base from '../../layouts/Base.astro';
+import { adminGate } from '../../lib/admin-cookie.js';
 import { liveBuilds, pendingBuilds, buildUserNames } from '../../lib/db.js';
 import { getApp } from '../../lib/apps.js';
 import { GOES, ago, buildHref, builderName, goesLabel } from '../../lib/builds.js';
-import { isAdmin } from '../../lib/sponsors.js';
 
-const token = Astro.url.searchParams.get('token') || '';
-// Wrong or missing token looks exactly like a page that doesn't exist.
-if (!isAdmin(token)) return new Response(null, { status: 404 });
+const denied = adminGate(Astro, '/admin/builds');
+if (denied) return denied;
 
 const [queue, live] = await Promise.all([pendingBuilds(), liveBuilds()]);
 const names = await buildUserNames([...queue, ...live].map((b) => b.user_id));
 
 const msg = Astro.url.searchParams.get('msg') || '';
-const returnTo = `/admin/builds?token=${encodeURIComponent(token)}`;
+const returnTo = '/admin/builds';
 
 const media = (b) => {
   try {
@@ -93,14 +92,12 @@ const appName = (b) => (b.app_slug ? (getApp(b.app_slug)?.name ?? b.app_slug).sp
 
             <div class="admin-actions">
               <form method="post" action="/api/build/admin" data-astro-reload>
-                <input type="hidden" name="token" value={token} />
                 <input type="hidden" name="return_to" value={returnTo} />
                 <input type="hidden" name="action" value="approve" />
                 <input type="hidden" name="id" value={b.id} />
                 <button class="btn primary" type="submit">approve · live now</button>
               </form>
               <form method="post" action="/api/build/admin" data-astro-reload>
-                <input type="hidden" name="token" value={token} />
                 <input type="hidden" name="return_to" value={returnTo} />
                 <input type="hidden" name="action" value="reject" />
                 <input type="hidden" name="id" value={b.id} />
@@ -133,7 +130,6 @@ const appName = (b) => (b.app_slug ? (getApp(b.app_slug)?.name ?? b.app_slug).sp
             <div class="admin-actions">
               {b.featured !== 1 && b.app_slug && (
                 <form method="post" action="/api/build/admin" data-astro-reload>
-                  <input type="hidden" name="token" value={token} />
                   <input type="hidden" name="return_to" value={returnTo} />
                   <input type="hidden" name="action" value="feature" />
                   <input type="hidden" name="id" value={b.id} />
@@ -142,7 +138,6 @@ const appName = (b) => (b.app_slug ? (getApp(b.app_slug)?.name ?? b.app_slug).sp
               )}
               {b.featured === 1 && (
                 <form method="post" action="/api/build/admin" data-astro-reload>
-                  <input type="hidden" name="token" value={token} />
                   <input type="hidden" name="return_to" value={returnTo} />
                   <input type="hidden" name="action" value="unfeature" />
                   <input type="hidden" name="id" value={b.id} />
@@ -150,7 +145,6 @@ const appName = (b) => (b.app_slug ? (getApp(b.app_slug)?.name ?? b.app_slug).sp
                 </form>
               )}
               <form method="post" action="/api/build/admin" data-astro-reload>
-                <input type="hidden" name="token" value={token} />
                 <input type="hidden" name="return_to" value={returnTo} />
                 <input type="hidden" name="action" value="unpublish" />
                 <input type="hidden" name="id" value={b.id} />

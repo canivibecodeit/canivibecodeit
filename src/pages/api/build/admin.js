@@ -1,16 +1,21 @@
 // One-tap build moderation: approve (pending -> live, instantly public),
 // reject (pending -> rejected), unpublish (live -> rejected), and the
-// featured toggle for the verdict-page strip. Token-gated like the sponsor
-// admin; form posts bounce back to /admin/builds with a message, JSON
-// callers get JSON. Works with the flag off — the queue must stay reachable
-// even if the public surface is dark.
+// featured toggle for the verdict-page strip. Gated like the sponsor admin: by
+// the cookie the admin page set, or the token in the body (scripts). Form posts
+// bounce back to /admin/builds with a message, JSON callers get JSON. Works
+// with the flag off — the queue must stay reachable even if the public surface
+// is dark.
 import { buildById, updateBuild } from '../../../lib/db.js';
-import { json, readBody } from '../../../lib/request.js';
+import { hasAdminCookie } from '../../../lib/admin-cookie.js';
+import { crossOrigin, json, readBody } from '../../../lib/request.js';
 import { isAdmin } from '../../../lib/sponsors.js';
 import { BUILD_ID_RE } from '../../../lib/builds.js';
 import { generateBuildOg } from '../../../lib/build-og.js';
 
-export async function POST({ request }) {
+export async function POST({ request, cookies }) {
+  // The admin cookie authorises these posts, so they must come from this site.
+  if (crossOrigin(request)) return json({ error: 'bad origin' }, 403);
+
   const wantsJson = (request.headers.get('content-type') || '').includes('application/json');
 
   let body;
@@ -20,7 +25,7 @@ export async function POST({ request }) {
     return json({ error: 'bad request' }, 400);
   }
 
-  if (!isAdmin(body.token)) return json({ error: 'not found' }, 404);
+  if (!hasAdminCookie(cookies) && !isAdmin(body.token)) return json({ error: 'not found' }, 404);
 
   // Same-origin paths only: "//evil.com" and "/\evil.com" are both absolute
   // to a browser, so a leading slash on its own proves nothing.
