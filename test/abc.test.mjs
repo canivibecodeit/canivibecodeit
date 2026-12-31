@@ -2,6 +2,9 @@
    screener call (against a fake fetch). No database is touched. Run:
    npm test */
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   SCREEN_SYSTEM_PROMPT,
@@ -116,11 +119,10 @@ test('screener: parses the verdict, sends the word as data, falls back once, fai
 /* The daily quota is enforced by the insert itself (SQLite driver, a
    throwaway database): five parallel submits for five different letters
    leave exactly three rows, and a duplicate costs no quota. */
-test('daily quota holds under parallel inserts and duplicates cost nothing', async () => {
-  const { mkdtempSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'abc-test-'));
+test('daily quota holds under parallel inserts and duplicates cost nothing', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'abc-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  process.env.DATA_DIR = dir;
   delete process.env.DATABASE_URL;
   const { abcInsertWord, abcUserCount } = await import('../src/lib/db.js');
   const base = { why: null, userId: 'user-quota', createdAt: Date.now(), dayStart: 0, dailyMax: 3 };
