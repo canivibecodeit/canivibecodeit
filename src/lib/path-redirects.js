@@ -1,6 +1,7 @@
 import { productsWithPage } from './apps.js';
 
 /* Fixed 301s: paths that never were pages but are linked from outside,
+   shorter names of a comparison page,
    pages of tools that left the directory or changed their name, and categories that were folded into
    a larger one.
    The validator refuses an app slug that is on this list, so a redirect can
@@ -14,6 +15,8 @@ export const PATH_REDIRECTS = {
   '/alternative/tabby': '/github-copilot/alternatives',
   '/alternative/huly': '/linear/alternatives',
   '/scite-ai': '/scite',
+  '/compare/grok-bot-vs-muse': '/compare/grok-bot-vs-meta-muse',
+  '/compare/muse-vs-grok-bot': '/compare/grok-bot-vs-meta-muse',
   '/category/cron': '/category/monitoring',
   '/category/docs-databases': '/category/notes-knowledge',
   '/category/link-in-bio': '/category/website-builder',
