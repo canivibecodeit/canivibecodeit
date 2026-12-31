@@ -22,6 +22,10 @@
       is told to slow down (429 with Retry-After). The limit sits far above
       anything measured from a person, prefetches included.
 
+   A copy goes out compressed to everyone who takes gzip. It is compressed
+   once, off the main thread, before it is kept: until it is ready the copy
+   before it is served, and nobody waits for it at the start of a burst.
+
    Counting is untouched. A render logs impressions through the components
    it contains; each of them also notes what it counted in
    `locals.counted`, that note is kept with the copy, and serving the copy
@@ -36,6 +40,8 @@
    page or that sets a cookie.
 
    FLOOD_GUARD=0 turns the whole thing off without a deploy. */
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { getApp } from './apps.js';
 import { recordImpressions } from './impressions.js';
 import { countImpression } from './rec.js';
@@ -137,11 +143,12 @@ export function underPressure(st, recent, cfg) {
 /* ---------- copies ---------- */
 
 let heldBytes = 0;
+const bytesOf = (copy) => copy.body.byteLength + (copy.gz?.byteLength ?? 0);
 
 function drop(key) {
   const st = pages.get(key);
   if (st?.copy) {
-    heldBytes -= st.copy.body.byteLength;
+    heldBytes -= bytesOf(st.copy);
     st.copy = null;
   }
 }
@@ -150,7 +157,7 @@ function keep(key, copy, cfg) {
   drop(key);
   const st = stateOf(key);
   st.copy = copy;
-  heldBytes += copy.body.byteLength;
+  heldBytes += bytesOf(copy);
   if (heldBytes <= cfg.maxBytes && copiesHeld() <= cfg.maxEntries) return;
   // Oldest first; the page under pressure is by definition the newest.
   const held = [...pages.entries()].filter(([, s]) => s.copy).sort((a, b) => a[1].copy.at - b[1].copy.at);
@@ -176,11 +183,20 @@ function recount(counted, userAgent) {
   }
 }
 
+export function takesGzip(acceptEncoding) {
+  const m = /(?:^|,)\s*gzip\s*(?:;\s*q=([\d.]+)\s*)?(?:,|$)/i.exec(acceptEncoding || '');
+  return !!m && (m[1] === undefined || Number(m[1]) > 0);
+}
+
 function serve(copy, request) {
   recount(copy.counted, request.headers.get('user-agent'));
+  const gz = takesGzip(request.headers.get('accept-encoding')) ? copy.gz : null;
+  const body = gz ?? copy.body;
   const headers = new Headers(copy.headers);
   headers.set('X-Served', 'copy');
-  return new Response(copy.body, { status: 200, headers });
+  headers.set('Content-Length', String(body.byteLength));
+  if (gz) headers.set('Content-Encoding', 'gzip');
+  return new Response(body, { status: 200, headers });
 }
 
 /* ---------- backstop ---------- */
@@ -246,8 +262,13 @@ export async function guardPage(context, render) {
     st.pending = new Promise((r) => (settle = r));
   }
   st.inflight += 1;
+  let rendering = true;
+  const rendered = () => {
+    if (rendering) st.inflight -= 1;
+    rendering = false;
+  };
   const finish = (copy) => {
-    st.inflight -= 1;
+    rendered();
     if (settle) {
       st.pending = null;
       settle(copy);
@@ -265,7 +286,8 @@ export async function guardPage(context, render) {
     res.status === 200 &&
     res.body &&
     (res.headers.get('Content-Type') || '').includes('text/html') &&
-    !res.headers.has('Set-Cookie');
+    !res.headers.has('Set-Cookie') &&
+    !res.headers.has('Content-Encoding');
   if (!keepable) {
     finish(null);
     return res;
@@ -290,7 +312,9 @@ export async function guardPage(context, render) {
         body.set(c, at);
         at += c.byteLength;
       }
+      rendered(); // compressing is not a render in flight
       const copy = { body, headers, counted: [...(context.locals.counted || [])], at: Date.now() };
+      copy.gz = await promisify(gzip)(body).catch(() => null); // null: the plain form is sent
       keep(key, copy, cfg);
       finish(copy);
     } catch {

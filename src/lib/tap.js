@@ -12,11 +12,11 @@ import {
   recClickClass,
   recClickClassRows,
   recClickRows,
-  recImpression,
   recImpressionRows,
 } from './db.js';
 import { BOT_RE } from './impressions.js';
 import { clientIp } from './request.js';
+import { countView } from './view-counts.js';
 
 export const TAP_URL = 'https://theattentionplaybook.com/';
 export const TAP_SALES_URL = 'https://theattentionplaybook.com/api/sales';
@@ -153,11 +153,11 @@ export function tapLine(data) {
    `rail`, and the inline module does not count as well; with it off, the
    inline module counts under its own placement. Bots are skipped by user
    agent, same as sponsor impressions; best-effort and never awaited by a
-   render. */
+   render (lib/view-counts.js). */
 export function countTapImpression(placement, userAgent) {
   if (!isTapPlacement(placement)) return;
   if (!userAgent || BOT_RE.test(String(userAgent))) return;
-  recImpression(srcKey(placement), dayKey()).catch(() => {});
+  countView(srcKey(placement));
 }
 
 /* What kind of request reached the redirect. Only `browser` is a click: a
