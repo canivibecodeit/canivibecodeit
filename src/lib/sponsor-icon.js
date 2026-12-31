@@ -64,13 +64,44 @@ function asSvgText(buf) {
   return text.trimStart().startsWith('<') ? text : null;
 }
 
+// Inside CDATA and <? ... ?> a comment mark is plain text: such a block stays as it is.
+const BLOCK_END = { '<!--': '-->', '<![CDATA[': ']]>', '<?': '?>' };
+
+function withoutComments(text) {
+  const block = /<!--|<!\[CDATA\[|<\?/g;
+  let out = '';
+  let at = 0;
+  for (let m; (m = block.exec(text)); ) {
+    const close = text.indexOf(BLOCK_END[m[0]], block.lastIndex);
+    if (close < 0) break; // a block that never ends
+    const next = close + BLOCK_END[m[0]].length;
+    out += text.slice(at, m[0] === '<!--' ? m.index : next);
+    at = block.lastIndex = next;
+  }
+  return out + text.slice(at);
+}
+
+// Is there a url(...), quoted or not, that is no fragment (#id)?
+function hasOutsideUrl(body) {
+  const open = /url\s*\(\s*(["']?)\s*(#?)/gi;
+  for (let m; (m = open.exec(body)); ) {
+    const close = { '': /\)/g, '"': /"\s*\)/g, "'": /'\s*\)/g }[m[1]];
+    close.lastIndex = open.lastIndex;
+    // A quote that never closes still ends at the next bracket, if there is one.
+    if (!close.test(body)) return m[1] !== '' && body.includes(')', open.lastIndex);
+    if (!m[2]) return true;
+    open.lastIndex = close.lastIndex;
+  }
+  return false;
+}
+
 /* Screen SVG markup. Comments are stripped before inspection so a comment
    can neither hide a tag nor fake one. Anything that would let the document
    run code, load a remote resource or embed HTML is rejected outright;
    only same-document fragment references (#id) survive. Well-formedness is
    settled by the actual parse in renderIcon (librsvg / libxml2). */
 export function svgProblem(text) {
-  const body = text.replace(/<!--[\s\S]*?-->/g, '');
+  const body = withoutComments(text);
   if (/<!DOCTYPE|<!ENTITY/i.test(body)) return ICON_ERRORS.svgDoctype;
   // Root element: skip the XML declaration and processing instructions, then
   // the first tag must be <svg.
@@ -84,14 +115,8 @@ export function svgProblem(text) {
   if (tag('foreignObject').test(body)) return ICON_ERRORS.svgForeign;
   // href / xlink:href must be a fragment; url(...) in styles must be a
   // fragment; no javascript: anywhere; no HTML embeds.
-  const hrefs = body.matchAll(/(?:xlink:)?href\s*=\s*(["'])([\s\S]*?)\1/gi);
-  for (const m of hrefs) {
-    if (!m[2].trim().startsWith('#')) return ICON_ERRORS.svgExternal;
-  }
-  const urls = body.matchAll(/url\s*\(\s*(["']?)([\s\S]*?)\1\s*\)/gi);
-  for (const m of urls) {
-    if (!m[2].trim().startsWith('#')) return ICON_ERRORS.svgExternal;
-  }
+  if (/href\s*=\s*["'](?!\s*#)/i.test(body)) return ICON_ERRORS.svgExternal;
+  if (hasOutsideUrl(body)) return ICON_ERRORS.svgExternal;
   if (/javascript\s*:/i.test(body)) return ICON_ERRORS.svgScript;
   if (tag('(?:iframe|embed|object|meta|link|base)').test(body)) return ICON_ERRORS.svgExternal;
   if (/@import/i.test(body)) return ICON_ERRORS.svgExternal;
