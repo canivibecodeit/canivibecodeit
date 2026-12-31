@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { iconHref } from '../src/lib/buildgames-screen.js';
 import { isPrivateUrl } from '../src/lib/private-paths.js';
 import { ICON_ERRORS, svgProblem } from '../src/lib/sponsor-icon.js';
+import { draftEntry } from '../src/lib/submissions.js';
 
 test('the icon link of a page, either attribute first', () => {
   const cases = [
@@ -65,4 +66,22 @@ test('a token in the query or the hash makes an address private', () => {
     assert.equal(isPrivateUrl(url), true, url);
   }
   for (const url of ['/a', '/token=x', '/a?token', '/a?b=1#c']) assert.equal(isPrivateUrl(url), false, url);
+});
+
+test('a drafted entry is found with and without a code block', async (t) => {
+  const key = process.env.OPENROUTER_API_KEY;
+  const { fetch } = globalThis;
+  t.after(() => {
+    globalThis.fetch = fetch;
+    if (key === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = key;
+  });
+  process.env.OPENROUTER_API_KEY = 'made-up';
+  let content;
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content } }] }));
+  const draft = () => draftEntry({ name: 'A', url: 'https://a.example/', take: '', slug: 'a' });
+
+  for (content of ['{"reject":"no"}', '```json\n{"reject":"no"}\n```', 'Here: ```\n{"reject":"no"}``` {"x":1}', '```json {"reject":"no"}']) {
+    assert.deepEqual(await draft(), { reject: 'no' }, content);
+  }
 });

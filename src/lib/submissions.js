@@ -121,8 +121,10 @@ Hard rules:
 function parseDraft(raw) {
   if (typeof raw !== 'string') return null;
   let text = raw.trim();
-  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (fence) text = fence[1].trim();
+  // An answer in a ``` or ```json block: only what stands inside it.
+  const open = text.indexOf('```');
+  const close = open < 0 ? -1 : text.indexOf('```', open + 3);
+  if (close > 0) text = text.slice(open + 3, close).replace(/^json/, '').trim();
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start === -1 || end <= start) return null;
