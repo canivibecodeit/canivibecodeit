@@ -89,7 +89,6 @@ const APP_RE = new RegExp(`^/(${SLUG})(/alternatives)?$`);
 
 // The public directory pages: the same HTML for every anonymous visitor.
 export function isHotPage(pathname, appExists = (slug) => !!getApp(slug)) {
-  if (typeof pathname !== 'string') return false;
   if (FIXED.has(pathname)) return true;
   if (CATEGORY_RE.test(pathname) || ALTERNATIVE_RE.test(pathname) || COMPARE_RE.test(pathname)) return true;
   const m = APP_RE.exec(pathname);
@@ -173,8 +172,6 @@ const copiesHeld = () => {
   return n;
 };
 
-/* Serving a copy counts what its render counted, through the same
-   functions, with the agent of the request being served. */
 function recount(counted, userAgent) {
   for (const c of counted) {
     if (c.k === 'sponsor') recordImpressions(c.ids, userAgent);
