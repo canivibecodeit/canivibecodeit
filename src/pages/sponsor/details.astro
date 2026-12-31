@@ -2,7 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import { purchaseByToken } from '../../lib/db.js';
 import IconUpload from '../../components/IconUpload.astro';
-import { DEFAULT_TINT, LIMITS, RUN_DAYS, faviconUrl, shortDate, tintChannels, usd } from '../../lib/sponsors.js';
+import { DEFAULT_TINT, LIMITS, RUN_DAYS, faviconUrl, otherSlotsOf, shortDate, slotNames, tintChannels, usd } from '../../lib/sponsors.js';
 import { hostedIconUrl } from '../../lib/sponsor-icon.js';
 import { getSession } from '../../lib/stripe.js';
 import { promoteFromSession } from '../api/sponsor/webhook.js';
@@ -25,6 +25,7 @@ if (purchase && (purchase.status === 'hold' || purchase.status === 'expired_hold
 
 const status = purchase?.status ?? 'missing';
 const editable = status === 'paid' || status === 'submitted';
+const others = editable ? await otherSlotsOf(purchase) : [];
 const tint = purchase?.tint || DEFAULT_TINT;
 // Only an icon WE host counts as uploaded; a favicon or a pasted URL from
 // before the upload flow is treated as the default.
@@ -72,7 +73,19 @@ const description = 'Finish setting up your sponsor placement.';
     }
 
     {
-      purchase && !editable && status !== 'hold' && status !== 'live' && (
+      purchase && status === 'refunded_conflict' && (
+        <section class="sp-hero">
+          <h1>Refunded.</h1>
+          <p class="sub">
+            Slot {purchase.slot_id} was already paid for when this payment landed, so this one went back
+            in full. Check your email before you pay again: it says who has the slot.
+          </p>
+        </section>
+      )
+    }
+
+    {
+      purchase && !editable && !['hold', 'live', 'refunded_conflict'].includes(status) && (
         <section class="sp-hero">
           <h1>Nothing to do here.</h1>
           <p class="sub">
@@ -96,6 +109,12 @@ const description = 'Finish setting up your sponsor placement.';
                 ? "We've got it. You can still change anything below until it goes live."
                 : 'Three fields, then we review it, usually within a few hours.'}
             </p>
+            {others.length > 0 && (
+              <p class="sub">
+                You already have {slotNames(others)}, so this is one more. If you meant to buy only
+                one, email <a href="mailto:hello@canivibecodeit.com">hello@canivibecodeit.com</a> before the card goes up.
+              </p>
+            )}
           </section>
 
           <section class="sp-form-wrap">

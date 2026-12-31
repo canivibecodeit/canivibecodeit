@@ -3,6 +3,7 @@ import Base from '../../layouts/Base.astro';
 import VisitorGlobe from '../../components/VisitorGlobe.astro';
 import { audienceStats } from '../../lib/audience.js';
 import { allApps } from '../../lib/apps.js';
+import { offerDescription, offerLd, RENEWS, STEPS, terms } from '../../lib/sponsor-offer.js';
 import { getBoard, sponsorPriceCents, usd } from '../../lib/sponsors.js';
 
 const board = await getBoard();
@@ -20,7 +21,7 @@ const views = audience?.views ? Number(audience.views).toLocaleString('en-US') :
 const takenCount = board.slots.filter((s) => s.state !== 'open').length;
 
 const title = 'Sponsor canivibecodeit · ten fixed slots, read by builders';
-const description = `Sponsor slots in front of builders choosing their AI-era stack. ${price} a month, cancel any time. Sponsorship never touches a verdict.`;
+const description = offerDescription();
 
 const testimonials = [
   {
@@ -36,24 +37,9 @@ const testimonials = [
     img: '/pfp/dylan.jpg',
   },
 ];
-
-const steps = [
-  {
-    head: 'pick a slot and subscribe',
-    body: 'one click to Stripe. no call, no contract.',
-  },
-  {
-    head: 'tell us who you are',
-    body: 'name, one line and your link, straight after payment. takes a minute.',
-  },
-  {
-    head: 'we approve it, then it runs',
-    body: "your first month counts from approval. rejected? full refund, same day. once it's live, the month isn't refundable.",
-  },
-];
 ---
 
-<Base {title} {description}>
+<Base {title} {description} jsonld={[offerLd(board)]}>
   <main class="wrap sponsor-page">
     <section class="sp-hero">
       <h1>Sponsor canivibecodeit.</h1>
@@ -86,7 +72,7 @@ const steps = [
       <div class="sp-flat">
         <span class="sp-flat-price">{price}<span class="sp-flat-per">/month</span></span>
         <span class="sp-flat-note">
-          Renews monthly until you cancel. The price you start at never rises while you stay subscribed.
+          {RENEWS}
         </span>
       </div>
       <div class="sp-quotes">
@@ -142,7 +128,7 @@ const steps = [
         {
           board.slots.map((slot) => (
             <div class={`sp-slot ${slot.state}`} data-slot={slot.id}>
-              <span class="microlabel">
+              <span class="microlabel" id={`slot-${slot.id}`}>
                 slot {slot.id} · {slot.side} rail
               </span>
               {slot.state === 'open' ? (
@@ -153,7 +139,13 @@ const steps = [
                   </span>
                   <form method="post" action="/api/sponsor/checkout" data-checkout data-astro-reload>
                     <input type="hidden" name="slot" value={slot.id} />
-                    <button class="btn primary" type="submit" data-price={slot.priceCents}>
+                    <button
+                      class="btn primary"
+                      type="submit"
+                      id={`take-${slot.id}`}
+                      aria-labelledby={`take-${slot.id} slot-${slot.id}`}
+                      data-price={slot.priceCents}
+                    >
                       take this slot →
                     </button>
                   </form>
@@ -182,7 +174,7 @@ const steps = [
       </div>
       <div class="sp-steps">
         {
-          steps.map((s, i) => (
+          STEPS.map((s, i) => (
             <div class="sp-step">
               <span class="sp-step-n">0{i + 1}</span>
               <span class="sp-step-head">{s.head}</span>
@@ -218,19 +210,7 @@ const steps = [
     <section class="sp-terms">
       <span class="microlabel">the boring part</span>
       <p>
-        Each of the ten slots is a monthly subscription at {price}. It renews each month until you
-        cancel, which you can do any time from your stats page or by email; the card
-        stays up until the end of the month you've paid for. Once your card is live, the
-        month you've paid for isn't refundable: cancelling stops the next bill and the card
-        runs to the end of that month. If we ever refund a live placement as an exception,
-        payment processing fees aren't returned. If a renewal payment
-        fails, the card stays up for a week while the payment is retried, then comes
-        down. The price you start
-        at never rises while you stay subscribed.
-        Sponsorship never touches a verdict, a ranking, or a prompt: not yours, not your
-        competitor's, and the answer to "can I vibecode it" stays whatever it was.
-        Every placement is approved by hand, so anything we won't run gets a full refund,
-        usually the same day. Questions, or something
+        {terms()} Questions, or something
         weird: <a href="mailto:hello@canivibecodeit.com?subject=Sponsoring%20canivibecodeit.com">hello@canivibecodeit.com</a>.
       </p>
     </section>

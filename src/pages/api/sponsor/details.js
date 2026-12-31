@@ -4,7 +4,7 @@ import { clientIp, json, readBody } from '../../../lib/request.js';
 import { hostedIconUrl } from '../../../lib/sponsor-icon.js';
 import {
   cleanText, cleanTint, cleanUrl, clearCache, DEFAULT_TINT, faviconUrl, LIMITS,
-  signAction, siteUrl, usd, withUtm,
+  otherSlotsOf, signAction, siteUrl, slotNames, usd, withUtm,
 } from '../../../lib/sponsors.js';
 
 export async function POST({ request, clientAddress }) {
@@ -66,6 +66,7 @@ export async function POST({ request, clientAddress }) {
 
   const approve = `${siteUrl('/admin/decide')}?id=${purchase.id}&action=approve&sig=${signAction(purchase.id, 'approve')}`;
   const reject = `${siteUrl('/admin/decide')}?id=${purchase.id}&action=reject&sig=${signAction(purchase.id, 'reject')}`;
+  const others = await otherSlotsOf(purchase);
   await alertRob(
     `sponsor slot ${purchase.slot_id}: ${name} needs a decision`,
     shell(
@@ -77,6 +78,7 @@ export async function POST({ request, clientAddress }) {
       + `<td valign="top"><b>${esc(name)}</b><br /><span style="color:#6e6e67;">${esc(tagline)}</span></td>`
       + `</tr></table>`
       + `<p><a href="${esc(withUtm(url))}">${esc(url)}</a> &middot; tint ${esc(fields.tint)}</p>`
+      + (others.length > 0 ? `<p>The same email also has ${esc(slotNames(others))}: on purpose, or paid twice?</p>` : '')
       + `<p style="padding-top:8px;">${button(approve, 'review & approve')}`
       + ` &nbsp; <a href="${esc(reject)}" style="color:#b4552f;">reject + refund</a></p>`
       + `<p style="color:#6e6e67; font-size:12px;">Both links open a confirmation page;`

@@ -260,6 +260,31 @@ export function blocksSlot(p, now = Date.now()) {
   return false;
 }
 
+export const sameBuyer = (a, b) => {
+  const email = (p) => String(p?.email ?? '').trim().toLowerCase();
+  return !!email(a) && email(a) === email(b);
+};
+
+// A slot the buyer has: a refund we still owe (reject_failed) blocks its slot
+// too, but is nobody's.
+export const holdsSlot = (p, now = Date.now()) => p.status !== 'reject_failed' && blocksSlot(p, now);
+
+// The other slots this buyer already holds. Two can be on purpose, or a payment
+// that was started again elsewhere because the first receipt never loaded. Only
+// a hint in mails and pages, so a failed read must not stop those: then none.
+export async function otherSlotsOf(purchase, now = Date.now()) {
+  const active = await activePurchases().catch((err) => {
+    console.error(`other slots of ${purchase.id} not read: ${err?.message || err}`);
+    return [];
+  });
+  const theirs = active.filter(
+    (p) => p.slot_id !== purchase.slot_id && holdsSlot(p, now) && sameBuyer(p, purchase)
+  );
+  return [...new Set(theirs.map((p) => p.slot_id))];
+}
+
+export const slotNames = (ids) => `${ids.length > 1 ? 'slots' : 'slot'} ${ids.join(' and ')}`;
+
 /* A run can be paid for before it starts: such a row blocks its slot (see
    blocksSlot) but doesn't render a card until its start date arrives. */
 export function isLive(p, now = Date.now()) {
