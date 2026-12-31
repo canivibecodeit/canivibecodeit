@@ -53,7 +53,9 @@ test('all alternatives pages: both sentences are whole and never say "best"', ()
     const first = altIntro(a, { name, picks: list, paid });
     const answer = freeAlternativeAnswer({ name, picks: list, checked: alternativesLastChecked(a) });
     for (const t of [first, answer]) {
-      assert.ok(t.startsWith(`Free alternatives to ${name} include ${list[0].name}`), a.slug);
+      // the app's own free edition is called "self-hosted Hermes Agent"
+      const own = list[0].name === name ? 'self-hosted ' : '';
+      assert.ok(t.startsWith(`Free alternatives to ${name} include ${own}${list[0].name}`), a.slug);
       assert.doesNotMatch(t, /undefined|null|NaN|\.\.| [,.;]| {2}|\(\)|\(;|\bbest\b/, `${a.slug}: ${t}`);
       assert.match(t, /\.$/);
     }

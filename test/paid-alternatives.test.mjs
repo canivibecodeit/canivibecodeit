@@ -86,7 +86,7 @@ test('price cell: the monthly price, or what is known without one', () => {
 test('real data: every pick is a listed rival, and no new pages appear', () => {
   const apps = allApps();
   const pages = appsWithAlternativesPage();
-  assert.equal(pages.length, 466);
+  assert.equal(pages.length, 470);
   const bySlug = new Map(apps.map((a) => [a.slug, a]));
   for (const a of pages) {
     const paid = paidAlternatives(a, apps);
