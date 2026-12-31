@@ -50,8 +50,6 @@ const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const isSlug = (v) => isStr(v) && SLUG_RE.test(v);
 const isStrArray = (v) => Array.isArray(v) && v.every((x) => isStr(x));
 
-export { SLUG_RE };
-
 export const COMPETITORS_MAX = 10;
 export const STATUS_NOTE_MAX = 200;
 export const PAGE_NOTE_MAX = 300;
